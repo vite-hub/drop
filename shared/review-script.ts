@@ -606,14 +606,16 @@ const EXTENSION_TRANSPORT = String.raw`// One message to the extension's backgro
   const openReview = () => openInDrop("review");
   const shareReview = () => openInDrop("share");
   // Copies here, from the extension's side of the page. Drop's window copies when Drop is older or the page blocks it.
-  async function copyFromDrop(path, field, copied, missing, otherwise) {
+  async function copyFromDrop(path, field, copied, missing, otherwise, method = "GET") {
     const target = targetId, origin = drop;
     const current = () => !signal.aborted && targetId === target && drop === origin;
     try {
-      const response = await hostCall(path, "GET");
+      const response = await hostCall(path, method);
+      if (response.status === 404 && field === "comments" && current()) return say("Update Drop to copy comments as text.");
       if (response.ok) {
         const text = (await response.json())[field];
         if (!current()) return;
+        if (text === undefined) return otherwise();
         if (!text) return say(missing);
         await navigator.clipboard.writeText(text);
         if (current()) say(copied);
@@ -630,6 +632,7 @@ const EXTENSION_TRANSPORT = String.raw`// One message to the extension's backgro
     return copyFromDrop("/api/review/link?" + query, "link", "Link copied.", "Couldn't copy the link.", () => openInDrop("copy-link", { path, comment, reply }));
   }
   const copyReviewLink = () => copyCommentLink(reviewLocation().comment);
+  const copyComments = () => busy || sending ? say("Wait for your comment to finish sending, then copy again.") : copyFromDrop("/api/review/prompt/refresh?format=markdown", "comments", "Comments copied. Paste them into your agent.", "No comment is waiting for an answer.", () => say("Couldn't copy comments. Check your connection and clipboard access, then try again."), "POST");
   const copyPrompt = () => copyFromDrop("/api/review/prompt", "prompt", "Prompt copied.", "No comment is waiting for an answer.", () => openInDrop("copy-prompt", { path: reviewLocation().path }));`
 
 const EXTENSION_CAPTURE = String.raw`${DESCRIBE_PINNED}
@@ -716,12 +719,22 @@ const EXTENSION_UNFOLD = String.raw`// The content script keeps drafts only for 
     }
     bridge.drafts.delete(key);
   }
+  bridge.comment = openComment;
+  bridge.unfold = unfold;`
+
+const OPEN_COMMENT = String.raw`function openComment() {
+    unfold();
+    if (!paint.hidden) return say("Finish or cancel your drawing before adding a comment.");
+    if (!pop.hidden || !draw.hidden) return;
+    if (openN !== null && (busy || replyBox.note.value || replyBox.files().length)) return say("Finish your reply before adding a comment.");
+    void pressComment(false);
+  }
   // The toolbar button on a folded hand opens it, as a press on the hand does.
-  bridge.unfold = () => {
+  function unfold() {
     if (!pill.hasAttribute("collapsed")) return false;
     pill.shadowRoot.querySelector("button.mark").click();
     return true;
-  };`
+  }`
 
 const SIGN_IN_FIRST = String.raw`try { await ensureToken(); }
     catch (error) { if (error.message) say(error.message); return; }`
@@ -811,7 +824,17 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   folderSlot.name = folderSeg.slot;
   actionsBar.append(folderSeg);
   pill.append(actionsBar, bar, tools);
-  ${page ? "" : EXTENSION_UNFOLD}
+  ${OPEN_COMMENT}
+  ${
+    page
+      ? `host.setAttribute("data-drop-comment", "review");
+  host.addEventListener("drop-review:comment", (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    openComment();
+  }, { signal });`
+      : EXTENSION_UNFOLD
+  }
   let area = null, start = null, busy = false, toastTimer = 0;
   // The page's hover while a comment is written: what the pointer was over at the press, and where it went since.
   let hold = null;
@@ -864,6 +887,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       ...folderActions(),
       ...(hasTour && step < 0 ? [{ id: "tour", label: pausedStep < 0 ? "Start Tour" : "Resume Tour", icon: "M6 4l14 8-14 8z", group: "Comments", bar: true, named: true, press: () => void startTour(pausedStep) }] : []),
       ...(waitingAll || threads.some((item) => item.waiting) ? [
+        ${page ? "" : `{ id: "collect", label: "Copy comments", icon: ICON.prompt, group: "Comments", bar: true, named: true, title: "Copy unanswered comments across this site as text", press: () => copyComments() },`}
         // Copy prompt shows while a thread anywhere on the site waits for an answer, as Drop's prompt counts them, not
         // only this page's: an agent's reply ends the wait.
         { id: "prompt", label: "Copy prompt", icon: ICON.prompt, group: "Comments", bar: ${page} && !dropAgent, title: "Copy a prompt for all comments waiting for an answer", press: () => copyPrompt() },

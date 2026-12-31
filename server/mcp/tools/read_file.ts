@@ -1,3 +1,4 @@
+import { toolInput } from "../input"
 import { toStandardJsonSchema } from "@valibot/to-json-schema"
 import { commentAttachmentUrl } from "vite-hub/comments/client"
 import { HTTPError } from "vite-hub/server"
@@ -15,7 +16,7 @@ export default defineMcpTool({
     "Download original file bytes (up to 4 MiB), including authorized private uploads. PNG, JPEG, WebP and GIF return MCP images unless you request format resource. Other files return blob resources. For apps, use an exact path from read_drop. No browser sign-in or sharing change needed.",
   annotations: { readOnlyHint: true },
   inputSchema: toStandardJsonSchema(
-    v.object({
+    toolInput({
       id: v.pipe(
         v.string(),
         v.description(

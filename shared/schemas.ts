@@ -3,6 +3,7 @@ import { InkSchema } from "vite-hub/comments/anchor"
 import * as v from "valibot"
 import { WriterAgentInput } from "./agent"
 import { CARD_REASONS } from "./content-unavailable"
+import { isEmoji } from "./emoji"
 import { LIFETIMES, MAX_KEEP_REASON } from "./expiry"
 import { MAX_SLUG, slugify } from "./links"
 import { MAX_FILE_BYTES } from "./quotas"
@@ -54,7 +55,7 @@ export const OrderSchema = v.pipe(
   ),
 )
 
-export const DropPatchSchema = v.object({
+export const DropPatchSchema = v.strictObject({
   agent: v.optional(WriterAgentInput),
   share: v.optional(v.picklist(SHARES)),
   description: v.optional(v.pipe(v.string(), v.maxLength(2000, "Keep the description under 2,000 characters."))),
@@ -119,6 +120,10 @@ export const QuoteContextSchema = v.optional(v.object({ prefix: contextText, suf
 export const MAX_MOVE_CHANGES = 20
 export const MoveChangesSchema = v.pipe(v.array(MoveChangeSchema), v.minLength(1), v.maxLength(MAX_MOVE_CHANGES))
 
+export const QuickRepliesSchema = v.pipe(v.array(v.pipe(v.string(), v.maxLength(16))), v.minLength(1), v.maxLength(4))
+
+export const ReplyToSchema = v.optional(v.pipe(v.string(), v.minLength(1), v.maxLength(100)))
+
 export const SitePageCommentSchema = v.pipe(
   v.object({
     agent: v.optional(WriterAgentInput),
@@ -142,6 +147,12 @@ export const SitePageCommentSchema = v.pipe(
     changes: v.optional(MoveChangesSchema),
     body: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(4000)), ""),
     fields: v.optional(FieldValuesSchema),
+    quickReplies: v.optional(
+      v.pipe(
+        QuickRepliesSchema,
+        v.check((replies) => replies.every(isEmoji), "Quick replies are emoji, such as 👍. Nothing was sent."),
+      ),
+    ),
     mentions: MentionsSchema,
     requestId: RequestIdSchema,
     as: SenderSchema,
@@ -283,6 +294,7 @@ export const CommentPatchSchema = v.object({ resolved: v.boolean(), agent: v.opt
 export const CommentReplySchema = v.object({
   agent: v.optional(WriterAgentInput),
   body: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(4000)), ""),
+  replyTo: ReplyToSchema,
   mentions: MentionsSchema,
   requestId: RequestIdSchema,
   as: SenderSchema,

@@ -4,7 +4,8 @@ import { DOC_HEADER_CSS, DOC_HEADER_SCRIPT } from "./doc-header"
 import { DOC_MORPH_SCRIPT } from "./doc-morph"
 import { DOC_WIDTHS, type DocWidth } from "./doc-width"
 import { EMBED_PAGES } from "./frame-messages"
-import { injectRuntime, SWAP_IMAGE_SCRIPT, themeCss } from "./plan-runtime"
+import { prependToHead } from "./html-head"
+import { injectRuntime, SWAP_IMAGE_SCRIPT } from "./plan-runtime"
 import { QUESTION_CONTEXT_SCRIPT, QUESTION_CSS } from "./question-context"
 import { TALL_IMAGES_SCRIPT } from "./tall-images"
 import { TYPESET_CSS } from "./typeset"
@@ -535,7 +536,7 @@ export function planDocument(
   }
   if (kind === "file" && html) {
     return injectRuntime(
-      `<!doctype html><html lang="en"><head><meta charset="utf-8"><style>${themeCss()}${SHEET_CSS}</style></head><body><main class="sheets">${html}</main><script>${SHEET_TABS_SCRIPT}</script></body></html>`,
+      `<!doctype html><html lang="en"><head><meta charset="utf-8"><style>${SHEET_CSS}</style></head><body><main class="sheets">${html}</main><script>${SHEET_TABS_SCRIPT}</script></body></html>`,
       dark,
       inset,
     )
@@ -549,9 +550,10 @@ export function planDocument(
   const files = /data-drop-(?:image|media)\b/i.test(html) ? DEFERRED_FILES_SCRIPT : ""
   const embeds = /data-drop-(?:embed|file)\b/i.test(html) ? EMBEDS_SCRIPT : ""
   const relay = globalThis.location ? ` data-quiz-relay="${escapeHtml(globalThis.location.origin)}"` : ""
-  return injectRuntime(
-    `<!doctype html><html lang="en"${relay}${zen ? ' class="drop-zen"' : ""} style="--drop-column: ${DOC_WIDTHS[width]}"><head><meta charset="utf-8"><style>${TYPESET_CSS}${themeCss()}${DOCUMENT_EXTRA_CSS}${DOC_HEADER_CSS}</style></head><body><main><article class="typeset">${html}</article></main><script>${OUTLINE_HEADING_SCRIPT};${QUESTION_CONTEXT_SCRIPT};${FILE_BROWSER_SCRIPT};${TALL_IMAGES_SCRIPT};${files};${embeds};${DOC_HEADER_SCRIPT};${DOC_MORPH_SCRIPT}</script></body></html>`,
+  const document = injectRuntime(
+    `<!doctype html><html lang="en"${relay}${zen ? ' class="drop-zen"' : ""} style="--drop-column: ${DOC_WIDTHS[width]}"><head><meta charset="utf-8"><style>${DOCUMENT_EXTRA_CSS}${DOC_HEADER_CSS}</style></head><body><main><article class="typeset">${html}</article></main><script>${OUTLINE_HEADING_SCRIPT};${QUESTION_CONTEXT_SCRIPT};${FILE_BROWSER_SCRIPT};${TALL_IMAGES_SCRIPT};${files};${embeds};${DOC_HEADER_SCRIPT};${DOC_MORPH_SCRIPT}</script></body></html>`,
     dark,
     inset,
   )
+  return prependToHead(document, `<style>${TYPESET_CSS}</style>`)
 }

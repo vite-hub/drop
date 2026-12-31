@@ -178,3 +178,33 @@ test("refreshing screenshot previews keeps the first match and scales linearly",
   ])
   assert.ok(large <= small * 6, `quadrupling the rows grew id reads from ${small} to ${large}`)
 })
+
+test("plain rows skip the preview index until a screenshot arrives", { timeout: 60_000 }, async () => {
+  await using browser = await chromium.launch()
+  const { page } = await open(browser)
+  const row = page.locator('button[data-thread-id="d1"]')
+  const reads = await page.evaluate(async () => {
+    window.pull.value = { comments: [] }
+    await window.nextTick()
+    let count = 0
+    const comment = { attachments: [] }
+    Object.defineProperty(comment, "id", { get: () => (count++, "d1") })
+    window.dropRows.value = [comment]
+    await window.nextTick()
+    return count
+  })
+  assert.equal(reads, 0)
+  assert.match(await row.textContent(), /Tighten the intro/)
+  await page.evaluate(() => {
+    window.dropRows.value = [
+      { id: "d1", attachments: [{ filename: "screenshot.png", contentType: "image/png", url: "/shot.png" }] },
+    ]
+  })
+  assert.equal(await row.locator("img[data-review-thumb]").count(), 1)
+  await page.evaluate(() => {
+    window.dropRows.value = [{ id: "d1", attachments: [] }]
+  })
+  assert.equal(await row.locator("img[data-review-thumb]").count(), 0)
+  await row.click()
+  assert.deepEqual(await page.evaluate(() => window.located), ["locate:d1"])
+})

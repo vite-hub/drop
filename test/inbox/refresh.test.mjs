@@ -37,7 +37,6 @@ function server(count, size = 3) {
 }
 
 async function setup(backend, { view = "pending" } = {}) {
-  const folder = ref()
   const key = ref("inbox")
   const account = ref("ada")
   const states = {}
@@ -112,8 +111,8 @@ async function setup(backend, { view = "pending" } = {}) {
     }
   })
   const { useInbox } = await import("../../app/composables/useInbox.ts")
-  const list = useInbox(view, () => folder.value)
-  return { account, folder, hold, key, list, notices, fetchPage, silent }
+  const list = useInbox(view)
+  return { account, hold, key, list, notices, fetchPage, silent }
 }
 
 const ids = (list) => list.items.value.map((entry) => entry.id)
@@ -216,24 +215,6 @@ test("an account switch midway stops the refresh and keeps what was loaded", asy
   await running
   assert.deepEqual(backend.calls, ["first", "m:002", "m:005"])
   assert.equal(ids(list).length, 12)
-  assert.equal(list.loadingMore.value, false)
-})
-
-test("a folder change midway stops the refresh and keeps the pages fetched so far for the folder it started in", async () => {
-  const backend = server(12)
-  const { folder, hold, list } = await setup(backend)
-  await load(backend, list, 4)
-  const release = hold("m:005")
-  const running = list.refresh()
-  await vi.waitFor(() => assert.deepEqual(backend.calls, ["first", "m:002"]))
-  folder.value = "docs"
-  release()
-  await running
-  assert.deepEqual(backend.calls, ["first", "m:002", "m:005"])
-  assert.equal(ids(list).length, 3)
-  folder.value = undefined
-  assert.equal(ids(list).length, 9)
-  assert.equal(list.next.value, "m:008")
   assert.equal(list.loadingMore.value, false)
 })
 
@@ -348,4 +329,56 @@ test("a network timeout leaves the saved Inbox visible", async () => {
   silent.add("first")
   await list.refresh()
   assert.deepEqual(list.items.value, saved.items)
+})
+
+test("older pages after an empty page show each message once and keep its first copy", async () => {
+  const backend = server(0)
+  backend.answer = (cursor) => {
+    backend.calls.push(cursor ?? "first")
+    if (!cursor) return { items: [], next: "a" }
+    if (cursor === "a") return { items: [item(1)], next: "b" }
+    return { items: [item(1, { body: "stale" }), item(2)] }
+  }
+  const { list } = await setup(backend)
+  await list.refresh()
+  await list.more()
+  await list.more()
+  assert.deepEqual(backend.calls, ["first", "a", "b"])
+  assert.deepEqual(list.items.value, [item(1), item(2)])
+  await list.refresh()
+  assert.deepEqual(list.items.value, [item(1), item(2)])
+  assert.equal(list.next.value, undefined)
+})
+
+test("refreshing through empty older pages does not offer the same pages again", async () => {
+  const backend = server(4)
+  const { list } = await setup(backend)
+  await load(backend, list, 2)
+  backend.answer = (cursor) => {
+    backend.calls.push(cursor ?? "first")
+    if (!cursor) return { items: [item(1)], next: "a" }
+    return { items: [], next: cursor === "a" ? "b" : undefined }
+  }
+  await list.refresh()
+  assert.deepEqual(backend.calls, ["first", "a", "b"])
+  assert.equal(list.next.value, undefined)
+  assert.deepEqual(ids(list), ["m:001"])
+  backend.calls.length = 0
+  await list.refresh()
+  assert.deepEqual(backend.calls, ["first", "a", "b"])
+  assert.equal(list.next.value, undefined)
+})
+
+test("refresh keeps older pages loaded while the first request is pending", async () => {
+  const backend = server(6)
+  const { hold, list } = await setup(backend)
+  await load(backend, list, 1)
+  const release = hold(undefined)
+  const refreshing = list.refresh()
+  await list.more()
+  assert.equal(ids(list).length, 6)
+  release()
+  await refreshing
+  assert.equal(ids(list).length, 6)
+  assert.equal(list.next.value, undefined)
 })

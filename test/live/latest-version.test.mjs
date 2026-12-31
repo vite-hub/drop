@@ -23,7 +23,7 @@ function setup(say, refresh, fetchLink) {
     toValue,
     watch,
     useTimeoutFn,
-    keys: { drop: (id) => id, dropLink: (id) => id },
+    keys: { comments: (id) => "comments:" + id, drop: (id) => id, dropLink: (id) => id },
     useMe: () => ({ data: ref({ name: "Ana" }) }),
     useMounted: () => mounted,
     useNotify: () => ({ say }),
@@ -55,6 +55,7 @@ test("more typing in a version refreshes silently after the reader finishes comm
     busy.value = false
     await nextTick()
     assert.equal(refresh.mock.calls.length, 1)
+    assert.ok(refresh.mock.calls[0][0].includes("comments:doc"))
     drop.value.updatedAt = 200
     room.latest.value = { ...room.latest.value, updatedAt: 199 }
     await nextTick()
@@ -74,12 +75,14 @@ test.each([
   { waiting: true, mine: false, actorName: "Ana" },
   { waiting: false, mine: true, actorName: "Executor" },
   { waiting: true, mine: true, actorName: "Executor" },
+  { waiting: true, mine: true, actorName: "Executor", lasting: true },
+  { waiting: false, mine: true, actorName: "Executor", lasting: true },
   { waiting: true, mine: false, actorName: "Ana", lagging: true },
   { waiting: true, mine: true, actorName: "Executor", lagging: true },
   { waiting: true, mine: false, actorName: "Ana", lagging: true, disposed: true },
 ])(
-  "publish notice ($waiting busy, $mine own, $lagging lagging, $disposed disposed)",
-  async ({ waiting, mine, actorName, lagging, disposed }) => {
+  "publish notice ($waiting busy, $mine own, $lagging lagging, $disposed disposed, $lasting lasting)",
+  async ({ waiting, mine, actorName, lagging, disposed, lasting }) => {
     const say = vi.fn()
     const onSeeChanges = vi.fn()
     const drop = ref({ id: "doc", link: "doc", version: 1, versions: [] })
@@ -91,7 +94,9 @@ test.each([
     const mounted = setup(say, refresh, fetchLink)
     const scope = effectScope()
     try {
-      scope.run(() => useLatestVersion(drop, { enabled: true, busy: () => waiting, onSeeChanges }))
+      scope.run(() =>
+        useLatestVersion(drop, { enabled: true, busy: () => waiting, lasting: () => lasting, onSeeChanges }),
+      )
       mounted.value = true
       await nextTick()
       await vi.dynamicImportSettled()
@@ -112,8 +117,10 @@ test.each([
       }
 
       assert.equal(refresh.mock.calls.length, waiting ? 0 : 1)
-      assert.equal(say.mock.calls.length, mine ? 0 : 1)
-      if (!mine) {
+      if (!waiting) assert.ok(refresh.mock.calls[0][0].includes("comments:doc"))
+      const told = !mine || (waiting && lasting)
+      assert.equal(say.mock.calls.length, told ? 1 : 0)
+      if (told) {
         const [[message, options]] = say.mock.calls
         assert.equal(message, "v2 published")
         assert.equal(options.action.label, "See changes")

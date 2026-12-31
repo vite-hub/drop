@@ -226,6 +226,8 @@ export default defineNuxtConfig({
           testSignin: env.boolean({ source: env.source("DROP_TEST_SIGNIN"), default: false }),
           shareApproval: env.boolean({ source: env.source("DROP_SHARE_APPROVAL"), default: false }),
           abuseEmail: env({ source: env.source("DROP_ABUSE_EMAIL"), default: "" }),
+          homeLinkLabel: env({ source: env.source("DROP_HOME_LINK_LABEL"), default: "" }),
+          homeLinkUrl: env({ source: env.source("DROP_HOME_LINK_URL"), default: "" }),
           expiryDays: env.number({ source: env.source("DROP_EXPIRY_DAYS"), default: DEFAULT_EXPIRY_DAYS }),
           customExpiry: env.boolean({ source: env.source("DROP_CUSTOM_EXPIRY"), default: true }),
           contentOrigin: env({ source: env.source("DROP_CONTENT_ORIGIN"), default: "" }),

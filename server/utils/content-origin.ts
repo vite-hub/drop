@@ -188,6 +188,7 @@ export const FRAME_HOST_HTML = `<!doctype html><html lang="en"><head><meta chars
       if (previousVisibility) rootStyle?.setProperty("visibility", previousVisibility, previousVisibilityPriority);
       else rootStyle?.removeProperty("visibility");
       document.querySelector("style[data-drop-hold]")?.remove();
+      parent.postMessage({ __drop: true, type: "document-visible" }, "*");
     };
     const pending = [...document.querySelectorAll('link[rel~="stylesheet" i]')].filter(
       (link) => !link.sheet && !link.disabled && (!link.media || matchMedia(link.media).matches));

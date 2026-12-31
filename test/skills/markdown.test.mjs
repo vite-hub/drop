@@ -448,51 +448,46 @@ Budget for food?
 ::
 `
 
-test("a draft keeps its notes apart from the agent's reply", async () => {
+test("a Human only block shows the person's text, then a suggestion with its writer's logo and Copy", async () => {
   assert.deepEqual(await lintMarkdown(DRAFT), [])
   const { html } = await renderMarkdownCached("draft.md", async () => DRAFT)
   const [first, second] = html.split('<section class="drop-draft"').slice(1)
   assert.match(
     first,
-    /^ id="draft-d1" data-draft="d1"><span class="drop-draft-lead"><button type="button" class="drop-draft-delete" data-draft-act="delete" aria-label="Delete draft #d1"[^>]*>.*?<\/button><span class="drop-draft-tag" title="Notes by Fran">Draft<\/span><\/span>/,
+    /^ aria-label="Human only" id="draft-d1" data-draft="d1"><span class="drop-draft-label" role="img" aria-label="Human only" tabindex="0" title="Written by Fran\. [^"]*Agents can’t change it\."><svg/,
   )
-  assert.match(first, /<div class="drop-draft-notes">Something small near the beach\. Needs parking\.<\/div>/)
   assert.match(
     first,
-    /<div class="drop-draft-reply" data-draft-reply-source="A guesthouse in a village, with parking\."><p class="drop-draft-reply-head">.*Written from the draft<\/p><div class="drop-draft-reply-text">A guesthouse in a village, with parking\.<\/div><\/div><div class="drop-draft-reply-actions"><button[^>]*data-draft-act="use-reply"[^>]*><svg[^]*?<\/svg><span>Use<\/span><\/button><button[^>]*data-draft-act="edit-reply"[^>]*><svg[^]*?<\/svg><span>Edit<\/span><\/button><button[^>]*data-draft-act="use-notes"[^>]*><svg[^]*?<\/svg><span>Use notes<\/span><\/button><\/div>/,
+    /<div class="drop-draft-notes" data-draft-source="Something small near the beach\. Needs parking\.">Something small near the beach\. Needs parking\.<\/div><button[^>]*data-draft-act="promote"/,
   )
-  assert.match(first, /<button type="button" class="drop-draft-copy" data-draft-prompt="d1">/)
-  assert.doesNotMatch(first, /drop-draft-actions">[^]*?use-notes[^]*?<\/div><div class="drop-draft-reply"/)
-  assert.doesNotMatch(second, /drop-draft-reply/)
-  assert.match(
-    second,
-    /<div class="drop-draft-actions"><button[^>]*data-draft-prompt="d2">[^]*?<\/button><button[^>]*data-draft-act="use-notes"/,
-  )
+  assert.match(first, /<div class="drop-draft-reply-text">A guesthouse in a village, with parking\.<\/div>/)
+  assert.match(first, /data-draft-copy="A guesthouse in a village, with parking\." aria-label="Copy suggestion"/)
+  assert.doesNotMatch(first, /data-draft-prompt/)
+  assert.match(second, /<div class="drop-draft-ask"><button[^>]*data-draft-prompt="d2"/)
+  assert.doesNotMatch(second, /data-draft-act="discard"|data-draft-copy/)
 
-  const changed = await renderMarkdownCached("draft-stale.md", async () =>
-    DRAFT.replace('author="Fran"}', 'author="Fran" agent="Claude" stale edited="Ana"}'),
+  const signed = await renderMarkdownCached("draft-stale.md", async () =>
+    DRAFT.replace('author="Fran"}', 'author="Fran" agent="Claude Code" stale}'),
   )
-  assert.match(
-    changed.html,
-    /<div class="drop-draft-reply"[^>]* data-draft-stale><p class="drop-draft-reply-head">.*Written from earlier notes<span>· Claude<\/span><span>· edited by Ana<\/span><\/p>/,
-  )
-  assert.deepEqual(await lintMarkdown(DRAFT.replace('author="Fran"}', 'author="Fran" stale edited="Ana"}')), [])
+  assert.match(signed.html, /title="Claude Code" style="background-image:url\(\/agents\/claude\.svg\)"/)
+  assert.match(signed.html, /aria-label="Copy Claude Code’s text"/)
+  assert.match(signed.html, /<\/div><small>Written before the last change <button[^>]*data-draft-prompt="d1"/)
 
-  const agent = await renderMarkdownCached("draft-agent.md", async () =>
-    DRAFT.replace('author="Fran"}', 'author="Fran" agent="<b>Claude</b>"}'),
+  const other = await renderMarkdownCached("draft-agent.md", async () =>
+    DRAFT.replace('author="Fran"}', 'author="Fran" agent="<b>Marta Ruiz</b>"}'),
   )
-  assert.match(agent.html, /Written from the draft<span>· &lt;b&gt;Claude&lt;\/b&gt;<\/span>/)
+  assert.match(other.html, /<span class="drop-draft-face" title="&lt;b&gt;Marta Ruiz&lt;\/b&gt;">&lt;R<\/span>/)
 })
 
 test.each(["", `{#${"a".repeat(41)}}`])(
-  "a draft with unusable ID attributes %j still shows its notes and reply",
+  "a block with unusable ID attributes %j still shows its text and suggestion",
   async (attrs) => {
     const markdown = `::draft${attrs}\nNeed parking.\n\n#reply\nParking is available.\n::\n`
     if (!attrs) assert.deepEqual(await lintMarkdown(markdown), [])
     const { html } = await renderMarkdownCached(`draft-unusable-${attrs}.md`, async () => markdown)
     assert.match(html, /class="drop-draft-notes">Need parking\.<\/div>/)
-    assert.match(html, /class="drop-draft-reply">.*Parking is available\.<\/div>/)
-    assert.doesNotMatch(html, /data-draft-prompt|id="draft-/)
+    assert.match(html, /class="drop-draft-reply-text">Parking is available\.<\/div>/)
+    assert.doesNotMatch(html, /data-draft-prompt|data-draft-act|id="draft-/)
     assert.match(html, /<code>::draft<\/code> needs an id/)
   },
 )

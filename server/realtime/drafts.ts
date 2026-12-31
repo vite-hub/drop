@@ -38,18 +38,26 @@ export default defineRealtime({
       const draft = drop.publishToken ? null : await readDraft(drop)
       return { body: draft ?? splitFrontmatter(await readText(drop.blobKey)).body, digest: drop.blobKey }
     },
-    async save({ documentId }, { body }, { editors, ifDigest, user }) {
+    async save({ documentId }, { body, fields }, { editors, ifDigest, user }) {
       const { createDocDrop, liveEditable, readText } = await import("../utils/drops")
       const [drop, who] = await Promise.all([currentDrop(documentId), user && identityOf(user.id)])
       if (!drop?.blobKey || drop.blobKey !== ifDigest) throw new Error("A newer version was published.")
       if (!who || !liveEditable(drop, who)) throw new Error("You can't edit this drop anymore.")
       const source = await readText(drop.blobKey)
       const content = joinFrontmatter(splitFrontmatter(source).frontmatter, body)
-      if (content === source) return { digest: ifDigest }
+      if (content === source) {
+        if (fields && Object.keys(fields).length) {
+          const { commentAnchorWrites } = await import("../utils/drops/comment-anchors")
+          const { db } = await import("vite-hub/database")
+          const [first, ...rest] = commentAnchorWrites(drop.id, drop.version, ifDigest, fields)
+          if (first) await db.batch([first, ...rest])
+        }
+        return { digest: ifDigest }
+      }
       const next = await createDocDrop(who, {
         supersedes: drop.id,
         base: drop.version,
-        live: { documentId, digest: ifDigest, editorCount: editors.length },
+        live: { documentId, digest: ifDigest, editorCount: editors.length, fields },
         filename: drop.filename,
         bytes: new TextEncoder().encode(content),
       })

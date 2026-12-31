@@ -36,3 +36,10 @@ test("a pull request GitHub could not read still lists the Drop's comments", () 
     ["drop:a"],
   )
 })
+
+test("a comment an agent wrote names the agent before the person", () => {
+  const [event] = pullTimeline(undefined, [
+    { ...comment("a", 1), agent: { name: "Codex", image: "/agents/codex.svg" } },
+  ])
+  assert.deepEqual(event.actor, { login: "Codex (Ana)", avatarUrl: "/agents/codex.svg" })
+})

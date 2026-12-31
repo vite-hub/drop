@@ -110,6 +110,7 @@ export const GUEST_ACCOUNT = "guest"
 
 interface DropTransportHost {
   fetch: typeof $fetch
+  waitForGuest?: (drop: string) => Promise<void>
   as?: string
   created: (requestId: string, drop: string, comment: DropComment | null, threadId: string) => void | Promise<void>
   replied: (requestId: string, drop: string | undefined, threadId: string, reply: CommentReply) => void
@@ -139,6 +140,7 @@ export function dropTransport(host: DropTransportHost): CommentsTransport {
         throw Object.assign(new Error("This comment lost where it goes. Copy its words and write it again."), {
           status: 400,
         })
+      if (host.waitForGuest) await host.waitForGuest(target.drop)
       const files = input.files ?? []
       if (target.route === "review") {
         const [screenshot, ...images] = files
@@ -191,7 +193,10 @@ export function dropTransport(host: DropTransportHost): CommentsTransport {
       const reply = await send(() =>
         host.fetch<CommentReply>(`/api/comments/${input.threadId}/replies`, {
           method: "POST",
-          body: withImages({ body: input.body, mentions: input.mentions ?? [], requestId, ...as }, input.files ?? []),
+          body: withImages(
+            { body: input.body, mentions: input.mentions ?? [], requestId, ...replyTargetOf(input), ...as },
+            input.files ?? [],
+          ),
         }),
       )
       host.replied(requestId, input.subject?.id, input.threadId, { ...reply, requestId })
@@ -351,6 +356,9 @@ export function withOutbox(server: DropComment[], entries: readonly CommentsOutb
   return [...server.map(withReplies), ...pending]
 }
 
+const ReplyTargetSchema = v.object({ replyTo: v.optional(v.string()) })
+const replyTargetOf = (input: { body: string }) => v.parse(ReplyTargetSchema, input)
+
 function pendingReply(entry: CommentsOutboxEntry, view: OutboxView, id = entry.id): CommentReply {
   const author = view.author(entry.account)
   return {
@@ -367,6 +375,7 @@ function pendingReply(entry: CommentsOutboxEntry, view: OutboxView, id = entry.i
     attachments: localAttachments(entry, view),
     requestId: entry.requestId,
     delivery: commentDelivery(entry),
+    ...replyTargetOf(entry.input),
   }
 }
 

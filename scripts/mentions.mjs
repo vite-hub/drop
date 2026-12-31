@@ -12,7 +12,7 @@ import { mentionService } from "./mention-service.mjs"
 
 const HELP = `Usage: drop-mentions <command> [options]
 
-Wakes a Codex or Claude Code session when someone mentions it or replies to it on Drop.
+Wakes an agent session when someone mentions it or replies to it on Drop.
 Sign in once first: drop-inbox login
 
 Commands:
@@ -20,6 +20,7 @@ Commands:
   hook codex|claude                       PreToolUse hook for automatic connection on publish
   connect [codex|claude <session-id>]     Let Drop wake this session. Inside a session, run it without arguments.
       --drop <id>                         Receive feedback after a browser publish (repeatable)
+      --webhook <url>                     Wake it by posting here. For a session inside another app
       --cwd <folder>                      The session's folder (default: this one)
       --key-stdin                         Read the agentKey the session already uses from stdin
   list                                    The connected sessions
@@ -43,8 +44,11 @@ const FORBIDDEN = -32024
 const PROTOCOL = "2026-07-28"
 const UUID = /^[\da-f]{8}-[\da-f]{4}-[1-8][\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i
 const HARNESS = { codex: "Codex", claude: "Claude Code" }
+const APP = "app"
 const HOME_VARIABLE = { codex: "CODEX_HOME", claude: "CLAUDE_CONFIG_DIR" }
 const SESSION_VARIABLE = { codex: "CODEX_THREAD_ID", claude: "CLAUDE_CODE_SESSION_ID" }
+const HOST_VARIABLE = { codex: "CODEX_INTERNAL_ORIGINATOR_OVERRIDE", claude: "CLAUDE_CODE_ENTRYPOINT" }
+const OWN_HOST = { codex: /^codex/i, claude: /^(cli|sdk-cli|claude-vscode|claude-desktop)$/ }
 
 const LEASE = 15 * 60_000
 const MAX_WAKES = 5
@@ -56,6 +60,8 @@ const MAX_PAUSE = 5 * 60_000
 const REQUEST = 30_000
 const HEARTBEAT = 30_000
 const SETTLE = 250
+const QUIET = 20_000
+const MAX_QUIET = 90_000
 
 const clamp = (ms, min, max) => Math.min(Math.max(Number(ms) || min, min), max)
 
@@ -268,8 +274,31 @@ async function wakeClaude({ session }, message, exec, current, start) {
   return start(["-p", "--resume", session, message])
 }
 
-export function commandWaker({ env, store, started = STARTED }) {
-  return (binding) => {
+const webhookSteps = (keyFile) =>
+  `If this app can give you a webhook that starts a turn in this conversation, create one with exactly this prompt: "${wakeMessage(keyFile)}" ` +
+  `Then run this in the session's shell: drop-mentions connect --webhook <url>. If it cannot, tell the person that comments wait until you check them.`
+
+async function wakeWebhook({ webhook, session }, fetch) {
+  const response = await fetch(webhook, {
+    method: "POST",
+    redirect: "manual",
+    signal: AbortSignal.timeout(REQUEST),
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ name: EVENT, session }),
+  })
+  await response.body?.cancel()
+  if (!response.ok)
+    throw new Error(
+      `The session's webhook answered ${response.status}. If it is gone, connect a new one: drop-mentions connect --webhook <url>`,
+    )
+  return {}
+}
+
+export function commandWaker({ env, store, fetch = globalThis.fetch, started = STARTED }) {
+  return async (binding) => {
+    if (binding.webhook) return wakeWebhook(binding, fetch)
+    if (binding.hosted)
+      return { waiting: "The session runs inside another app. Run in it: drop-mentions connect --webhook <url>" }
     const { DROP_TOKEN: _, ...inherited } = env
     const childEnv = { ...inherited, [HOME_VARIABLE[binding.agent]]: binding.home }
     const options = { cwd: binding.cwd, env: childEnv, started }
@@ -344,6 +373,7 @@ async function follow(session, { store, signIn, client, discover, wake, log, sig
   let supported
   let failures = 0
   let nextCheck = 0
+  let busyUntil = 0
   let said
   const say = (text) => {
     if (text && text !== said) log(session, text)
@@ -361,6 +391,7 @@ async function follow(session, { store, signIn, client, discover, wake, log, sig
       return checked
     })
     full = Boolean(result.obsolete || result.waiting)
+    busyUntil = result.waiting ? now() + BUSY_RETRY : 0
     if (result.obsolete) return { obsolete: true }
     if (result.waiting) {
       say(result.waiting)
@@ -389,6 +420,7 @@ async function follow(session, { store, signIn, client, discover, wake, log, sig
     const messages = drop.stream(input, AbortSignal.any([signal, link.signal]))
     let saved = seen.cursor
     let checkAt = Infinity
+    let quietBy
     let trouble
     let reading
     try {
@@ -406,14 +438,19 @@ async function follow(session, { store, signIn, client, discover, wake, log, sig
           if (["active", "event", "heartbeat"].includes(type)) seen.cursor = params.cursor ?? null
           if (type === "active") full = true
           if (type === "event") seen.events.set(params.data.delivery, params.eventId)
-          if (type === "active" || type === "event") checkAt = Math.min(checkAt, now() + SETTLE)
+          if (!busyUntil && type === "active") checkAt = Math.min(checkAt, now() + SETTLE)
+          if (!busyUntil && type === "event") {
+            quietBy ??= now() + MAX_QUIET
+            checkAt = Math.min(quietBy, now() + QUIET)
+          }
           if (type !== "heartbeat") continue
           failures = 0
           if (full || seen.events.size || seen.cursor === saved) continue
         }
         const { obsolete, retry } = await attempt(binding, drop, seen)
         if (obsolete) return 0
-        checkAt = retry ? now() + retry : nextCheck
+        quietBy = undefined
+        checkAt = busyUntil || nextCheck
         if (retry) continue
         saved = seen.cursor
         seen.events.clear()
@@ -423,7 +460,7 @@ async function follow(session, { store, signIn, client, discover, wake, log, sig
       link.abort()
       reading?.catch(() => {})
     }
-    const { obsolete, retry } = full || seen.events.size ? await attempt(binding, drop, seen) : {}
+    const { obsolete, retry } = !busyUntil && (full || seen.events.size) ? await attempt(binding, drop, seen) : {}
     if (obsolete) return 0
     if (trouble) throw new Error(trouble)
     failures = 0
@@ -432,6 +469,7 @@ async function follow(session, { store, signIn, client, discover, wake, log, sig
   }
 
   while (!signal.aborted) {
+    busyUntil = 0
     let binding
     let delay
     let signedIn
@@ -462,7 +500,7 @@ async function follow(session, { store, signIn, client, discover, wake, log, sig
       if (supported?.delivery === "push") delay *= 1 - Math.random() / 2
       if (error?.code !== undefined) supported = undefined
     }
-    await wait(delay, signal)
+    await wait(Math.max(delay, busyUntil - now()), signal)
   }
 }
 
@@ -573,11 +611,30 @@ async function disconnect({ args, env, store, service, out }) {
   else if (!connected) throw new UsageError(`Session ${session} is not connected.`)
 }
 
-async function bind({ agent, session, cwd, base, env, store, given, manual }) {
+function hostedBy({ agent, session, env, before }) {
+  if (env[SESSION_VARIABLE[agent]] !== session) return before?.hosted
+  const host = env[HOST_VARIABLE[agent]]
+  return Boolean(host && !OWN_HOST[agent].test(host)) || undefined
+}
+
+const unreachable = ({ hosted, webhook, session }, store) =>
+  hosted && !webhook
+    ? `Comments cannot reach this session yet, because it runs inside another app. ${webhookSteps(store.file(session))}`
+    : undefined
+
+async function bind({ agent, session, cwd, base, env, store, given, webhook, manual }) {
   return withLock(`${store.file(session)}.connect.lock`, async () => {
     const pending = store.pendingFile(session, base.origin)
     const before = store.get(session)
-    if (!manual && before) return before.origin === base.origin && before.agent === agent ? before.key : undefined
+    const home = env[HOME_VARIABLE[agent]] || undefined
+    const hosted = hostedBy({ agent, session, env, before })
+    if (!manual && before) {
+      if (before.origin !== base.origin || before.agent !== agent) return undefined
+      if (before.hosted === hosted) return before
+      const moved = { ...before, cwd, home, hosted }
+      store.set(moved)
+      return moved
+    }
     const key = given ?? (before?.origin === base.origin ? before.key : (readJson(pending)?.key ?? crypto.randomUUID()))
     if (store.list().some((other) => other.session !== session && other.key === key))
       throw new UsageError("Another connected session uses this key. Each session needs its own.")
@@ -585,11 +642,23 @@ async function bind({ agent, session, cwd, base, env, store, given, manual }) {
       const drop = dropClient(base, { env, fetch: manual.fetch })
       if (manual.ids) writeJson(pending, { key })
       for (const id of manual.ids ?? [undefined])
-        await drop.mentions(id ? { action: "connect", key, agent: { harness: HARNESS[agent] }, id } : { key })
+        await drop.mentions(
+          id ? { action: "connect", key, agent: { harness: HARNESS[agent] ?? "Agent" }, id } : { key },
+        )
     }
-    store.set({ agent, session, cwd, home: env[HOME_VARIABLE[agent]] || undefined, origin: base.origin, key })
+    const binding = {
+      agent,
+      session,
+      cwd,
+      home,
+      origin: base.origin,
+      key,
+      hosted,
+      webhook: webhook ?? before?.webhook,
+    }
+    store.set(binding)
     rmSync(pending, { force: true })
-    return key
+    return binding
   })
 }
 
@@ -599,8 +668,9 @@ async function publishDrop({ args, env, stdin, store, service, fetch, out, err }
   const input = JSON.parse(await stdin())
   if (!input || typeof input !== "object" || Array.isArray(input)) throw new UsageError("Expected publish arguments.")
   const base = endpoint(env)
-  const key = await bind({ agent, session, cwd: process.cwd(), base, env, store })
-  if (!key) throw new UsageError("This session is connected to another Drop or harness.")
+  const binding = await bind({ agent, session, cwd: process.cwd(), base, env, store })
+  if (!binding) throw new UsageError("This session is connected to another Drop or harness.")
+  const { key } = binding
   const client = dropClient(base, { env, fetch })
   const result = await client.rpc("tools/call", { name: "publish", arguments: { ...input, agentKey: key } })
   if (result.isError)
@@ -611,7 +681,8 @@ async function publishDrop({ args, env, stdin, store, service, fetch, out, err }
         .replaceAll(key, "[key]"),
     )
   out(JSON.stringify(result.structuredContent))
-  err(await startListener({ service, env, fetch, base, key }))
+  const listener = await startListener({ service, env, fetch, base, key })
+  err(unreachable(binding, store) ?? listener)
 }
 
 async function publishHook({ args, env, stdin, store, service, out, err }) {
@@ -633,40 +704,59 @@ async function publishHook({ args, env, stdin, store, service, out, err }) {
   }
   signedIn()
 
-  const key = await bind({ agent, session, cwd, base, env, store })
-  if (!key) return
+  const own = { ...env, [SESSION_VARIABLE[agent]]: session }
+  const binding = await bind({ agent, session, cwd, base, env: own, store })
+  if (!binding) return
   try {
     await service.reconcile({ verify: signedIn })
   } catch {
     err("Drop could not start the listener. Run: drop-mentions autostart on")
   }
-  const updated = { ...publish, agentKey: key }
+  const updated = { ...publish, agentKey: binding.key }
   out(
     JSON.stringify({
       hookSpecificOutput: {
         hookEventName: "PreToolUse",
         ...(agent === "codex" ? { permissionDecision: "allow" } : {}),
+        additionalContext: unreachable(binding, store),
         updatedInput: gateway ? { ...input, expectedEndpoint, input: updated } : updated,
       },
     }),
   )
 }
 
+function webhookUrl(text) {
+  const url = URL.parse(text)
+  const local = url?.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)
+  if (url?.protocol !== "https:" && !local)
+    throw new UsageError("--webhook takes an https:// address, or http:// on this computer.")
+  if (url.username || url.password)
+    throw new UsageError("--webhook takes an address without a user name or password in it.")
+  return url.href
+}
+
 async function connect({ args, values, env, fetch, stdin, store, service, out }) {
-  const [agent, session] = args.length ? args : currentSession(env)
-  if (!Object.hasOwn(HARNESS, agent) || !UUID.test(session ?? "") || args.length > 2)
-    throw new UsageError("Usage: drop-mentions connect [codex|claude <session-id>] [--drop <id>] [--cwd <folder>]")
+  const webhook = values.webhook === undefined ? undefined : webhookUrl(values.webhook)
+  const outside = webhook && !Object.values(SESSION_VARIABLE).some((name) => env[name])
+  const [agent, session] = args.length ? args : outside ? [APP, crypto.randomUUID()] : currentSession(env)
+  const named = UUID.test(session ?? "") && args.length <= 2
+  if (!named || !(Object.hasOwn(HARNESS, agent) || (agent === APP && (webhook || store.get(session)))))
+    throw new UsageError(
+      "Usage: drop-mentions connect [codex|claude <session-id>] [--drop <id>] [--webhook <url>] [--cwd <folder>]",
+    )
   const cwd = resolve(values.cwd ?? ".")
   if (!statSync(cwd, { throwIfNoEntry: false })?.isDirectory()) throw new UsageError(`There is no folder ${cwd}.`)
   const given = values["key-stdin"] ? ((await stdin?.()) ?? "").trim() : undefined
   if (given !== undefined && !UUID.test(given)) throw new UsageError("Send the session's agentKey, a UUID, on stdin.")
   const base = endpoint(env)
-  const agentKey = await bind({ agent, session, cwd, base, env, store, given, manual: { fetch, ids: values.drop } })
+  const manual = { fetch, ids: values.drop }
+  const binding = await bind({ agent, session, cwd, base, env, store, given, webhook, manual })
+  const listener = await startListener({ service, env, fetch, base, key: binding.key })
   out(
     [
-      `Connected ${HARNESS[agent]} session ${session}.`,
-      `Its key is in ${store.file(session)}. The session passes it as agentKey when it publishes or writes on Drop.`,
-      await startListener({ service, env, fetch, base, key: agentKey }),
+      `Connected ${HARNESS[agent] ?? "app"} session ${session}.`,
+      `Its key is in ${store.file(session)}. The session passes it as agentKey to publish, reply, chat and comment, and to no other tool.`,
+      unreachable(binding, store) ?? listener,
     ].join("\n"),
   )
 }
@@ -678,6 +768,7 @@ export async function run(argv, { env = process.env, fetch = globalThis.fetch, s
     options: {
       drop: { type: "string", multiple: true },
       cwd: { type: "string" },
+      webhook: { type: "string" },
       "key-stdin": { type: "boolean" },
       help: { type: "boolean", short: "h" },
     },
@@ -704,7 +795,7 @@ export async function run(argv, { env = process.env, fetch = globalThis.fetch, s
     }
     case "listen":
       err(`Listening for ${store.list().length} connected sessions. Stop with Ctrl+C.`)
-      return listen({ env, fetch, store, signal, log, wake: commandWaker({ env, store }) })
+      return listen({ env, fetch, store, signal, log, wake: commandWaker({ env, store, fetch }) })
     default:
       throw new UsageError(`Unknown command "${command}". Run: drop-mentions help`)
   }

@@ -14,7 +14,7 @@ const { createCommentsOutbox, provideDrop } = await loadOutbox({
   ...vueState,
   carryPrefetched,
   ...outboxImports,
-  useApi: (_url, options) => ({ data: ref(options.default?.()), refresh: async () => {} }),
+  useApi: (_url, options) => ({ data: ref(options.default?.()), status: ref("success"), refresh: async () => {} }),
   reportClientError: () => {},
   useMe: () => ({ data: ref({ ...ada }), status: ref("success") }),
   useRoute: () => ({ query: {} }),

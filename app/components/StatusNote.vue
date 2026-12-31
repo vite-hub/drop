@@ -7,9 +7,13 @@ const { start, stop: pause } = useTimeoutFn(
   () => (note.value?.action ? 6000 : 1800),
   { immediate: false },
 )
+const bottom = shallowRef<string>()
 function hold() {
   pause()
-  if (note.value && pill.value !== hovered && !pill.value?.matches(":focus-within")) start()
+  if (!note.value) return
+  const dock = document.querySelector(".review-dock")?.getBoundingClientRect()
+  bottom.value = dock?.height ? `${innerHeight - dock.top + 8}px` : undefined
+  if (pill.value !== hovered && !pill.value?.matches(":focus-within")) start()
 }
 watch(note, hold, { flush: "post" })
 function enter(event: PointerEvent) {
@@ -31,6 +35,7 @@ function act() {
   <div
     aria-live="polite"
     class="pointer-events-none fixed inset-x-0 bottom-6 z-[100] grid justify-items-center px-4 *:col-start-1 *:row-start-1"
+    :style="{ bottom }"
   >
     <Transition
       enter-active-class="transition-[opacity,translate] duration-200 ease-out"

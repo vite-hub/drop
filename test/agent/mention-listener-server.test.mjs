@@ -3,6 +3,7 @@ import assert from "node:assert/strict"
 import { mkdtempSync, readFileSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { setTimeout as sleep } from "node:timers/promises"
 import { H3Event, toResponse } from "vite-hub/server"
 import { afterEach, beforeEach, test, vi } from "vite-plus/test"
 import { fileStore } from "../../scripts/inbox.mjs"
@@ -29,6 +30,7 @@ afterEach(async () => {
 
 const SESSION = "01a29a47-a599-7580-a514-c4949ed8ca42"
 const call = mcp([sessions, chat, publish])
+const brief = (ms, signal) => sleep(Math.min(ms, 300), undefined, { signal }).catch(() => {})
 
 /** The listener's requests carry its token. An open stream keeps checking that identity while others use Drop. */
 const besides = (who) => (event) => (event.req.headers.has("authorization") ? agent : who)
@@ -97,7 +99,15 @@ test("the first browser comment wakes the connected session, which finishes it w
     const watch = async (step) => {
       const stop = new AbortController()
       const said = []
-      const listening = listen({ env, fetch, store, signal: stop.signal, log: (_, text) => said.push(text), wake })
+      const listening = listen({
+        env,
+        fetch,
+        store,
+        signal: stop.signal,
+        log: (_, text) => said.push(text),
+        wake,
+        wait: brief,
+      })
       try {
         await vi.waitUntil(() => open === 1, 10_000)
         await step(said)
@@ -202,6 +212,7 @@ test("two publishing hooks open two streams but only the latest session wakes", 
       store,
       signal: stop.signal,
       log: () => {},
+      wait: brief,
       fetch: async (url, init) => {
         const response = await serve(url, init)
         const { method, params } = JSON.parse(init.body)

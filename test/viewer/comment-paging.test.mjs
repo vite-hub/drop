@@ -48,6 +48,7 @@ test("useDropComments keeps stashed files through a validation failure and clear
   const dropData = ref({ id: "drop-1", ancestors: [] })
   const added = []
   const missing = ref(["priority"])
+  let saved = false
   vi.stubGlobal("window", { innerWidth: 1200 })
   vi.stubGlobal("document", { querySelector: () => null, querySelectorAll: () => [] })
   const { provideDropComments } = await stubDropComments(dropData, {
@@ -62,6 +63,9 @@ test("useDropComments keeps stashed files through a validation failure and clear
     provideDropComments({
       source: () => [],
       page: () => undefined,
+      prepareComment: async () => {
+        if (!saved) throw new Error("Save failed")
+      },
       fields: { missing, take: () => ({}) },
     }),
   )
@@ -71,6 +75,12 @@ test("useDropComments keeps stashed files through a validation failure and clear
   const rejectedKeys = await state.upload([file])
   await assert.rejects(() => state.comments.client.transport.create({ body: "Hi", attachments: rejectedKeys }))
   missing.value = []
+  await assert.rejects(
+    () => state.comments.client.transport.create({ body: "Hi", attachments: rejectedKeys }),
+    /Save failed/,
+  )
+  assert.equal(added.length, 0)
+  saved = true
   await state.comments.client.transport.create({ body: "Retry", attachments: rejectedKeys })
   assert.deepEqual(added.at(-1), [file])
 

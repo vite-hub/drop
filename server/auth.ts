@@ -12,7 +12,7 @@ import { db, schema } from "vite-hub/database"
 import { user as users } from "./databases/default/index"
 import { ac, roles } from "./utils/access"
 import { authAccessLines, countDropsByUser } from "./utils/auth-console"
-import { deviceConsent } from "./utils/device-consent"
+import { deviceConsent, deviceTokenLimit } from "./utils/device-consent"
 import { authRequest, logAudit, requestLog } from "./utils/logs"
 import { oauthLog } from "./utils/oauth-log"
 import { authProxy, proxyAuth } from "./utils/proxy-auth"
@@ -79,7 +79,7 @@ export default defineAuth(({ env, requestOrigin }) => {
     database: teamLimitAdapter(drizzleAdapter(db, { provider: "sqlite", schema })),
     events: { store: createDatabaseAuthEventStore({ db }) },
     secret: env.auth.secret.unseal(),
-    rateLimit: { enabled: !import.meta.dev, storage: "database" },
+    rateLimit: { enabled: !import.meta.dev, storage: "database", customRules: deviceTokenLimit },
     route: false,
     onAPIError: { errorURL: "/signin" },
     advanced: {

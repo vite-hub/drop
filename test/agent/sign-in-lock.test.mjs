@@ -9,12 +9,15 @@ import { join } from "node:path"
 import { text } from "node:stream/consumers"
 import { fileURLToPath } from "node:url"
 import { test } from "vite-plus/test"
-import { fileStore } from "../../scripts/inbox.mjs"
+import { fileStore, savedToken } from "../../scripts/inbox.mjs"
 import { sessionStore } from "../../scripts/mentions.mjs"
 
 const SESSION = "01a29a47-a599-7580-a514-c4949ed8ca42"
 
-test("the CLI and the listener refresh a shared sign-in once, and both use the new token", async () => {
+test("the CLI and listener refresh a shared sign-in once", () => sharedRefresh("normal"), 20_000)
+test("a refresh without rotation keeps the previous refresh token", () => sharedRefresh("unchanged"), 20_000)
+
+async function sharedRefresh(mode) {
   const root = mkdtempSync(join(tmpdir(), "drop-sign-in-"))
   const children = []
   let env
@@ -36,9 +39,10 @@ test("the CLI and the listener refresh a shared sign-in once, and both use the n
       // Hold the first refresh while the other process starts and finds the same expired token.
       if (refreshed.length === 1) {
         cli = start("inbox.mjs", "list")
-        await new Promise((done) => setTimeout(done, 1500))
+        if (mode === "normal") await new Promise((done) => setTimeout(done, 1500))
+        if (mode === "unchanged") return answer({ access_token: "new", expires_in: 3600 })
       }
-      return answer({ access_token: "new", refresh_token: `refresh-${refreshed.length + 1}`, expires_in: 3600 })
+      return answer({ access_token: "new", refresh_token: "refresh-2", expires_in: 3600 })
     }
     used.push([request.url, request.headers.authorization])
     if (request.url === "/mcp") listened.resolve()
@@ -62,11 +66,37 @@ test("the CLI and the listener refresh a shared sign-in once, and both use the n
     assert.deepEqual(refreshed, ["refresh-1"])
     assert.deepEqual(new Set(used.map(([url]) => url)), new Set(["/mcp", "/api/inbox"]))
     assert.ok(used.every(([, authorization]) => authorization === "Bearer new"))
-    assert.equal(signIn.get(origin).refreshToken, "refresh-2")
+    assert.equal(signIn.get(origin).refreshToken, mode === "unchanged" ? "refresh-1" : "refresh-2")
   } finally {
     for (const child of children) child.kill()
     server.closeAllConnections()
     server.close()
     rmSync(root, { recursive: true, force: true })
   }
-}, 20_000)
+}
+
+test("a truncated rotation leaves the sign-in untouched and neither client replays it", async () => {
+  const root = mkdtempSync(join(tmpdir(), "drop-sign-in-"))
+  try {
+    const env = { XDG_CONFIG_HOME: root }
+    const base = new URL("https://drop.example")
+    const store = fileStore(env)
+    const original = { clientId: "script", accessToken: "old", refreshToken: "refresh-1", expiresAt: 0 }
+    store.set(base.origin, original)
+    const requests = []
+    const fetch = async (_, { body }) => {
+      const token = body.get("refresh_token")
+      requests.push(token)
+      if (token === "fresh") return Response.json({ access_token: "new", refresh_token: "next" })
+      return requests.length === 1 ? new Response("{") : new Response("{}", { status: 400 })
+    }
+    const read = () => savedToken({ base, store: fileStore(env), fetch, now: Date.now })
+    await Promise.all([assert.rejects(read(), /incomplete/), assert.rejects(read(), /incomplete/)])
+    assert.deepEqual(requests, ["refresh-1"])
+    assert.deepEqual(store.get(base.origin), original)
+    store.set(base.origin, { ...original, refreshToken: "fresh" })
+    assert.equal(await read(), "new")
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})

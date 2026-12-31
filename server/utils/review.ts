@@ -31,7 +31,7 @@ import type { Labeler } from "./labels"
 import { isPublic } from "#shared/share"
 import { drops, reviewSubmissions, user } from "../databases/default/index"
 import { checkCommentFields } from "./comment-fields"
-import { type CommentImage, imageDrop, imagesOf, readForm, withImages } from "./comment-images"
+import { type CommentImage, imageDrop, imagesOf, lists, readForm, withImages } from "./comment-images"
 import {
   actorOf,
   commentAttribution,
@@ -596,7 +596,13 @@ export async function addReviewComment(
           origin,
           ids,
           Boolean(input.requestId && images.length),
-        )
+        ).catch(async (error) => {
+          if (!shot && input.requestId && ids.length) {
+            const saved = await reviewByReceipt(site, input.requestId)
+            if (saved && lists(saved.messages[0], ids)) return saved
+          }
+          throw error
+        })
         return created
       },
       (added) => ({ commentId: added.messages[0]!.id, replyId: null }),
@@ -611,6 +617,10 @@ export async function addReviewComment(
     return { row, attachments }
   } catch (error) {
     if (created) {
+      if (created.meta.requestPending) {
+        const saved = await findThread(created.id)
+        if (saved && !saved.meta.requestPending) return { row: saved, attachments: null }
+      }
       const shotDrop = created.meta.dropId === site.id ? null : await findDrop(created.meta.dropId)
       await removeThread(created)
       if (shotDrop) await deleteDrop(shotDrop)
@@ -623,13 +633,17 @@ export async function addReviewComment(
   }
 }
 
-async function submittedReview(site: Pick<DropRow, "id">, requestId: string) {
+async function reviewByReceipt(site: Pick<DropRow, "id">, requestId: string) {
   const [receipt] = await db
     .select({ threadId: reviewSubmissions.threadId })
     .from(reviewSubmissions)
     .where(and(eq(reviewSubmissions.scope, `site:${site.id}`), eq(reviewSubmissions.requestId, requestId)))
     .limit(1)
-  const thread = receipt ? await findThread(receipt.threadId) : null
+  return receipt ? findThread(receipt.threadId) : null
+}
+
+async function submittedReview(site: Pick<DropRow, "id">, requestId: string) {
+  const thread = await reviewByReceipt(site, requestId)
   if (thread?.meta.requestPending)
     throw new HTTPError({ status: 503, statusText: "The comment's images are still being stored. Try again shortly." })
   return thread
@@ -747,8 +761,10 @@ async function insertReviewComment(
         await quota.commit([db.insert(drops).values([row, ...marked])])
         return row
       } catch (error) {
-        const [cleanupError] = await blob.delete(keys)
-        if (cleanupError) background.error({ action: "review-screenshot-cleanup", error: cleanupError.message, keys })
+        if (quota.canDiscard()) {
+          const [cleanupError] = await blob.delete(keys)
+          if (cleanupError) background.error({ action: "review-screenshot-cleanup", error: cleanupError.message, keys })
+        }
         throw error
       }
     },
@@ -760,7 +776,18 @@ async function insertReviewComment(
       siteCommentList(site, true),
     )
   } catch (error) {
-    await deleteDrop(image)
+    const threads = commentsSchema.vitehubCommentThreads
+    const [saved] = await db
+      .select({ id: threads.id })
+      .from(threads)
+      .where(
+        and(eq(threads.scope, `site:${site.id}`), sql`json_extract(${threads.metadata}, '$.dropId') = ${image.id}`),
+      )
+      .limit(1)
+    if (saved) {
+      const committed = await findThread(saved.id)
+      if (committed) return committed
+    } else await deleteDrop(image)
     throw error
   }
 }

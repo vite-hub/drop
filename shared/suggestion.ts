@@ -12,14 +12,18 @@ const plain = (markdown: string) =>
     .replace(/\s+/g, " ")
     .trim()
 
+export function suggestionMatches(body: string, quote: string) {
+  const pattern = new RegExp(quote.trim().split(/\s+/).map(escapeRegExp).join("\\s+"), "g")
+  return [...body.matchAll(pattern)]
+}
+
 export function applySuggestion(
   body: string,
   quote: string,
   suggestion: string,
   label: string | null,
 ): { body: string } | { error: string } {
-  const pattern = new RegExp(quote.trim().split(/\s+/).map(escapeRegExp).join("\\s+"), "g")
-  let matches = [...body.matchAll(pattern)]
+  let matches = suggestionMatches(body, quote)
   if (matches.length > 1) {
     const start = label?.match(/^[a-z0-9]+ "(.*?)…?"$/)?.[1]
     const blockAt = (index: number) => {
@@ -33,6 +37,10 @@ export function applySuggestion(
   }
   const [match] = matches
   if (!match) return { error: "These words aren't in the Markdown as written. Edit the doc instead." }
+  return replaceSuggestion(body, match, suggestion)
+}
+
+export function replaceSuggestion(body: string, match: RegExpExecArray, suggestion: string) {
   let before = body.slice(0, match.index)
   const after = body.slice(match.index + match[0].length)
   if (!suggestion && before.endsWith(" ") && /^[ \n.,;:!?)]/.test(after)) before = before.slice(0, -1)

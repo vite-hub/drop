@@ -148,6 +148,19 @@ test("publishing connects one session per harness and adds only its own stable k
   assert.equal(statSync(sessionStore(env).file(CODEX)).mode & 0o777, 0o600)
 })
 
+test("publishing from another app tells the agent how to connect its webhook, until it has one", async () => {
+  const context = async () => JSON.parse(await hook("claude")).hookSpecificOutput.additionalContext
+  env.CLAUDE_CODE_ENTRYPOINT = "some-app"
+  assert.match(await context(), /inside another app.+exactly this prompt.+connect --webhook/)
+  const inside = { ...env, CLAUDE_CODE_SESSION_ID: CLAUDE }
+  await mentions(["connect", "--webhook", "https://app.example/hook"], { env: inside })
+  assert.equal(await context(), undefined)
+  assert.equal(sessionStore(env).get(CLAUDE).hosted, true)
+  env.CLAUDE_CODE_ENTRYPOINT = "cli"
+  await context()
+  assert.equal(sessionStore(env).get(CLAUDE).hosted, undefined)
+})
+
 test("the publishing hook ignores other tools, nested sessions and other endpoints", async () => {
   for (const event of [
     { tool_name: "mcp__unrelated__publish" },

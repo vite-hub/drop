@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { useTimeoutFn } from "@vueuse/core"
 import { test, vi } from "vite-plus/test"
 import {
   computed,
@@ -37,6 +38,7 @@ test("a host shell and early runtime ready cannot displace the outgoing app", as
     HTMLIFrameElement: Frame,
     useEventListener: (_type, callback) => (receive = callback),
     usePreferredReducedMotion: () => ref("reduce"),
+    useTimeoutFn,
     useRafFn: (callback) => ({ resume: callback }),
   }))
     vi.stubGlobal(name, value)
@@ -91,6 +93,24 @@ test("a host shell and early runtime ready cannot displace the outgoing app", as
     await vi.advanceTimersByTimeAsync(3_000)
     assert.equal(frames.top.value, third, "an app that never settles swaps in after the cap")
     assert.equal(frames.frames.value.length, 1)
+
+    app.value = { ...app.value, rev: 4 }
+    await nextTick()
+    const fourth = frames.shown.value
+    bind(fourth)
+    frames.documentVisible()
+    assert.equal(frames.top.value, third, "give the runtime time to restore scroll")
+    await vi.advanceTimersByTimeAsync(3_000)
+    assert.equal(frames.top.value, fourth, "a readable page replaces the old frame even without document-loaded")
+    assert.equal(frames.frames.value.length, 1)
+
+    app.value = { ...doc("app"), inlineAuthored: true }
+    await nextTick()
+    const inline = frames.shown.value
+    bind(inline)
+    assert.equal(frames.top.value, fourth)
+    await vi.advanceTimersByTimeAsync(3_000)
+    assert.equal(frames.top.value, inline, "inline HTML has no host to announce visibility")
   } finally {
     scope.stop()
     vi.useRealTimers()

@@ -5,7 +5,12 @@ import { type LatestState, NO_LATEST } from "#shared/latest-digest"
 
 export function useLatestVersion(
   drop: Ref<DropDetail>,
-  options: { enabled: MaybeRefOrGetter<boolean>; busy: () => boolean; onSeeChanges?: (version: number) => void },
+  options: {
+    enabled: MaybeRefOrGetter<boolean>
+    busy: () => boolean
+    lasting?: () => boolean
+    onSeeChanges?: (version: number) => void
+  },
 ) {
   const notify = useNotify()
   const config = useRuntimeConfig()
@@ -43,7 +48,8 @@ export function useLatestVersion(
   const state = computed(() => room.value?.value ?? NO_LATEST)
   const latest = computed(() => state.value.version)
 
-  const follow = () => refreshNuxtData([keys.dropLink(drop.value.link), keys.drop(drop.value.id)])
+  const follow = () =>
+    refreshNuxtData([keys.dropLink(drop.value.link), keys.drop(drop.value.id), keys.comments(drop.value.id)])
 
   const busy = computed(options.busy)
   const retryDelay = shallowRef(250)
@@ -85,7 +91,7 @@ export function useLatestVersion(
       }
 
       const version = target?.latest ?? announced
-      const notice = target && !target.latestMine
+      const notice = target && (!target.latestMine || (waiting && options.lasting?.()))
       const showChanges = () => {
         if (drop.value.id === id) options.onSeeChanges?.(version)
       }

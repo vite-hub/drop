@@ -14,6 +14,7 @@ import {
   findDrop,
   lifetimeFields,
   noteDomain,
+  openableAncestors,
   permissions,
   restoreDrop,
   toSummary,
@@ -32,6 +33,14 @@ import { modeFor, shareFor } from "./share"
 import { shareReviewFor } from "./trust"
 
 export type DropChange = v.InferOutput<typeof DropPatchSchema>
+
+export function requireMetadataChange(found: DropRow, body: Pick<DropChange, "folder" | "share" | "slug">) {
+  if (isAttachment(found)) throw new HTTPError({ status: 404, statusText: "No drop with that id." })
+  if (found.role && body.share !== undefined && body.share !== "private")
+    throw new HTTPError({ status: 400, statusText: "Browser notes must stay private." })
+  if (found.role && body.folder !== undefined && (body.folder || null) !== found.parentId)
+    throw new HTTPError({ status: 400, statusText: "Browser notes cannot be moved to another folder." })
+}
 
 export async function updateDrop(found: DropRow, who: Identity, { agent, ...body }: DropChange, event?: H3Event) {
   const can = permissions(found, who)
@@ -54,10 +63,8 @@ export async function updateDrop(found: DropRow, who: Identity, { agent, ...body
     })
   if (body.url !== undefined && found.kind !== "link")
     throw new HTTPError({ status: 400, statusText: "Only links have an address to change." })
-  if (found.role && body.share !== undefined && body.share !== "private")
-    throw new HTTPError({ status: 400, statusText: "Browser notes must stay private." })
-  if (found.role && body.folder !== undefined && (body.folder || null) !== found.parentId)
-    throw new HTTPError({ status: 400, statusText: "Browser notes cannot be moved to another folder." })
+  if (body.folder !== undefined || body.share !== undefined || body.slug !== undefined)
+    requireMetadataChange(found, body)
   const { days } = expiryPolicy(event)
   const now = Date.now()
   const target = body.folder ? await requireFolder(body.folder, who, event, found) : null
@@ -70,44 +77,37 @@ export async function updateDrop(found: DropRow, who: Identity, { agent, ...body
           body.position,
         )
   const order = body.order === undefined ? undefined : await planFolderOrder(found, body.order, who, event)
-  let drop = found
-  if (body.trashed === false && drop.expired) {
-    const above = parentNode(drop, days)
+  const restoring = body.trashed === false && found.expired
+  if (restoring) {
+    const above = parentNode(found, days)
     if (above?.expired)
       throw new HTTPError({
         status: 409,
-        message: `It's in ${trashedFolder(drop, days).title}, which is in the Trash. Restore that folder.`,
+        message: `It's in ${trashedFolder(found, days).title}, which is in the Trash. Restore that folder.`,
       })
-    await restoreDrop(drop, now)
-    drop = { ...drop, trashedAt: null, trashReason: null, lastAccessedAt: now, expired: false }
-  } else if (drop.expired && Object.keys(body).some((key) => key !== "trashed"))
+  } else if (found.expired && Object.keys(body).some((key) => key !== "trashed"))
     throw new HTTPError({ status: 409, statusText: "This drop is in the Trash. Restore it first." })
-  if (body.folder !== undefined) {
-    await moveNode(drop, target)
-    drop = (await findDrop(drop.id, event)) ?? drop
-  }
-  if (place || order) {
-    await place?.(drop.id)
-    await order?.()
-    drop = (await findDrop(drop.id, event)) ?? drop
-  }
-  if (body.lifetime !== undefined && drop.teamFolder)
+  const moved =
+    body.folder === undefined
+      ? found
+      : { ...found, parentId: target?.id ?? null, ancestors: target ? [target, ...(target.ancestors ?? [])] : [] }
+  if (body.lifetime !== undefined && moved.teamFolder)
     throw new HTTPError({ status: 400, statusText: "A team folder never expires." })
-  if (body.lifetime !== undefined && drop.parentId)
+  if (body.lifetime !== undefined && moved.parentId)
     throw new HTTPError({
       status: 400,
       statusText: "It lives as long as its folder. Change the folder's lifetime, or move it out first.",
     })
-  const own = drop.raw ?? drop
+  const own = found.raw ?? found
   const share: { share?: Share; shareReview?: "pending" | "rejected" | null } = {}
   const [stored = own] =
     body.share === undefined
       ? []
       : await db.select({ share: drops.share }).from(drops).where(eq(drops.id, own.id)).limit(1)
   if (body.share !== undefined && body.share !== stored.share) {
-    share.share = shareFor(body.share, { ...drop, team: modeFor(drop, event) === "team" }, event)
+    share.share = shareFor(body.share, { ...moved, team: modeFor(moved, event) === "team" }, event)
     if (isPublic(body.share) !== isPublic(stored.share))
-      share.shareReview = isPublic(body.share) ? await shareReviewFor(drop.ownerId, event) : null
+      share.shareReview = isPublic(body.share) ? await shareReviewFor(moved.ownerId, event) : null
   }
   const title = {
     ...(body.title !== undefined ? { title: body.title } : {}),
@@ -118,12 +118,26 @@ export async function updateDrop(found: DropRow, who: Identity, { agent, ...body
   }
   const life =
     body.lifetime !== undefined
-      ? lifetimeFields(who, { lifetime: body.lifetime, keepReason: body.keepReason }, drop, event)
+      ? lifetimeFields(who, { lifetime: body.lifetime, keepReason: body.keepReason }, moved, event)
       : {}
   if (body.lifetime !== undefined)
-    await requireKeepSlot(drop.ownerId, { lifetime: body.lifetime }, drop.lifetime === "keep", !drop.parentId)
-  const slug = body.slug !== undefined ? { slug: await uniqueSlug(drop.parentId, slugify(body.slug), own.id) } : {}
+    await requireKeepSlot(moved.ownerId, { lifetime: body.lifetime }, moved.lifetime === "keep", !moved.parentId)
+  const slug = body.slug !== undefined ? { slug: await uniqueSlug(moved.parentId, slugify(body.slug), own.id) } : {}
   const change = { ...share, ...life, ...slug, ...title }
+  let drop = found
+  if (restoring) {
+    await restoreDrop(drop, now)
+    drop = { ...drop, trashedAt: null, trashReason: null, lastAccessedAt: now, expired: false }
+  }
+  if (body.folder !== undefined) {
+    await moveNode(drop, target)
+    drop = (await findDrop(drop.id, event)) ?? drop
+  }
+  if (place || order) {
+    await place?.(drop.id)
+    await order?.()
+    drop = (await findDrop(drop.id, event)) ?? drop
+  }
   if (Object.keys(change).length)
     await db
       .update(drops)
@@ -145,7 +159,7 @@ export async function updateDrop(found: DropRow, who: Identity, { agent, ...body
       : {}
   if (stored.share !== own.share || (drop.parentId && Object.keys(share).length))
     drop = (await findDrop(drop.id, event)) ?? drop
-  else drop = { ...drop, ...change, raw: { ...own, ...change } }
+  else drop = { ...drop, ...change, raw: { ...(drop.raw ?? drop), ...change } }
   if (drop.kind === "folder") await notifyQueues(event, drop.id)
   else await notifyQueues(event, found.parentId, drop.parentId)
   const fields = Object.keys(body)
@@ -161,6 +175,9 @@ export async function updateDrop(found: DropRow, who: Identity, { agent, ...body
       : {}
   return {
     ...summary,
+    ...(body.folder !== undefined
+      ? { ancestors: openableAncestors(updated, who, days), lifetimeFixed: rootOf(updated).teamFolder }
+      : {}),
     ...(drop.kind === "folder" ? { items: (await itemCounts([drop.id])).get(drop.id) ?? 0 } : {}),
     ...embeds,
   }

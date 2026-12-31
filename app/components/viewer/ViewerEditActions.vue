@@ -3,7 +3,6 @@ import { ConnectionStatus, ConnectionStatusLabel } from "vite-hub/ui"
 
 defineProps<{
   live: ReturnType<typeof useLiveEditor>
-  done?: boolean
 }>()
 </script>
 
@@ -25,5 +24,4 @@ defineProps<{
   >
     <ConnectionStatusLabel />
   </ConnectionStatus>
-  <UiButton v-else-if="done" label="Done" size="xs" variant="ghost" @click="live.leave" />
 </template>

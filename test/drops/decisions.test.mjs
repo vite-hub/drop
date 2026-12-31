@@ -418,12 +418,16 @@ test("each person answers for themselves and sees the others' answers once they 
     (await dropDetail(await findDrop(made.id), person, "https://drop.example")).decisions[0]
   const before = await seen(mate)
   assert.deepEqual([before.pick, before.votes, before.thread], [null, undefined, []])
+  // Who answered shows from the start, without what they answered. Someone signed out sees neither.
+  assert.deepEqual(before.voters, [{ name: "Owner" }])
+  assert.equal((await seen(null)).voters, undefined)
   // Words alone are an answer, and answering shows the others' answers and the thread.
   const words = await put(made.id, mate, { question: "layout", options: [], text: "A rail" })
   assert.deepEqual([words.mine, words.by, words.votes.length], [true, "Mate", 2])
   assert.ok(words.thread.some((message) => message.body === "Tabs, with a footer"))
   assert.equal(sql.prepare("SELECT count(*) AS n FROM drop_picks").get().n, 2)
   const after = await seen(mate)
+  assert.equal(after.voters, undefined)
   assert.deepEqual(
     [after.pick.text, after.votes.map((vote) => [vote.by, Boolean(vote.mine)]).sort()],
     [
@@ -1570,6 +1574,26 @@ test("authorless modern messages and unmatched or ambiguous legacy notes still s
   assert.match((await call(readDrop, { id: made.id })).content[0].text, /\n- Someone, v1, [^\n]+"Sidebar"/)
 })
 
+test("a message under a question remembers the message it answers", async () => {
+  const made = (await call(publish, doc({ decisions: decision }))).structuredContent
+  const first = await put(made.id, who, { question: "layout", options: [], text: "Tabs", message: true })
+  await put(made.id, who, {
+    question: "layout",
+    options: [],
+    text: "And a footer",
+    message: true,
+    replyTo: first.message.id,
+  })
+  const { thread } = (await dropDetail(await findDrop(made.id), who, "https://drop.example")).decisions[0]
+  assert.deepEqual(
+    thread.map((message) => [message.body, message.replyTo]),
+    [
+      ["Tabs", undefined],
+      ["And a footer", first.message.id],
+    ],
+  )
+})
+
 test("removing the only written answer reconciles the viewer's poll visibility", async () => {
   const made = (await call(publish, doc({ decisions: decision }))).structuredContent
   sql.prepare("UPDATE drops SET share = 'public' WHERE id = ?").run(made.id)
@@ -1577,7 +1601,12 @@ test("removing the only written answer reconciles the viewer's poll visibility",
   const other = await put(made.id, mate, { question: "layout", options: [], text: "Mate's words", message: true })
   assert.equal(other.votes.length, 2)
   const current = (await dropDetail(await findDrop(made.id), mate, "https://drop.example")).decisions[0]
-  assert.deepEqual(optimisticAnswer(current, null, false), { pick: null, votes: undefined, thread: [other.message] })
+  assert.deepEqual(optimisticAnswer(current, null, false), {
+    pick: null,
+    votes: undefined,
+    voters: [{ name: "Owner" }],
+    thread: [other.message],
+  })
   assert.deepEqual(
     optimisticAnswer(
       current,
@@ -1588,6 +1617,7 @@ test("removing the only written answer reconciles the viewer's poll visibility",
     {
       pick: null,
       votes: undefined,
+      voters: [{ name: "Owner" }],
       thread: [],
     },
   )
@@ -1626,6 +1656,36 @@ test("an acknowledged decision can be retried after a version change without add
   })
   assert.equal(sql.prepare("SELECT count(*) AS n FROM drop_pick_messages WHERE drop_id = ?").get(id).n, 1)
 })
+
+test("an answer retried after its receipt was lost and a new version came is still the one that was saved", async () => {
+  const { id } = (await call(publish, doc({ decisions: decision }))).structuredContent
+  const headers = { "idempotency-key": crypto.randomUUID(), "x-drop-account": who.userId }
+  const answer = { question: "layout", options: [], text: "One message", message: true }
+  const query = `?v=1&seen=${encodeURIComponent(await questionSeal(stored))}`
+  await put(id, who, answer, query, headers)
+  sql.exec("DELETE FROM vitehub_idempotency_keys")
+  sql.prepare("UPDATE drops SET version = 2 WHERE id = ?").run(id)
+  await put(id, who, { question: "layout", options: [0], text: "Newer" }, "?v=2")
+  const pick = () => sql.prepare("SELECT * FROM drop_picks WHERE drop_id = ?").get(id)
+  const newer = pick()
+  await put(id, who, answer, query, headers)
+  assert.deepEqual(pick(), newer)
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM drop_pick_messages WHERE drop_id = ?").get(id).n, 1)
+})
+
+for (const body of ["Mine, longer", ""]) {
+  test(`a concurrent deletion preserves the replacement answer on ${body ? "edit" : "delete"}`, async () => {
+    const { id } = (await call(publish, doc({ decisions: decision }))).structuredContent
+    const { message } = await put(id, who, { question: "layout", options: [], text: "Mine", message: true })
+    state.holdWrites = async () => {
+      state.holdWrites = undefined
+      sql.exec("DELETE FROM drop_pick_messages")
+      sql.exec("UPDATE drop_picks SET text = 'Replacement'")
+    }
+    await assert.rejects(patch(id, message.id, who, body), { status: 404 })
+    assert.equal(sql.prepare("SELECT text FROM drop_picks").get()?.text, "Replacement")
+  })
+}
 
 test("a queued clear removes the answer only for the account that saved it, and can be retried", async () => {
   const { id } = (await call(publish, doc({ decisions: decision }))).structuredContent

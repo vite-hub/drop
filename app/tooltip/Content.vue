@@ -14,6 +14,6 @@ defineProps<{ text?: string; disabled?: boolean; kbds?: string[]; content?: Tool
         class="z-[100] flex max-w-xs items-center gap-1.5 rounded-md bg-inverted px-3 py-1.5 text-xs text-inverted"
       >
         <slot name="content">{{ text }}</slot
-        ><UiKbd v-for="kbd in kbds" :key="kbd" size="sm" :value="kbd" /> </TooltipContent></TooltipPortal
+        ><UiKbd v-for="kbd in kbds" :key="kbd" inverted size="sm" :value="kbd" /> </TooltipContent></TooltipPortal
   ></TooltipRoot>
 </template>

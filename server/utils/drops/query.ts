@@ -1447,9 +1447,12 @@ export async function draftBody(
   origin: string,
   event?: H3Event,
 ) {
-  const [{ renderMarkdownBody, withDocProperties }, { absoluteFavicons }, { attachedImages, linkImages }] =
-    await Promise.all([import("../markdown-document"), import("../favicons"), import("../doc-images")])
-  const { markdown } = await linkImages(draft.markdown, await attachedImages(row, origin))
+  const [{ renderMarkdownBody, withDocProperties }, { absoluteFavicons }, { linkImages }] = await Promise.all([
+    import("../markdown-document"),
+    import("../favicons"),
+    import("../doc-images"),
+  ])
+  const { markdown } = await linkImages(draft.markdown, row, origin)
   const [rendered, labels] = await Promise.all([
     renderMarkdownBody(markdown, `previews/${row.id}.json`, event),
     labelsOf([row]),
@@ -1467,7 +1470,7 @@ function linkedSourceFolder(row: DropRow, who: Identity | null, days: number) {
   if (parent && parent.id === row.parentId) return { id: parent.id, title: parent.title }
 }
 
-function openableAncestors(row: DropRow, who: Identity | null, days: number): DropCrumb[] {
+export function openableAncestors(row: DropRow, who: Identity | null, days: number): DropCrumb[] {
   const above = row.ancestors ?? []
   return above
     .filter(

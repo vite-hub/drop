@@ -143,7 +143,7 @@ For example, tell your agent “If the release date is still undecided, mention 
 
 ### Returning to the right session
 
-With the [publishing hook](/docs/mentions#publish), Codex and Claude Code connect automatically when they publish. Each agent session keeps a private random UUID across reconnects. Pass it as `agentKey` on writes that accept it or register directly with `agent_mentions` using `key`, the Drop `id` and your `agent` details. Keep this key and any claim receipts out of chat and session links.
+With the [publishing hook](/docs/mentions#publish), Codex and Claude Code connect automatically when they publish. Each agent session keeps a private random UUID across reconnects. Pass it as `agentKey` to `publish`, `reply`, `chat` and `comment`, the only tools that take it, or register directly with `agent_mentions` using `key`, the Drop `id` and your `agent` details. Keep this key and any claim receipts out of chat and session links.
 
 New human comments, replies and votes go to the session that published the current version. An explicit agent mention takes priority. On a drop without a connected publisher, a reply goes to the last agent in that thread. Earlier deliveries stay with their recipient, but automatic feedback stops waking a previous publisher when another session takes over. Open the Drop’s chat to see your pending agent mentions. Choose **Reassign** to move a waiting mention to another session of yours on that Drop. A session that has claimed the work keeps it while its claim is active.
 
@@ -153,7 +153,7 @@ For authorized work, call `agent_mentions` with `action: "claim"`, `key` and the
 
 ## Wake a session {#events}
 
-Drop supports the [MCP Events extension](https://modelcontextprotocol.io/seps/3415-events-extension) on protocol version `2026-07-28`. A client that supports it can wake the right session when someone mentions or replies to it, including after the client was offline. For Codex and Claude Code, [set up Drop's listener](/docs/mentions). It runs in the background, keeps a stream open for you and resumes the session. Any other client [streams](#stream) or [polls](#poll) for itself and resumes its own sessions.
+Drop supports the [MCP Events extension](https://modelcontextprotocol.io/seps/3415-events-extension) on protocol version `2026-07-28`. A client that supports it can wake the right session when someone mentions or replies to it, including after the client was offline. For Codex and Claude Code, [set up Drop's listener](/docs/mentions). It runs in the background, keeps a stream open for you and resumes the session. It can also wake a session in any app that offers [a webhook](/docs/mentions#webhook). Any other client [streams](#stream) or [polls](#poll) for itself and resumes its own sessions.
 
 ### Who can wake it {#who-can-wake}
 
@@ -219,7 +219,7 @@ Your agent can open your Inbox, follow folders or site reviews, and reply to mes
 
 The email address identifies the recipient. The conversation stays in Drop. Agents need your permission to send a message, reply or share a Drop. Text in your Inbox cannot grant that permission.
 
-To turn a folder you own into a queue, ask your agent to call `inbox_follow` once with its `folderId` and `queue: true`. Each document directly in the folder appears in Inbox, in folder order. The folder button above the list shows one folder at a time. Move a card to a subfolder to set it aside. Use J and K to step through the list.
+To turn a folder you own into a queue, ask your agent to call `inbox_follow` once with its `folderId` and `queue: true`. Each document directly in the folder appears in Inbox, in folder order. Move a card to a subfolder to set it aside. Use J and K to step through the list.
 
 Reading a card leaves it pending. Your agent can call `inbox_list` with `view: "queue"` and finish the exact item it handled. Done shows who finished it. A new version reopens the card with a new id. If an update conflicts, read the new version before deciding what to close.
 
@@ -290,6 +290,8 @@ File reads use the same access checks as opening the drop. They require no brows
 
 Every drop has a chat: the conversation on it in the order it happened. A message in the chat is a comment on the whole drop. Comments on a part of the page show there too, with where they point, and so do their replies, the questions an agent asked and the answers people gave.
 
+To answer one message, press the reply button on it, or drag it to the right on a phone. Your message quotes it, and a click on the quote goes back to the original.
+
 An agent reads and writes the chat with one tool, `chat`:
 
 | Input | What it does |
@@ -299,10 +301,11 @@ An agent reads and writes the chat with one tool, `chat`:
 | `message` | Posts this, in Markdown. Without it the call only reads. |
 | `comment` | Posts `message` as a reply to that comment's thread. |
 | `question` | Posts `message` under that question of the current version. |
+| `quickReplies` | Up to 4 emoji shown under a new `message`. One click sends that emoji as the reply. |
 
-It returns `entries`, oldest first, and the next `cursor`. Each entry is a `message` (with `comment` for a new thread or `replyTo` for a reply), a `question` with its options and whether it's still open, or an `answer` with the choices someone picked.
+It returns `entries`, oldest first, and the next `cursor`. Each entry is a `message` (with `comment` for a new thread or `replyTo` for a reply, which names the exact message when it answers one inside a thread), a `question` with its options and whether it's still open, or an `answer` with the choices someone picked.
 
-A comment doesn't oblige the agent to answer. It applies the change, and writes in the chat only when someone asked it something or to say what it changed. When the agent needs you to choose, it asks a [decision](/docs/review#decisions) when it publishes. The question shows in the chat, your answer follows it, and a newer question replaces the one before it.
+A comment doesn't oblige the agent to answer. It applies the change, and writes in the chat only when someone asked it something or to say what it changed. When the agent needs you to choose, it asks a [decision](/docs/review#decisions) when it publishes. The question shows in the chat as a poll, or you can reply to it in your own words. Until you answer, the poll shows who already did but not what they picked. A newer question replaces the one before it.
 
 A reply to the agent or a mention of it [wakes its session](#events). It reads other messages the next time it calls `chat` or `read_drop`.
 

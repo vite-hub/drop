@@ -14,7 +14,7 @@ import SetupDetails from "../../components/SetupDetails.vue"
 import { DEFAULT_DROP, hostOf, shortcutKeys, useBackground, useConnect } from "../../lib/page"
 import { isFirefox } from "../../lib/permissions"
 
-const STEPS = 3
+const CONNECT = 3
 const TRY_PAGES = [
   {
     url: "https://arxiv.org/pdf/1706.03762",
@@ -44,7 +44,8 @@ const { problem, detail, connecting, connect, siteAccess } = useConnect(state)
 const params = new URLSearchParams(location.search)
 const back = Number(params.get("back")) || undefined
 const fromPopup = params.get("from") === "popup"
-const step = ref(fromPopup || back !== undefined ? STEPS : 1)
+const step = ref(fromPopup || back !== undefined ? CONNECT : 1)
+const progress = computed(() => (step.value === CONNECT ? 2 : 1))
 const heading = useTemplateRef<HTMLElement>("heading")
 const choice = ref<DropChoice>()
 const pinned = ref(false)
@@ -59,7 +60,7 @@ onMounted(async () => {
 })
 
 const connected = computed(() => !!state.value?.account && siteAccess.value)
-const finished = computed(() => step.value === STEPS && (connected.value || skipped.value))
+const finished = computed(() => step.value === CONNECT && (connected.value || skipped.value))
 
 watch([step, connected, skipped], async () => {
   await nextTick()
@@ -75,7 +76,7 @@ async function saveDrop() {
   const same = picked.drop === state.value?.drop
   const saved =
     same || (picked.drop === DEFAULT_DROP ? act("deployment.reset", {}) : act("deployment.set", { drop: picked.drop }))
-  if (await saved) step.value = STEPS
+  if (await saved) step.value = CONNECT
 }
 
 watch(finished, async (ready) => {
@@ -119,14 +120,14 @@ function tryIt(url: string) {
         class="ml-auto flex items-center gap-1"
         data-testid="step"
       >
-        <span class="mr-1 text-xs text-muted">Step {{ step }} of {{ STEPS }}</span>
+        <span class="mr-1 text-xs text-muted">Step {{ progress }} of 2</span>
         <span
-          v-for="n in STEPS"
+          v-for="n in 2"
           :key="n"
           aria-hidden="true"
           class="h-1 w-5 rounded-full transition-colors duration-200 motion-reduce:transition-none"
-          :class="n <= step ? 'bg-inverted' : 'bg-accented'"
-          :data-done="n <= step"
+          :class="n <= progress ? 'bg-inverted' : 'bg-accented'"
+          :data-done="n <= progress"
         />
       </p>
     </header>
@@ -137,7 +138,8 @@ function tryIt(url: string) {
           Comment on any website
         </h1>
         <p class="text-muted" data-testid="pitch">
-          Click anything on a page to leave a comment. On shared reviews, your team can reply.
+          Collect comments across pages, even on localhost. Copy them together and paste them into any agent. On shared
+          reviews, your team can reply.
         </p>
       </div>
       <PillSketch />
@@ -206,7 +208,11 @@ function tryIt(url: string) {
           >, or press
           <span class="inline-flex gap-1 align-middle" data-testid="shortcut"
             ><UiKbd v-for="key in keys" :key="key" :value="key" /></span></template
-        >, and choose <b class="font-medium">Comments</b>.
+        >. Choose <b class="font-medium">Add comment</b> in the popup or <b class="font-medium">Comments</b> on the
+        page.
+        <template v-if="connected"
+          >When you're done, choose <b class="font-medium">Copy comments</b> to paste them together.</template
+        >
       </p>
       <div class="divide-y divide-default">
         <SetupDetails v-if="!isFirefox && !pinned" label="Pin Drop to the toolbar">
@@ -245,18 +251,15 @@ function tryIt(url: string) {
         v-if="step > 1 && !finished && (back === undefined || state?.drop === state?.drops[0]?.drop)"
         variant="ghost"
         icon="i-mingcute-left-line"
-        :label="step === STEPS ? 'Change address' : 'Back'"
+        :label="step === CONNECT ? 'Change address' : 'Back'"
         :disabled="connecting || !!busy"
         @click="step--"
       />
 
-      <UiButton
-        v-if="step === 1"
-        class="ml-auto"
-        label="Get started"
-        trailing-icon="i-mingcute-arrow-right-line"
-        @click="step = 2"
-      />
+      <template v-if="step === 1">
+        <UiButton variant="ghost" label="Choose a Drop" @click="step = 2" />
+        <UiButton label="Get started" trailing-icon="i-mingcute-arrow-right-line" @click="step = CONNECT" />
+      </template>
       <UiButton
         v-else-if="step === 2"
         label="Continue"

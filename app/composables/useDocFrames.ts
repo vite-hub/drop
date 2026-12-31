@@ -1,7 +1,15 @@
 import { type FrameMessage, parseFrameMessage } from "#shared/frame-messages"
 import { promiseTimeout } from "@vueuse/core"
 
-type Doc = { id: string; srcdoc?: string; src?: string; place?: string; rev?: number; cacheKey?: string }
+type Doc = {
+  id: string
+  srcdoc?: string
+  src?: string
+  place?: string
+  rev?: number
+  cacheKey?: string
+  inlineAuthored?: boolean
+}
 type DocFrame = Doc & { key: number }
 export type DocFrames = { list: DocFrame[]; shown?: number; leaving?: number }
 type ScrollAt = Omit<Extract<FrameMessage, { type: "scroll-at" }>, "type">
@@ -87,10 +95,13 @@ export function useDocFrames(
       answers.get(key)?.(null)
       answers.delete(key)
     }
-    if (before.shown !== after.shown) fading.value = undefined
+    if (before.shown !== after.shown) {
+      cancelVisible()
+      if (after.list.some((frame) => frame.key === after.shown && frame.inlineAuthored)) documentVisible()
+      fading.value = undefined
+    }
     state.value = after
   }
-  watch([current, spares], arrange, { immediate: true })
 
   const frameOf = (key?: number) => state.value.list.find((frame) => frame.key === key)
   const post = (key: number, message: Record<string, unknown>) =>
@@ -150,8 +161,22 @@ export function useDocFrames(
     answers.get(key)?.(message)
   })
 
+  const { start: documentVisible, stop: cancelVisible } = useTimeoutFn(
+    () => {
+      const key = state.value.shown
+      if (key === undefined || loaded.has(key) || pending.has(key)) return
+      loaded.add(key)
+      arrange()
+    },
+    SETTLE_MS,
+    { immediate: false },
+  )
+
+  watch([current, spares], arrange, { immediate: true })
+
   return {
     ask,
+    documentVisible,
     frames: computed(() => state.value.list),
     shown: computed(() => state.value.shown),
     top: computed(() => state.value.leaving ?? state.value.shown),
