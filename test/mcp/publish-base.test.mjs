@@ -425,6 +425,11 @@ test("the advertised publish schema accepts either description field", async () 
   assert.deepEqual(schema.anyOf, [{ required: ["note"] }, { required: ["changelog"] }])
   assert.ok(!schema.required?.some((key) => key === "note" || key === "changelog"))
   assert.equal(schema.if, undefined)
+  // A client that shows only the descriptions still learns that one of the two is required.
+  const tool = result.tools.find((tool) => tool.name === "publish")
+  assert.match(tool.description, /Always pass note \(links\/sites\) or changelog \(anything else\)/)
+  assert.match(schema.properties.changelog.description, /^Required unless you pass note/)
+  assert.match(schema.properties.note.description, /^Required for a link or site unless you pass changelog/)
 
   const markdown = await call(publish, { markdown: "# Plan", note: "Outline", lifetime: "review" })
   assert.ok(markdown.structuredContent?.id, markdown.message)
