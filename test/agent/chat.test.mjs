@@ -135,7 +135,7 @@ test("the first reply in a thread marks its message, and that outlives the reply
   assert.equal((await thread()).threadedAt, undefined)
   const { body: started } = await reply("In the thread", { replyTo: first.id })
   const { threadedAt, replies } = await thread()
-  assert.ok(threadedAt <= replies[1].createdAt)
+  assert.equal(threadedAt, replies[1].createdAt)
   assert.equal(replies[1].replyTo, undefined)
   await reply("Another", { replyTo: first.id })
   sql.prepare("DELETE FROM vitehub_comment_messages WHERE id = ?").run(started.id)

@@ -136,6 +136,7 @@ const entry = `
     without: (id) => (comments.value = written.filter((comment) => comment.id !== id)),
     leaveThread: () => chatRef.value.leaveThread(),
     fail: () => chatRef.value.fail(),
+    mention: (id) => (unread.value = new Set([...unread.value, id])),
     receive: (id, to) => {
       const late = say(id, 0, { body: long, createdAt: Date.now() })
       if (to) comments.value.find((comment) => comment.id === to).replies.push(late)
@@ -486,6 +487,19 @@ test("a thread shows as one line under its message, and opening it reads only it
   await page.keyboard.press("Escape")
   await field(page).waitFor()
   assert.match(await line.or(page.getByRole("button", { name: /4 replies/ })).innerText(), /4 replies/)
+}, 30_000)
+
+test("a new mention on a read reply makes its thread unread again", async () => {
+  const page = await open("threads")
+  const line = page.getByRole("button", { name: /3 replies/ })
+  await line.click()
+  await threadField(page).waitFor()
+  await page.keyboard.press("Escape")
+  await field(page).waitFor()
+  await page.evaluate(() => window.chat.mention("t2"))
+  await line.filter({ hasText: "1 new" }).click()
+  await threadField(page).waitFor()
+  assert.deepEqual(await page.evaluate(() => window.read.at(-1)), ["t2"])
 }, 30_000)
 
 test("above the message, new replies in threads have one button that opens the thread", async () => {

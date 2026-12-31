@@ -281,13 +281,13 @@ export async function keepReplyTarget(messageId: string, target: string | undefi
   if (target) await db.insert(commentReplyTargets).values({ messageId, replyTo: target }).onConflictDoNothing()
 }
 
-export async function startThread(thread: DropThread) {
+export async function startThread(thread: DropThread, createdAt: number) {
   if (thread.meta.threadedAt) return
   const threads = commentsSchema.vitehubCommentThreads
   await db
     .update(threads)
     .set({
-      metadata: sql`json_set(${threads.metadata}, '$.threadedAt', coalesce(json_extract(${threads.metadata}, '$.threadedAt'), ${Date.now()}))`,
+      metadata: sql`json_set(${threads.metadata}, '$.threadedAt', coalesce(json_extract(${threads.metadata}, '$.threadedAt'), ${createdAt}))`,
     })
     .where(eq(threads.id, thread.id))
 }

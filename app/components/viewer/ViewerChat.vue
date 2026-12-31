@@ -85,6 +85,11 @@ const isImage = (type: string) => type.startsWith("image/")
 const byId = computed(() => new Map(items.value.map((item) => [item.id, item])))
 const messageIdOf = (item: ChatItem) => (item.kind === "message" ? item.messageId : undefined) ?? item.id
 const told = shallowReactive(new Set<string>())
+// Suppress duplicate reads only until the next server snapshot. An edit can mention us again.
+watch(
+  () => props.unread,
+  () => told.clear(),
+)
 const isNew = (item: ChatItem) => Boolean(props.unread?.has(messageIdOf(item))) && !told.has(messageIdOf(item))
 const threadReplies = computed(() =>
   Map.groupBy(items.value, (item) => (item.kind === "message" ? item.thread : undefined)),

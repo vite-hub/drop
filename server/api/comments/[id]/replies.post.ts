@@ -59,6 +59,7 @@ export default defineHandler(async (event) => {
     ? await earlierReply(thread, input.requestId, author, guest ?? (await guestOf(event)))
     : null
   if (earlier) {
+    if (inThread) await startThread(thread, earlier.createdAt)
     await keepReplyTarget(earlier.id, target)
     return replyWithSession(earlier, reader, await attachmentsById(earlier.attachments), input.replyTo)
   }
@@ -67,17 +68,16 @@ export default defineHandler(async (event) => {
     images.length ? await imageParent(drop) : null,
     images,
     author.name ?? "Guest",
-    async (ids) => {
-      if (inThread) await startThread(thread)
-      return replyTo(thread, author, input.body, {
+    (ids) =>
+      replyTo(thread, author, input.body, {
         ...commentAttribution(who, declared),
         mentions: input.mentions,
         attachments: ids,
         ...(input.requestId ? { requestId: input.requestId } : {}),
-      })
-    },
+      }),
     (added, ids) => (lists(added, ids) ? { commentId: thread.messages[0]!.id, replyId: added.id } : null),
   )
+  if (inThread) await startThread(thread, row.createdAt)
   await keepReplyTarget(row.id, target)
   logDrop(event, drop, { change: "reply" })
   const files = attachments
