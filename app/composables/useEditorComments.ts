@@ -42,7 +42,6 @@ export function useEditorComments(
   let found: { comment: DropComment; range: Range }[] = []
 
   function locate({ view }: Editor, exact: string, { prefix = "", suffix = "" } = {}, selector = "") {
-    // The editor root replaces the reader's article. Only translate structural block paths.
     const path = selector.split(/\s*>\s*/)
     const article = path.indexOf("article")
     const blocks = path.slice(article + 1)
