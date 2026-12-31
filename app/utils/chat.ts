@@ -107,8 +107,7 @@ export function chatItems(input: {
         attachments: reply.attachments,
         pending: Boolean(reply.delivery),
         reply: { comment: comment.id, message: reply.id },
-        quotes:
-          inThread && reply.replyTo === comment.id ? undefined : (reply.replyTo ?? (inThread ? undefined : comment.id)),
+        quotes: reply.replyTo === comment.id ? undefined : (reply.replyTo ?? (inThread ? undefined : comment.id)),
         thread: inThread ? comment.id : undefined,
         threaded,
       })

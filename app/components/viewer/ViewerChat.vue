@@ -126,7 +126,10 @@ const rowsOf = (view?: string) => {
       first: !sameRun(before, item),
       last: !sameRun(item, list[index + 1]) || Boolean(chips),
       replies: !view && message?.threaded ? repliesOf(item.id) : undefined,
-      starts: !view && message?.reply && !message.quotes ? item.id : undefined,
+      starts:
+        !view && message?.reply && "comment" in message.reply && (!message.quotes || message.threaded)
+          ? message.reply.comment
+          : undefined,
       reply:
         !view && item.reply && !message?.pending && (!props.readonly || "comment" in item.reply)
           ? item.reply
@@ -187,8 +190,13 @@ function holdPoll(index: number, poll: Element | ComponentPublicInstance | null)
 }
 
 const composer = useTemplateRef<InstanceType<typeof ViewerPageComposer>>("composer")
-const threadComposers = useTemplateRef<InstanceType<typeof ViewerPageComposer>[]>("threadComposers")
-const threadComposer = () => (thread.value ? threadComposers.value?.[threads.value.indexOf(thread.value)] : undefined)
+const threadComposers = new Map<string, InstanceType<typeof ViewerPageComposer>>()
+function holdComposer(id: string, held: Element | ComponentPublicInstance | null) {
+  // SAFETY: only ViewerPageComposer's ref in this template calls this.
+  if (held) threadComposers.set(id, held as InstanceType<typeof ViewerPageComposer>)
+  else threadComposers.delete(id)
+}
+const threadComposer = () => (thread.value ? threadComposers.get(thread.value) : undefined)
 function focus() {
   ;(threadComposer() ?? composer.value)?.focus()
 }
@@ -322,22 +330,29 @@ function markRead(list: ChatItem[]) {
   for (const message of messages) told.add(message)
   emit("read", messages)
 }
+let enteredAt = 0
+async function showNew() {
+  const first = unreadHere.value[0]?.id
+  firstNew.value = first
+  if (!first) return
+  markRead(unreadHere.value)
+  await nextTick()
+  void scroll()?.reveal(first, "nearest")
+}
 watch(
-  [thread, reading, () => props.comments.length > 0],
-  async () => {
+  [thread, reading],
+  () => {
     if (!reading.value) return
-    firstNew.value = unreadHere.value[0]?.id
-    if (!firstNew.value) return
-    markRead(unreadHere.value)
-    await nextTick()
-    void scroll()?.reveal(firstNew.value, "nearest")
+    enteredAt = Date.now()
+    void showNew()
   },
   { flush: "sync" },
 )
 watch([unreadHere, () => scroll()?.atEnd], ([, atEnd]) => {
   if (!reading.value || !unreadHere.value.length) return
-  if (atEnd) markRead(unreadHere.value)
-  else firstNew.value = unreadHere.value[0]!.id
+  if (!atEnd) firstNew.value = unreadHere.value[0]!.id
+  else if (unreadHere.value[0]!.at < enteredAt) void showNew()
+  else markRead(unreadHere.value)
 })
 
 const PULL = 48
@@ -590,7 +605,7 @@ defineExpose({
                       <Icon name="i-mingcute-message-4-line" />
                     </button>
                     <button
-                      v-if="!starts || !message?.threaded"
+                      v-if="!message?.threaded"
                       :aria-label="`Reply to: ${chatText(item)}`"
                       title="Reply"
                       type="button"
@@ -686,7 +701,7 @@ defineExpose({
         v-for="id in threads"
         v-show="id === thread"
         :key="id"
-        ref="threadComposers"
+        :ref="(held) => holdComposer(id, held)"
         :deliver="sendInThread(id)"
         label="Reply in the thread"
         placeholder="Reply in the thread…"

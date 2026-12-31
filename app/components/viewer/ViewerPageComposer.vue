@@ -46,6 +46,7 @@ function clear() {
   body.value = ""
   mentions.value = []
   images.clear()
+  error.value = undefined
 }
 function restore(taken: CommentComposerSubmit) {
   body.value = [taken.body, body.value].filter(Boolean).join("\n")
@@ -57,7 +58,6 @@ async function send(sent: CommentComposerSubmit) {
     error.value = `Fill in ${missing.value.join(", ")}.`
     return
   }
-  error.value = undefined
   if (pin) return pin(sent.body, sent.files, sent.mentions)
   sending.value++
   clear()

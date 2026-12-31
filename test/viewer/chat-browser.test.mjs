@@ -76,7 +76,7 @@ const entry = `
       return { value: {} }
     },
   })
-  const start = new Date().setHours(9, 0, 0, 0)
+  const start = new Date().setHours(9, 0, 0, 0) - 86_400_000
   const claude = { authorName: "Me", mine: true, agent: { name: "Claude" } }
   const message = (id, minute, body, extra) => ({
     id, kind: "page", n: 0, createdAt: start + minute * 60_000, authorName: "Sam", authorImage: null, agent: null,
@@ -103,7 +103,7 @@ const entry = `
       replies: [say("flat", 11), say("t1", 12), say("t2", 13), say("t3", 14, { authorName: "Ana" })],
     })] : []),
   ]
-  const comments = Vue.ref(params.has("slow") ? [] : written)
+  const comments = Vue.ref(params.has("cached") ? written.slice(0, 1) : params.has("slow") ? [] : written)
   const unread = Vue.ref(new Set(threads ? ["talk-message", "t2", "t3", "w1"] : []))
   const sam = { name: "Sam" }
   const vote = (at, extra) => ({
@@ -133,9 +133,10 @@ const entry = `
   window.chat = {
     show: (id) => chatRef.value.show(id),
     load: () => (comments.value = written),
+    without: (id) => (comments.value = written.filter((comment) => comment.id !== id)),
     leaveThread: () => chatRef.value.leaveThread(),
     receive: (id, to) => {
-      const late = say(id, 30, { body: long })
+      const late = say(id, 0, { body: long, createdAt: Date.now() })
       if (to) comments.value.find((comment) => comment.id === to).replies.push(late)
       else comments.value.push(late)
       unread.value = new Set([...unread.value, id])
@@ -569,21 +570,52 @@ test("a link to a thread's reply from the closed chat leaves the chat's new mess
   assert.deepEqual(await page.evaluate(() => window.read), [["t2", "t3"]])
 }, 30_000)
 
-test("messages that load after the chat opens still get the New line, and a read thread loses its count at once", async () => {
-  const page = await open("threads&slow")
-  await page.evaluate(() => window.chat.load())
-  await page.locator('.new ~ [data-message="talk"]').waitFor()
+test.each([
+  ["threads&slow", "none"],
+  ["threads&slow&cached", "an older copy"],
+])(
+  "messages that load after the chat opens on %s (%s) get the New line, and a read thread loses its count at once",
+  async (query) => {
+    const page = await open(query)
+    await page.evaluate(() => window.chat.load())
+    await page.locator('.new ~ [data-message="talk"]').waitFor()
+    await page.getByRole("button", { name: /3 replies/ }).click()
+    await page.getByRole("button", { name: "Back to the chat, 1 new" }).click()
+    await field(page).waitFor()
+    assert.equal(
+      await page
+        .getByRole("button", { name: /3 replies/ })
+        .locator(".badge")
+        .count(),
+      0,
+    )
+    assert.deepEqual(await page.evaluate(() => window.read), [["talk-message"], ["t2", "t3"]])
+  },
+  30_000,
+)
+
+test("a thread that goes away and comes back keeps its own box", async () => {
+  const page = await open("threads")
   await page.getByRole("button", { name: /3 replies/ }).click()
-  await page.getByRole("button", { name: "Back to the chat, 1 new" }).click()
-  await field(page).waitFor()
-  assert.equal(
-    await page
-      .getByRole("button", { name: /3 replies/ })
-      .locator(".badge")
-      .count(),
-    0,
+  await page.keyboard.press("Escape")
+  await page.getByRole("button", { name: "Start a thread from: The price wraps on a phone." }).focus()
+  await page.keyboard.press("Enter")
+  await page.keyboard.press("Escape")
+  await page.evaluate(() => window.chat.without("talk"))
+  await page.locator('[data-message="talk"]').first().waitFor({ state: "detached" })
+  await page.evaluate(() => window.chat.load())
+  await page.getByRole("button", { name: /3 replies/ }).click()
+  await page.waitForFunction(
+    () => document.activeElement.checkVisibility() && document.activeElement.matches("textarea"),
   )
-  assert.deepEqual(await page.evaluate(() => window.read), [["talk-message"], ["t2", "t3"]])
+}, 30_000)
+
+test("a reply from before the thread offers the thread, as that is where an answer to it goes", async () => {
+  const page = await open("threads")
+  assert.equal(await page.getByRole("button", { name: "Reply to: Reply flat" }).count(), 0)
+  await page.getByRole("button", { name: "Reply in the thread of: Reply flat" }).focus()
+  await page.keyboard.press("Enter")
+  assert.deepEqual(await shownIds(page), ["talk", "t1", "t2", "t3"])
 }, 30_000)
 
 test("number keys leave the questions alone while a thread is open", async () => {
