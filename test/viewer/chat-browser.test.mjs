@@ -602,6 +602,7 @@ test("a link to an old message stays on it when more arrives, in the chat and in
   await settle(page)
   assert.equal(await inSight(page, "t1"), true)
   assert.equal(await inSight(page, "r5"), false)
+  assert.equal(await page.evaluate(() => window.read.flat().includes("r5")), false)
 }, 30_000)
 
 test("a link to a thread's reply from the closed chat leaves the chat's new messages unread", async () => {

@@ -297,16 +297,27 @@ const log = useTemplateRef<HTMLElement>("log")
 const logVisible = useElementVisibility(log)
 const flashed = ref<string>()
 const endFlash = useTimeoutFn(() => (flashed.value = undefined), 2200, { immediate: false })
+let targeting: symbol | undefined
 async function show(id: string) {
+  const navigation = Symbol()
+  targeting = navigation
   flashed.value = undefined
   const item = byId.value.get(id)
   const inThread = item?.kind === "message" ? item.thread : undefined
   if (inThread) enterThread(inThread)
   else if (id !== thread.value) thread.value = undefined
   await until(logVisible).toBe(true)
-  if (item && isNew(item)) markRead([item])
   await nextTick()
-  void scroll()?.reveal(id, "center")
+  if (targeting !== navigation) return
+  const view = scroll()
+  firstNew.value = unreadHere.value[0]?.id
+  await nextTick()
+  await view?.reveal(id, "center")
+  if (targeting !== navigation) return
+  targeting = undefined
+  if (view !== scroll()) return
+  if (reading.value && view?.nearEnd() && unreadHere.value.length) markRead(unreadHere.value)
+  else if (item && isNew(item)) markRead([item])
   flashed.value = id
   endFlash.start()
 }
@@ -347,7 +358,7 @@ async function showNew() {
 watch(
   [thread, reading, pageVisible],
   ([view], [previous, , page]) => {
-    if (!reading.value) return
+    if (targeting || !reading.value) return
     if ((page === "hidden" || (previous && !view)) && !scroll()?.atEnd) {
       firstNew.value = unreadHere.value[0]?.id ?? firstNew.value
       return
@@ -358,8 +369,8 @@ watch(
   { flush: "sync" },
 )
 watch([unreadHere, () => scroll()?.atEnd], ([, atEnd]) => {
-  if (!reading.value || !unreadHere.value.length) return
-  if (!atEnd) firstNew.value = unreadHere.value[0]!.id
+  if (targeting || !reading.value || !unreadHere.value.length) return
+  if (!atEnd || !scroll()?.nearEnd()) firstNew.value = unreadHere.value[0]!.id
   else if (unreadHere.value[0]!.at < enteredAt) void showNew()
   else markRead(unreadHere.value)
 })
