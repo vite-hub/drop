@@ -11,6 +11,13 @@ function hold() {
   pause()
   if (note.value && pill.value !== hovered && !pill.value?.matches(":focus-within")) start()
 }
+// Above the viewer's tools, not on them: a note under the place of the last click would count as hovered and stay.
+const bottom = shallowRef<string>()
+watch(note, (shown) => {
+  if (!shown) return
+  const dock = document.querySelector(".review-dock")?.getBoundingClientRect()
+  bottom.value = dock?.height ? `${innerHeight - dock.top + 8}px` : undefined
+})
 watch(note, hold, { flush: "post" })
 function enter(event: PointerEvent) {
   hovered = event.currentTarget
@@ -31,6 +38,7 @@ function act() {
   <div
     aria-live="polite"
     class="pointer-events-none fixed inset-x-0 bottom-6 z-[100] grid justify-items-center px-4 *:col-start-1 *:row-start-1"
+    :style="{ bottom }"
   >
     <Transition
       enter-active-class="transition-[opacity,translate] duration-200 ease-out"
