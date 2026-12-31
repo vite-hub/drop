@@ -241,7 +241,7 @@ test("a question with several answers waits for Send, and hides the count when n
 }, 30_000)
 
 test("Reply quotes the message, Escape cancels it, and the reply names that message", async () => {
-  const page = await open()
+  const page = await open("pick")
   const reply = page.getByRole("button", { name: "Reply to: Fixed, it keeps one line." })
   await reply.focus()
   await reply.evaluate(async (button) => {
@@ -251,6 +251,7 @@ test("Reply quotes the message, Escape cancels it, and the reply names that mess
   await page.keyboard.press("Enter")
   const cancel = page.getByRole("button", { name: "Cancel the reply" })
   await cancel.waitFor()
+  assert.equal(await page.locator(".picked").count(), 0)
   assert.equal(await field(page).evaluate((element) => element === document.activeElement), true)
   await page.keyboard.press("Escape")
   await cancel.waitFor({ state: "detached" })

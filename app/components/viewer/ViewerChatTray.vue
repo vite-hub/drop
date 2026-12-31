@@ -115,7 +115,8 @@ button :deep(.iconify) {
   }
 }
 button:disabled {
-  opacity: 0.35;
+  cursor: not-allowed;
+  opacity: 0.5;
 }
 button:focus-visible {
   outline: 2px solid var(--ui-border-inverted);

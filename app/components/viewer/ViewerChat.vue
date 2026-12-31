@@ -138,6 +138,7 @@ function setDraft(index: number, value: string) {
   if (poll) poll.draft = value
 }
 function replyTo(id: string) {
+  if (props.pin) emit("unpick")
   replyId.value = id
   composer.value?.focus()
 }
