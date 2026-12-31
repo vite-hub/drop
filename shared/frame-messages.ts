@@ -191,7 +191,7 @@ export const FrameMessage = v.variant("type", [
   v.object({ type: v.literal("tool"), tool: v.picklist(["browse", "comment", "measure", "mark", "move"]) }),
   v.object({ type: v.literal("marks"), count: v.pipe(v.number(), v.integer(), v.minValue(0)) }),
   v.object({ type: v.literal("mark-retry") }),
-  v.object({ type: v.literal("moves"), undo: v.boolean(), redo: v.boolean() }),
+  v.object({ type: v.literal("moves"), undo: v.boolean(), redo: v.boolean(), rev: v.number() }),
   v.object({ type: v.literal("move-over") }),
   v.object({ type: v.literal("drawing"), on: v.boolean() }),
   v.object({

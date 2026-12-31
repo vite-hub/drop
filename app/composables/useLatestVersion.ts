@@ -5,7 +5,12 @@ import { type LatestState, NO_LATEST } from "#shared/latest-digest"
 
 export function useLatestVersion(
   drop: Ref<DropDetail>,
-  options: { enabled: MaybeRefOrGetter<boolean>; busy: () => boolean; onSeeChanges?: (version: number) => void },
+  options: {
+    enabled: MaybeRefOrGetter<boolean>
+    busy: () => boolean
+    lasting?: () => boolean
+    onSeeChanges?: (version: number) => void
+  },
 ) {
   const notify = useNotify()
   const config = useRuntimeConfig()
@@ -85,7 +90,7 @@ export function useLatestVersion(
       }
 
       const version = target?.latest ?? announced
-      const notice = target && !target.latestMine
+      const notice = target && (!target.latestMine || (waiting && options.lasting?.()))
       const showChanges = () => {
         if (drop.value.id === id) options.onSeeChanges?.(version)
       }

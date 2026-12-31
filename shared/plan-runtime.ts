@@ -414,7 +414,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
   function findRange({ selector, quote, quoteContext }) {
     const anchor = { exact: quote, prefix: quoteContext?.prefix || "", suffix: quoteContext?.suffix || "" };
     const fallback = commentTargets.scoped(selector) ? undefined : document.body;
-    const match = commentText.locate(query(selector), anchor, { ...quoteOptions, fallback });
+    const match = commentText.locate(placed(selector), anchor, { ...quoteOptions, fallback });
     return match && !match.ambiguous ? match.range : null;
   }
 
@@ -531,7 +531,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     [top, bottom] = [top, bottom].map((y) => Math.min(r.bottom, Math.max(r.top, y)));
     const ox = thousandths(left, r.left, r.width), oy = thousandths(top, r.top, r.height);
     if (right > left || bottom > top) zoomDraft(left, top, right, bottom); else zoomDraft();
-    post({ type: "area", kind: "image", selector: pathOf(img, article), imageKey: commentTargets.imageKey(img), label: imageLabel(img), ox, oy, ow: thousandths(right, r.left, r.width) - ox, oh: thousandths(bottom, r.top, r.height) - oy, rect: { left, top, right, bottom } });
+    post({ type: "area", kind: "image", selector: savedPath(img), imageKey: commentTargets.imageKey(img), label: imageLabel(img), ox, oy, ow: thousandths(right, r.left, r.width) - ox, oh: thousandths(bottom, r.top, r.height) - oy, rect: { left, top, right, bottom } });
   }
   /**
    * Whether an element still is what a comment from an earlier version pointed at. The selector is a position in the
@@ -570,7 +570,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
 
   function elementForMarker(marker, shapeRisk = legacyAreaRisk(), byLabel = new Map()) {
     if (!marker) return null;
-    const exact = query(marker.selector);
+    const exact = placed(marker.selector);
     if (article && marker.kind === "area" && marker.areaLayout !== "plain" && (marker.earlier || (exact && shapeRisk(exact)))) return null;
     const wrapper = "div:is([data-wide], [data-fit]):has(> table)";
     const legacy = article && /^(.*\barticle) > table(?::nth-of-type\((\d+)\))?( > .+)?$/.exec(marker.selector || "");
@@ -1236,7 +1236,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     const { exact, prefix, suffix } = commentText.capture(block, range, { ...quoteOptions, selectedText: text, maxLength: 500 });
     lastQuote = exact;
     lastRange = range.cloneRange();
-    const message = { type: "selection", quote: lastQuote, quoteContext: { prefix, suffix }, selector: pathOf(block), label: labelOf(block) };
+    const message = { type: "selection", quote: lastQuote, quoteContext: { prefix, suffix }, selector: savedPath(block), label: labelOf(block) };
     if (block === article) {
       articleSelection = { text, message };
       selectionChanges.observe(article, { childList: true, characterData: true, attributes: true, subtree: true });
@@ -1613,7 +1613,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     // The viewport rect lets Drop zoom the image out of the page instead of popping it open.
     const r = img.getBoundingClientRect();
     const [commentKind, embedLink] = (img.getAttribute("data-comment-id") || "").split(":");
-    post({ type: "image", src: img.currentSrc || img.src, alt: img.alt || "", embed: commentKind === "drop-embed" ? embedLink : undefined, selector: pathOf(img, article), imageKey: commentTargets.imageKey(img), label: labelOf(img), rect: { left: r.left, top: r.top, right: r.right, bottom: r.bottom } });
+    post({ type: "image", src: img.currentSrc || img.src, alt: img.alt || "", embed: commentKind === "drop-embed" ? embedLink : undefined, selector: savedPath(img), imageKey: commentTargets.imageKey(img), label: labelOf(img), rect: { left: r.left, top: r.top, right: r.right, bottom: r.bottom } });
   }, true);
 
   /**
@@ -1672,7 +1672,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     const ow = right > left ? thousandths(right, r.left, r.width) - ox : 0, oh = right > left ? thousandths(bottom, r.top, r.height) - oy : 0;
     // Every comment on the page keeps a picture of its box, so whoever reads it later (an agent too) sees what it's about.
     const n = zoom ? undefined : ++shots;
-    post({ type: "area", areaLayout: article ? "plain" : undefined, selector: pathOf(el, article), imageKey: commentTargets.imageKey(el), label: labelOf(under), ox, oy, ow, oh, rect: { left, top, right, bottom }, shot: n });
+    post({ type: "area", areaLayout: article ? "plain" : undefined, selector: savedPath(el), imageKey: commentTargets.imageKey(el), label: labelOf(under), ox, oy, ow, oh, rect: { left, top, right, bottom }, shot: n });
     placeDraft();
     if (n !== undefined) {
       const around = under.closest(TRANSIENT);
@@ -1946,7 +1946,8 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     // The layer goes with the mark, and the stroke in progress with it.
     forgetInk = takeStrokes(el, ink, ({ clientX: x, clientY: y }) => {
       const under = shotAt(x, y) || anchorFor(x, y, x, y, host);
-      return { ...pen, target: strokeTarget(under, zoom ? originalOf(under) : under, article, labelOf) };
+      const anchor = zoom ? originalOf(under) : under, target = strokeTarget(under, anchor, article, labelOf);
+      return { ...pen, target: target && { ...target, selector: savedPath(anchor) } };
     }, (s) => {
       strokes.push(s);
       post({ type: "marks", count: strokes.length });
@@ -2090,7 +2091,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     const held = heldTarget(list, left, top, right, bottom);
     const anchor = zoom ? originalOf(under) : under;
     if (!held && !anchor) { finishing = false; post({ type: "mark-retry" }); return; }
-    const { selector, imageKey, label } = held || { selector: pathOf(anchor, article), imageKey: commentTargets.imageKey(anchor), label: labelOf(anchor) };
+    const { selector, imageKey, label } = held || { selector: savedPath(anchor), imageKey: commentTargets.imageKey(anchor), label: labelOf(anchor) };
     const r = held ? held.rect : under.getBoundingClientRect();
     const ox = thousandths(left, r.left, r.width), oy = thousandths(top, r.top, r.height);
     const ow = Math.max(1, Math.min(1000 - ox, thousandths(right, r.left, r.width) - ox));
@@ -2117,11 +2118,11 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
 
   /**
    * Move (movemode): the reviewer drags the page's elements to where they want them, rewrites their text or deletes
-   * them, and sends it all as one comment. Nothing is saved: Done names each change against the published page (the
-   * "area" and its changes, on the first element changed), and its picture is the same part of the page before and
-   * after. The page stays as the reviewer left it while they write, and Drop puts it back when the comment goes or is
-   * dropped ("move" reset). Only a page someone authored has the tool, and Drop sends it with the first "tool" message
-   * that asks for Move, as its source and stylesheet, so a page nobody rearranges never carries it.
+   * them. The page keeps the edits once the tool is put down, and works as usual with them, until the reviewer resets
+   * them ("move" reset) or the page loads again: nothing is saved. Done sends them all as one comment, which names each
+   * change against the published page (the "area" and its changes, on the first element changed), with a picture of the
+   * same part of the page before and after. Only a page someone authored has the tool, and Drop sends it with the first
+   * "tool" message that asks for Move, as its source and stylesheet, so a page nobody rearranges never carries it.
    */
   let createMove = null;
   function loadMove(move) {
@@ -2139,8 +2140,8 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
   // Covered from Drop's first ask for Move until the tool arrives, so a click in between misses the page.
   let moveWait;
   function waitMove(on) { moveWait?.remove(); moveWait = on ? moveCover() : null; }
-  // "sent" from Done until Drop asks for the page back, so leaving the tool for the comment keeps the changes.
-  let mover = null, moveState = "idle", moveSession = 0, moveBlock = null;
+  // The cover is there from Done until the tool is put down: nothing more changes while the two pictures are taken.
+  let mover = null, moveSession = 0, moveBlock = null;
   function enterMove() {
     if (!mover) {
       const moveLayer = document.createElement("div");
@@ -2150,25 +2151,57 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
         pathOf: (el) => pathOf(el),
         isPage: (el) => isDocumentHit(el, host),
         snap: 3,
-        onChange: (state) => post({ type: "moves", undo: state.undo, redo: state.redo }),
+        onChange: (state) => post({ type: "moves", undo: state.undo, redo: state.redo, rev: state.rev }),
         onLeave: () => post({ type: "key", key: "Escape" }),
       });
     }
-    if (moveState === "sent") mover.reset();
-    moveState = "on";
     mover.start();
   }
   function leaveMove() {
     moveSession++;
-    if (moveBlock) { moveBlock.remove(); moveBlock = null; }
-    if (moveState !== "on") return;
-    moveState = "idle";
-    mover.reset(); mover.stop();
+    mover.stop();
+    if (!moveBlock) return keepPaths(mover.changes());
+    moveBlock.remove(); moveBlock = null;
   }
   function resetMove() {
-    if (moveState !== "sent") return;
-    moveState = "idle";
-    mover.reset();
+    // The page may have loaded again while the reviewer confirmed.
+    mover?.reset();
+    // Reset restores design changes only. A page removal can still shift every sibling after it.
+    if ([...publishedPaths].every(([el, path]) => el.isConnected && query(path) === el)) publishedPaths.clear();
+  }
+  // A selector counts an element's siblings, so an edit that moves, copies or rewrites elements changes the selectors
+  // around it. Comments are saved for everyone, on the published page: these are the selectors there of every element
+  // next to an edit, for a comment written while the edits show, and to find what an earlier comment is on.
+  const publishedPaths = new Map();
+  function keepPaths(entries) {
+    // Page scripts can remove a sibling between sessions. Keep its slot and the surviving nodes’ original paths until reset.
+    const around = new Set();
+    const add = () => { for (const { element, change } of entries) if (change.move || change.cloned || change.text || change.format) { if (element.parentElement) around.add(element.parentElement); around.add(element); } };
+    add();
+    if (!around.size) return;
+    mover.published(() => {
+      add();
+      for (const parent of around) for (const child of parent.children) if (!publishedPaths.has(child)) publishedPaths.set(child, pathOf(child, article));
+    });
+    // A copy isn't on the published page, so a comment on it goes on the element it copies.
+    for (const { element, change } of entries) if (change.cloned) publishedPaths.set(element, change.target.selector);
+  }
+  function savedPath(el) {
+    const tail = [];
+    for (let node = el; publishedPaths.size && node; node = node.parentElement) {
+      const path = publishedPaths.get(node);
+      if (path) return [path, ...tail].join(" > ");
+      if (node.hasAttribute("data-comment-id") || commentTargets.stableSelector(node, document)) break;
+      tail.unshift(commentTargets.segment(node, article));
+    }
+    return pathOf(el, article);
+  }
+  function placed(selector) {
+    let near = null, path = "";
+    for (const [el, at] of publishedPaths) if (at.length > path.length && (selector === at || selector.startsWith(at + " > "))) { near = el; path = at; }
+    if (!near) return query(selector);
+    if (!near.isConnected) return null;
+    return selector === path ? near : near.querySelector(":scope" + selector.slice(path.length));
   }
   // One change's marks on a picture of the page, in page pixels: a solid box on the element with the change's number,
   // and when it came from somewhere else, a dashed box there and a line between the two.
@@ -2242,16 +2275,15 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     }
   }
   async function finishMove() {
-    if (tool !== "move" || moveState !== "on") return;
+    if (tool !== "move" || moveBlock) return;
     const entries = mover.changes();
     // Nothing differs from the published page: Done leaves the tool.
     if (!entries.length) return post({ type: "key", key: "Escape" });
     if (entries.length > ${MAX_MOVE_CHANGES}) return post({ type: "move-over" });
-    moveState = "sent";
     const session = ++moveSession, stale = () => session !== moveSession;
-    // Nothing more changes while the two pictures are taken.
     mover.stop();
     moveBlock = moveCover();
+    keepPaths(entries);
     const changes = entries.map((entry) => entry.change), target = changes[0].target;
     let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
     for (const { box } of changes) for (const b of [box.before, box.after]) if (b) {
@@ -2267,8 +2299,8 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
       const before = after && !stale() ? await mover.published(() => captureViewport(host, stale)) : null;
       if (before && !stale()) image = await beforeAfter(before, after, across, down, changes, at);
     } catch (e) {}
-    // Left before the pictures were done: nobody writes this comment, so the page goes back.
-    if (stale()) return resetMove();
+    // Left before the pictures were done: nobody writes this comment.
+    if (stale()) return;
     const n = ++shots;
     post({ type: "area", selector: target.selector, label: target.label.slice(0, ${MAX_COMMENT_LABEL}), ox: 0, oy: 0, ow: 1000, oh: 1000, rect: { left: r.left, top: r.top, right: r.right, bottom: r.bottom }, changes, shot: n });
     post({ type: "area-shot", shot: n, image });
@@ -2595,7 +2627,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     }
     if (m.type === "mark" && m.do === "undo") undoMark();
     if (m.type === "mark" && m.do === "done") finishMark();
-    if (m.type === "move" && tool === "move" && moveState === "on") {
+    if (m.type === "move" && tool === "move" && !moveBlock) {
       if (m.do === "undo") mover.undo();
       if (m.do === "redo") mover.redo();
       if (m.do === "done") finishMove();
@@ -2636,7 +2668,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     if (m.type === "focus") focusMarker(m);
     if (m.type === "focus-draft") {
       let el;
-      try { el = document.querySelector(m.selector); } catch { return; }
+      try { el = placed(m.selector); } catch { return; }
       if (el) el.scrollIntoView({ block: "center", behavior: "smooth" });
     }
   });
