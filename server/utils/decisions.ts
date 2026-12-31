@@ -31,6 +31,7 @@ import { answerImagesById, type CommentImage, deleteImages, imageParent, storeIm
 import { MAX_POLLS_MARKDOWN, pollsOf } from "./decision-polls"
 import { isAttachment } from "./nodes"
 import { notifyInbox } from "./inbox-notices"
+import { afterSave } from "./logs"
 import { noticeApproval } from "./presence"
 
 export const DecisionsInput = v.pipe(
@@ -322,7 +323,7 @@ async function addMessage(
     ? await db.batch([insert, notifyMentions(row.id)])
     : ([await insert, []] as const)
   if (!written.length) {
-    await deleteImages(images)
+    await afterSave(deleteImages(images), "image-delete", drop.id)
     const [existing] = await db.select().from(dropPickMessages).where(eq(dropPickMessages.id, row.id))
     if (
       !existing ||
@@ -330,7 +331,6 @@ async function addMessage(
       existing.questionId !== decision.id ||
       existing.body !== body ||
       existing.shared !== row.shared ||
-      existing.version !== row.version ||
       JSON.stringify(existing.mentions) !== JSON.stringify(row.mentions)
     )
       throw stale()
@@ -341,7 +341,7 @@ async function addMessage(
     )
   }
   if (recipients.length) await notifyInbox(recipients.map(({ id }) => id))
-  if (!actor) await reopenQuestion(drop.id, decision)
+  if (!actor) await afterSave(reopenQuestion(drop.id, decision), "reopen-question", drop.id)
   return toMessage({ ...row, by: who.name, image: who.image }, who, await answerImagesById(images))
 }
 
@@ -450,48 +450,12 @@ export async function editAnswerMessage(
     isNull(dropPickMessages.agent),
   )
   const [row] = await db.select(messageColumns).from(dropPickMessages).where(mine)
-  if (!row) throw new HTTPError({ status: 404, statusText: "You can only edit what you wrote." })
+  if (!row) throw gone()
   const decision = drop.decisions?.find((question) => question.id === row.questionId)
   if (decision && Boolean(decision.decide) !== row.shared) throw stale()
   const text = body.trim()
   const editedAt = Date.now()
-  if (text) {
-    if (mentions !== undefined) {
-      if (!decision && mentions.length) throw stale()
-      const checked = decision ? await validatedMentions(drop, who, decision, text, mentions, row.mentionNames) : {}
-      row.mentions = checked.mentions ?? null
-      row.mentionNames = checked.mentionNames ?? null
-    }
-    const update = db
-      .update(dropPickMessages)
-      .set({ body: text, editedAt, mentions: row.mentions, mentionNames: row.mentionNames })
-      .where(mine)
-    if (mentions === undefined) await update
-    else {
-      const [, , recipients] = await db.batch([
-        update,
-        db
-          .delete(inboxPickMentions)
-          .where(
-            and(
-              eq(inboxPickMentions.messageId, id),
-              sql`${inboxPickMentions.userId} NOT IN (SELECT value FROM json_each(${JSON.stringify(row.mentions ?? [])}))`,
-            ),
-          ),
-        notifyMentions(id),
-      ])
-      if (recipients.length) await notifyInbox(recipients.map((recipient) => recipient.id))
-    }
-  } else {
-    await db.delete(dropPickMessages).where(mine)
-    await deleteImages(row.images ?? [])
-    if (!row.body) {
-      await noticeApproval(event, drop)
-      const state = decision ? await answerState(drop, who, decision) : undefined
-      return { message: null, text: state?.pick?.text ?? null, ...state }
-    }
-  }
-  const [latest] = await db
+  const latest = db
     .select({ body: dropPickMessages.body })
     .from(dropPickMessages)
     .where(
@@ -511,15 +475,61 @@ export async function editAnswerMessage(
     eq(dropPicks.questionId, row.questionId),
     eq(dropPicks.voter, voterFor(row.shared, who)),
   )
-  await db
-    .update(dropPicks)
-    .set({ text: latest?.body ?? null })
-    .where(answer)
-  await db
-    .delete(dropPicks)
-    .where(
-      and(answer, isNull(dropPicks.text), isNull(dropPicks.images), sql`json_array_length(${dropPicks.choices}) = 0`),
-    )
+  const settle = [
+    latest,
+    db
+      .update(dropPicks)
+      .set({ text: sql`${latest}` })
+      .where(answer),
+    db
+      .delete(dropPicks)
+      .where(
+        and(answer, isNull(dropPicks.text), isNull(dropPicks.images), sql`json_array_length(${dropPicks.choices}) = 0`),
+      ),
+  ] as const
+  let said: { body: string }[]
+  if (text) {
+    if (mentions !== undefined) {
+      if (!decision && mentions.length) throw stale()
+      const checked = decision ? await validatedMentions(drop, who, decision, text, mentions, row.mentionNames) : {}
+      row.mentions = checked.mentions ?? null
+      row.mentionNames = checked.mentionNames ?? null
+    }
+    const update = db
+      .update(dropPickMessages)
+      .set({ body: text, editedAt, mentions: row.mentions, mentionNames: row.mentionNames })
+      .where(mine)
+      .returning({ id: dropPickMessages.id })
+    let updated: { id: string }[]
+    let recipients: { id: string }[] = []
+    if (mentions === undefined) [updated, said] = await db.batch([update, ...settle])
+    else
+      [updated, , recipients, said] = await db.batch([
+        update,
+        db
+          .delete(inboxPickMentions)
+          .where(
+            and(
+              eq(inboxPickMentions.messageId, id),
+              sql`${inboxPickMentions.userId} NOT IN (SELECT value FROM json_each(${JSON.stringify(row.mentions ?? [])}))`,
+            ),
+          ),
+        notifyMentions(id),
+        ...settle,
+      ])
+    if (!updated.length) throw gone()
+    if (recipients.length) await notifyInbox(recipients.map((recipient) => recipient.id))
+  } else {
+    await deleteImages(row.images ?? [])
+    const remove = db.delete(dropPickMessages).where(mine)
+    if (!row.body) {
+      await remove
+      await noticeApproval(event, drop)
+      const state = decision ? await answerState(drop, who, decision) : undefined
+      return { message: null, text: state?.pick?.text ?? null, ...state }
+    }
+    ;[, said] = await db.batch([remove, ...settle])
+  }
   await noticeApproval(event, drop)
   return {
     message: text
@@ -529,7 +539,7 @@ export async function editAnswerMessage(
           await answerImagesById(row.images ?? []),
         )
       : null,
-    text: latest?.body ?? null,
+    text: said[0]?.body ?? null,
     ...(decision ? await answerState(drop, who, decision) : {}),
   }
 }
@@ -600,6 +610,8 @@ export type Answer = {
   mentions?: string[]
   replyTo?: string
 }
+
+const gone = () => new HTTPError({ status: 404, statusText: "You can only edit what you wrote." })
 
 const stale = () =>
   new HTTPError({ status: 409, statusText: "A newer revision is available. Open it before deciding." })

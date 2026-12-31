@@ -596,10 +596,12 @@ export async function rotateWebhook(event: H3Event, who: Identity, id: string, c
   await requireRecentSignIn(event)
   if (!confirm) {
     const secret = newSecret()
-    await db
+    const [started] = await db
       .update(webhooks)
       .set({ nextSecret: await sealFor(row, "secret", secret, event), updatedAt: Date.now() })
       .where(and(eq(webhooks.id, id), eq(webhooks.revision, row.revision)))
+      .returning({ id: webhooks.id })
+    if (!started) throw fail(409, "WEBHOOK_CHANGED", "Someone changed this webhook meanwhile. Reload and try again.")
     await audit(event, who, row, "rotation_started")
     return { webhook: await viewOf(id), secret }
   }
