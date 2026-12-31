@@ -142,8 +142,11 @@ defineExpose({ draft, draftError, focus, choose })
         >
           <span class="mark"><Icon v-if="decision.multiple" name="i-mingcute-check-line" /></span>
           <span class="title">
-            {{ option.title }}
-            <span v-if="option.recommended && !answers.length" class="recommended">{{ option.recommended }}</span>
+            {{ option.title
+            }}<template v-if="option.recommended && !answers.length"
+              >&nbsp;<span :aria-label="option.recommended" class="recommended" role="img" :title="option.recommended"
+                ><Icon name="i-mingcute-star-fill" /></span
+            ></template>
           </span>
           <span v-if="answers.length" class="voted">
             <span
@@ -193,16 +196,13 @@ defineExpose({ draft, draftError, focus, choose })
       </button>
     </template>
     <div class="foot">
-      <span
-        v-if="early.length"
-        :aria-label="`${names(early)} already answered`"
-        class="faces"
-        role="img"
-        :title="`${names(early)} already answered`"
-      >
-        <ViewerChatFace v-for="(voter, n) in early.slice(0, FACES)" :key="n" :speaker="voter" />
-        <span v-if="early.length > FACES">+{{ early.length - FACES }}</span>
-      </span>
+      <template v-if="early.length">
+        <span :aria-label="names(early)" class="faces" role="img" :title="names(early)">
+          <ViewerChatFace v-for="(voter, n) in early.slice(0, FACES)" :key="n" :speaker="voter" />
+          <span v-if="early.length > FACES">+{{ early.length - FACES }}</span>
+        </span>
+        <span class="answered">{{ early.length }} answered</span>
+      </template>
       <slot />
     </div>
   </div>
@@ -220,8 +220,8 @@ h4 {
 }
 .option {
   display: grid;
-  grid-template-columns: 18px minmax(0, 1fr) auto;
-  column-gap: 10px;
+  grid-template-columns: 14px minmax(0, 1fr) auto;
+  column-gap: 8px;
   align-items: start;
   width: 100%;
   min-height: 44px;
@@ -240,21 +240,21 @@ h4 {
 .mark {
   display: grid;
   place-items: center;
-  width: 17px;
-  height: 17px;
-  margin-top: 1.5px;
+  width: 14px;
+  height: 14px;
+  margin-top: 3px;
   border: 1.5px solid var(--ui-text-dimmed);
   border-radius: 50%;
   color: var(--ui-bg);
-  font-size: 12px;
+  font-size: 10px;
 }
 [role="checkbox"] .mark {
-  border-radius: 5px;
+  border-radius: 4px;
 }
 [role="radio"] .mark::before {
   content: "";
-  width: 7px;
-  height: 7px;
+  width: 5px;
+  height: 5px;
   border-radius: 50%;
   background: var(--ui-bg);
 }
@@ -274,15 +274,10 @@ h4 {
   font-weight: 500;
 }
 .recommended {
-  display: inline-block;
-  margin-left: 6px;
-  padding: 0 6px;
-  border-radius: 9px;
-  background: light-dark(rgb(0 0 0 / 0.06), rgb(255 255 255 / 0.1));
-  color: var(--ui-text-toned);
-  font-size: 11px;
-  font-weight: 500;
-  line-height: 18px;
+  display: inline-grid;
+  color: light-dark(oklch(0.77 0.16 75), oklch(0.82 0.15 80));
+  font-size: 14px;
+  vertical-align: -2px;
 }
 .voted {
   display: flex;
@@ -317,7 +312,7 @@ h4 {
   line-height: 18px;
 }
 .line {
-  grid-column: 2 / -1;
+  grid-column: 1 / -1;
   align-self: end;
   height: 4px;
   margin-top: 9px;
@@ -326,7 +321,7 @@ h4 {
   background: linear-gradient(var(--line), var(--line)) bottom / 100% 1px no-repeat;
 }
 .option:last-of-type:not([data-results]) .line {
-  background: none;
+  height: 0;
 }
 [data-results] .line {
   background: var(--line);
@@ -384,7 +379,11 @@ li time {
   gap: 8px;
   align-items: center;
   min-height: 18px;
-  padding: 6px 12px 0;
+  padding: 2px 12px 0;
+}
+.answered {
+  color: var(--ui-text-muted);
+  font-size: 12px;
 }
 @media (pointer: coarse) {
   .action {
