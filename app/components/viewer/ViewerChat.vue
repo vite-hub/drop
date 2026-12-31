@@ -154,7 +154,9 @@ watch(
   () => thread.value !== undefined && !byId.value.has(thread.value),
   (gone) => gone && (thread.value = undefined),
 )
+let chatWasAtEnd = true
 function enterThread(id: string) {
+  if (!thread.value) chatWasAtEnd = scroll()?.nearEnd() ?? true
   if (props.pin) emit("unpick")
   if (!opened.value.includes(id)) opened.value.push(id)
   thread.value = id
@@ -368,7 +370,7 @@ watch(
   [thread, reading, pageVisible],
   ([view], [previous, , page]) => {
     if (targeting || !reading.value) return
-    if ((page === "hidden" || (previous && !view)) && !scroll()?.atEnd) {
+    if (previous && !view ? !chatWasAtEnd : page === "hidden" && !scroll()?.atEnd) {
       firstNew.value = unreadHere.value[0]?.id ?? firstNew.value
       return
     }
