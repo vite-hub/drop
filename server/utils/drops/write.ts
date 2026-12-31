@@ -155,8 +155,8 @@ function settingsAsked(
     keepReason: input.lifetime && next.keepReason,
     share: input.share && next.share,
     shareReview: input.share
-      ? isPublic(before.share) && isPublic(next.share)
-        ? sql`CASE WHEN ${drops.shareReview} IS ${before.shareReview} OR NOT (${inArray(drops.share, [...PUBLIC_SHARES])}) THEN ${next.shareReview} ELSE ${drops.shareReview} END`
+      ? isPublic(next.share)
+        ? sql`CASE WHEN (${inArray(drops.share, [...PUBLIC_SHARES])} AND (${isPublic(before.share) ? 0 : 1} OR ${drops.shareReview} IS NOT ${before.shareReview})) THEN ${drops.shareReview} ELSE ${next.shareReview} END`
         : next.shareReview
       : sql`CASE WHEN ${drops.share} = ${before.share} AND ${drops.shareReview} IS ${before.shareReview} THEN ${next.shareReview} ELSE ${drops.shareReview} END`,
   }

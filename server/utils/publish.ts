@@ -777,7 +777,15 @@ async function publishDrop(
   const fresh = (await findDrop(row.id, event)) ?? row
   if (place) await notifyQueues(event, fresh.parentId)
   if (previous && input.label && permissions(fresh, who).manage) await syncExistingLabel(fresh, input.label)
-  if (resources) fresh.resources = await appendResources(fresh.id, resources)
+  const linkWarnings: string[] = []
+  if (resources) {
+    const saved = await appendResources(fresh.id, resources)
+    if (saved === undefined)
+      linkWarnings.push(
+        "Resources changed during publishing. Check the current links and use update_drop to add missing ones.",
+      )
+    else fresh.resources = saved
+  }
   const drop = mcpDrop((await withLabels([toSummary(fresh)], [fresh]))[0]!, event.url.origin, fresh)
   const pages = appPaths ? appPageLinks(drop.url, appPaths) : []
   const images = await Promise.all(planned.map((image) => signImageUpload(event, who, row, image)))
@@ -790,7 +798,9 @@ async function publishDrop(
     ...(pages.length ? { pages: pages.slice(0, MAX_LISTED_PAGES) } : {}),
     ...(resolved.length ? { resolved } : {}),
     ...(changed.length ? { changed } : {}),
-    ...(warnings.length || embeds.length ? { warnings: [...warnings, ...embeds] } : {}),
+    ...(warnings.length || embeds.length || linkWarnings.length
+      ? { warnings: [...warnings, ...embeds, ...linkWarnings] }
+      : {}),
   }
   const lead =
     fresh.kind === "markdown"
@@ -799,7 +809,9 @@ async function publishDrop(
   const check =
     (warnings.length
       ? `\n\n${lead} Fix them and publish again with previous:\n${warnings.map((warning) => `- ${warning}`).join("\n")}`
-      : "") + embedSection(embeds)
+      : "") +
+    embedSection(embeds) +
+    (linkWarnings.length ? `\n\n${linkWarnings[0]}` : "")
   return {
     text: `Published${drop.version > 1 ? ` v${drop.version}` : ""}${resolved.length ? `, resolved ${resolved.map((n) => `#${n}`).join(", ")}` : ""}:\n${dropLine(drop)}${folderLife(drop, input.lifetime)}${pages.length > 1 ? `\n\n${pagesSection(pages)}` : ""}${images.length ? `\n\n${imagesSection(images, storageLeft)}` : ""}${check}${changedNotice(changed)}`,
     result,

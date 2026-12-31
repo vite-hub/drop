@@ -95,7 +95,8 @@ export async function appendResources(id: string, links: DropResource[]) {
   for (let attempt = 0; attempt < 3; attempt++) {
     const [current] = await db.select({ resources: drops.resources }).from(drops).where(eq(drops.id, id))
     if (!current) break
-    const next = addedResources(current, links)
+    const next = mergeResources(resourcesOf(current), links)
+    if (next.length > MAX_RESOURCES) break
     const [saved] = await db
       .update(drops)
       .set({ resources: next.length ? next : null })
@@ -105,8 +106,6 @@ export async function appendResources(id: string, links: DropResource[]) {
       .returning({ resources: drops.resources })
     if (saved) return saved.resources
   }
-  throw new HTTPError({
-    status: 409,
-    message: "The drop changed while adding links. Check its resources before retrying.",
-  })
+  // The version is already committed. Let the publisher report a link conflict.
+  return undefined
 }
