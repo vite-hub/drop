@@ -235,8 +235,8 @@ defineExpose({ sheet, commentsPlaced: computed(() => placed("comments")) })
       />
     </template>
     <template v-if="chat" #surface-chat><slot name="chat" /></template>
-    <template v-if="details" #surface-activity><slot name="activity" /></template>
-    <template v-if="details" #surface-details><slot name="details" /></template>
+    <template v-if="details" #surface-activity><slot name="activity" :placed="placed('activity')" /></template>
+    <template v-if="details" #surface-details><slot name="details" :placed="placed('details')" /></template>
     <template v-if="actions" #surface-actions><slot name="actions" /></template>
     <template v-if="phoneSheet" #panel-controls>
       <button aria-label="Close" class="sheet-close" type="button" @click="close">

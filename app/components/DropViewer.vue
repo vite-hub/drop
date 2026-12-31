@@ -2540,7 +2540,7 @@ watch(shownVersion, (version) => {
   if (version) {
     tool.value = "browse"
     annotations.dismiss()
-    commentsOpen.value = false
+    if (phone.value || panelTab.value !== "activity") commentsOpen.value = false
   }
 })
 
@@ -5015,14 +5015,14 @@ watch(
       />
     </template>
     <template #comments="{ shown }"><ReuseList v-if="sidePanel" :shown="shown" /></template>
-    <template #activity>
-      <div v-if="reviewTab === 'activity'" class="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+    <template #activity="{ placed }">
+      <div v-if="placed || reviewTab === 'activity'" class="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         <ReuseActivity />
       </div>
     </template>
-    <template #details>
+    <template #details="{ placed }">
       <LazyViewerDetails
-        v-if="reviewTab === 'details'"
+        v-if="placed || reviewTab === 'details'"
         v-model:width="docWidth"
         :done="docked ? sheetDone : undefined"
         :drop="drop"
