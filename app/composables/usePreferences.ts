@@ -57,7 +57,10 @@ const savedSidebar = () => useCookie<SidebarNav | null>("drop-sidebar-nav").valu
 export const useSidebarCollapsed = () => useState<boolean>("drop-sidebar-collapsed", () => !!savedSidebar()?.collapsed)
 
 export const useInboxSidebarOpen = () =>
-  useState<boolean>("drop-inbox-sidebar-open", () => useCookie<boolean>("drop-inbox-sidebar-open").value === true)
+  useState<boolean>(
+    "drop-inbox-sidebar-open",
+    () => useCookie<boolean | undefined>("drop-inbox-sidebar-open").value ?? false,
+  )
 
 export const useOpenedOnLink = () =>
   useState<boolean>("drop-opened-on-link", () => import.meta.server && useRoute().name === "d-id-slug")
