@@ -64,4 +64,6 @@ test("typing skips message bodies while new responses and viewer changes update 
   await page.evaluate('data.value = { items: [{ id: "3", author: { ...author, agent: "Codex" }, body: "Ready" }] }')
   assert.match(await messages.innerText(), /^Codex\s*Ada/)
   assert.equal(await page.locator("textarea").getAttribute("aria-label"), "Reply to Codex")
+  await page.evaluate('data.value = { items: [{ ...data.value.items[0], recipientName: "Bob" }] }')
+  assert.equal(await page.locator("textarea").getAttribute("aria-label"), "Reply to Bob")
 })

@@ -54,6 +54,7 @@ const agentLine = ({ name, model, via }: InboxItem["author"]) =>
 const other = computed(
   () =>
     items.value.find((item) => item.author.id !== me.value?.id)?.author.name ??
+    items.value.find((item) => item.recipientName)?.recipientName ??
     items.value.find((item) => item.author.agent)?.author.agent,
 )
 
