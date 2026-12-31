@@ -178,7 +178,7 @@ onMounted(() => {
 })
 const commentsOpen = ref(false)
 const chatAvailable = computed(() => hasComments.value && drop.value.canComment)
-type PanelTab = "comments" | "chat" | "actions" | "activity" | "details" | "launcher"
+type PanelTab = "comments" | "chat" | "actions" | "activity" | "details" | "shortcuts" | "launcher"
 const panelTab = ref<PanelTab>("comments")
 const inboxPanel = computed(() => inInbox.value && chatAvailable.value && !trashed.value)
 const chatOpened = ref(false)
@@ -1197,7 +1197,7 @@ const {
   openDrop: (id) => void router.push(`/drops/${id}`),
   palette: usePaletteOpener(),
   toggleZen: zenShortcut,
-  escape: leaveZen,
+  escape: () => shortcutsPanel.close() || leaveZen(),
   errors: pageErrors,
 })
 const { bottom: frameBottom } = useElementBounding(() => (prototypeCanvas.value ? docFrames.element.value : null))
@@ -2432,6 +2432,14 @@ const menuAfter = computed<DropdownMenuItem[][]>(() =>
   [
     [{ label: "Copy link", icon: "i-mingcute-link-line", onSelect: () => copyLink("Link copied", true) }],
     menuTools.value,
+    [
+      {
+        label: reviewTab.value === "shortcuts" ? "Close Shortcuts" : "Shortcuts",
+        icon: "i-mingcute-keyboard-line",
+        kbds: ["?"],
+        onSelect: () => (shortcutsOpen.value = !shortcutsOpen.value),
+      },
+    ],
   ].filter((group) => group.length),
 )
 const selectedAtPress = ref<boolean | null>(null)
@@ -3458,6 +3466,54 @@ const reviewTab = computed(() => {
   if (reviewOpen.value) return reviewView.value
   return dockOpen.value && !popover.value && !siteRef.value?.pending ? panelTab.value : null
 })
+const shortcutsOpen = useShortcutsOpen()
+const shortcutsPanel = useShortcutsPanel({
+  available: () => sidePanel.value && !phone.value,
+  shown: () => reviewTab.value === "shortcuts",
+  show: () => openSidebar("shortcuts"),
+  remember: () => {
+    const view = reviewOpen.value ? reviewView.value : null
+    const tab = dockOpen.value ? panelTab.value : null
+    return async () => {
+      if (view) await showReview(view)
+      else if (tab) showPanel(tab)
+      else closeComments()
+      await nextTick()
+      reviewLayout.value?.closeTab("shortcuts")
+    }
+  },
+})
+const pillKey = (id: string) => pillActions.value.actions.find((action) => action.id === id)?.item.kbds
+const shortcutGroups = computed(() =>
+  dropShortcuts(
+    {
+      always: true,
+      signedIn: Boolean(me.value),
+      inbox: Boolean(inboxStep),
+      comments: pillKey("comments"),
+      area: canMarkArea.value && !editing.value,
+      mark: pillKey("mark"),
+      chat: chatAvailable.value,
+      mention: chatAvailable.value && Boolean(me.value),
+      details: pillKey("details"),
+      panelDetails: panelTools.value,
+      more: !panelTools.value,
+      width: pillKey("width"),
+      rulers: pillKey("rulers"),
+      measure: pillKey("measure"),
+      xray: pillKey("xray"),
+      rearrange: pillKey("rearrange"),
+      draft: pillKey("draft"),
+      markdown: copiesMarkdown.value && !canMove.value,
+      download: Boolean(drop.value.url),
+      folder: folderShown.value && folderItems.value.length > 1,
+      folderList: folderShown.value && !folderTabs.value,
+      zen: pillKey("zen"),
+      editing: editing.value,
+    },
+    Object.values(pillLayout.value.shortcuts ?? {}),
+  ),
+)
 watch(sideReview, (available) => {
   if (!available) reviewOpen.value = false
 })
@@ -4101,6 +4157,10 @@ function frameShortcut(key: string, under?: ViewerTool) {
     inboxStep(key === "j" ? 1 : -1)
     return true
   }
+  if (key === "?") {
+    shortcutsOpen.value = !shortcutsOpen.value
+    return true
+  }
   if (key !== "l") return folderKey(key)
   copyLink("Link copied")
   return true
@@ -4265,6 +4325,7 @@ watch(
     :actions="docked && !inboxPanel"
     :inbox="inboxSidebar"
     :details="inboxPanel"
+    :shortcuts="!phone"
     :tab="reviewTab"
     :review="!!githubReview && !trashed"
     :ticket="!!ticket && !trashed"
@@ -4283,6 +4344,7 @@ watch(
     @actions="showPanel('actions')"
     @activity="showPanel('activity')"
     @details="showPanel('details')"
+    @shortcuts="shortcutsOpen = true"
     @peek="chatOpened = true"
     @close="closeReview"
   >
@@ -5133,6 +5195,13 @@ watch(
         :trash="drop.canTrash ? deleteDrop : undefined"
         :widths="widens ? widths : undefined"
         @pick="pickDetail"
+      />
+    </template>
+    <template #shortcuts="{ placed }">
+      <LazyShortcutList
+        v-if="placed || reviewTab === 'shortcuts'"
+        class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-2 pb-4"
+        :groups="shortcutGroups"
       />
     </template>
     <template #actions>

@@ -19,7 +19,7 @@ function viewer(inbox = false) {
     const ref = (value) => ({ value })
     const isApp = ref(false), editing = ref(false), marking = ref(false)
     const folderTabs = ref(false), phone = ref(false)
-    const draftMode = ref(false)
+    const draftMode = ref(false), shortcutsOpen = ref(false)
     const trashed = ref(false), older = ref(false), shownVersion = ref(false), me = ref({}), drop = ref({ id: "first", canComment: true })
     const publicView = false
     const inboxStep = inbox ? (by) => pressed.push(by) : undefined
@@ -29,7 +29,7 @@ function viewer(inbox = false) {
     const copyLink = () => pressed.push("copy")
     const focusOption = (key) => (pressed.push("focus " + key), true)
     ${handlers}
-    return { folderKey, frameShortcut, draftMode, folderTabs, phone, options: ${options} }
+    return { folderKey, frameShortcut, draftMode, shortcutsOpen, folderTabs, phone, options: ${options} }
   `,
   )(pressed, inbox)
   return { ...state, pressed }
@@ -39,6 +39,15 @@ test("J, K, [ and L work from the framed page", () => {
   const { frameShortcut, pressed } = viewer()
   for (const key of ["j", "k", "[", "l"]) assert.equal(frameShortcut(key, "browse"), true)
   assert.deepEqual(pressed, ["j", "k", "[", "copy"])
+})
+
+test("? from the framed page shows and hides the shortcuts", () => {
+  const { frameShortcut, shortcutsOpen, pressed } = viewer(true)
+  assert.equal(frameShortcut("?", "browse"), true)
+  assert.equal(shortcutsOpen.value, true)
+  assert.equal(frameShortcut("?", "browse"), true)
+  assert.equal(shortcutsOpen.value, false)
+  assert.deepEqual(pressed, [])
 })
 
 test("the framed folder list shortcut skips visible desktop tabs but works on phones", () => {
