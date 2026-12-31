@@ -2760,7 +2760,10 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
   // Mac selects the word under the pointer before it sends the event, so the selection counts as it was at the press.
   let menuOn = false, selectedAtPress = null;
   const OWN_MENU = "a[href], input, textarea, select, [contenteditable]:not([contenteditable='false']), video, audio";
-  window.addEventListener("pointerdown", () => { selectedAtPress = !getSelection().isCollapsed; }, { capture: true, passive: true });
+  window.addEventListener("pointerdown", (e) => {
+    selectedAtPress = e.button === 2 || e.ctrlKey ? !getSelection().isCollapsed : null;
+  }, { capture: true, passive: true });
+  window.addEventListener("keydown", () => { selectedAtPress = null; }, true);
   window.addEventListener("contextmenu", (e) => {
     const selected = selectedAtPress ?? !getSelection().isCollapsed;
     selectedAtPress = null;

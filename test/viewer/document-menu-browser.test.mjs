@@ -51,6 +51,13 @@ test("a right click opens Drop's menu only where the browser's own is of no use"
   assert.deepEqual(await press(frame.getByRole("button")), { menus: 0, kept: false }, "where the page has its own")
 
   await text.dblclick()
+  const beforeKeyboard = await frame.evaluate(() => kept.length)
+  assert.equal(
+    await text.evaluate((el) => el.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }))),
+    true,
+    "a keyboard menu after selecting text stays native",
+  )
+  await frame.waitForFunction((n) => kept.length > n, beforeKeyboard)
   assert.deepEqual(await press(text), { menus: 0, kept: true }, "on selected text")
 
   await frame.evaluate(() => {

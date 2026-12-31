@@ -266,13 +266,15 @@ async function showChat(focus = true) {
   await whenHeld()
   if (focus && !coarse.value) chat.focus()
 }
-async function toggleSidebar() {
-  if (reviewTab.value) return closeReview()
+async function openSidebar(tab: PanelTab) {
   if (!(await leaveText())) return
   if (popover.value) await dismissPopover()
   commentMode.value = false
   await nextTick()
-  showPanel(inboxPanel.value ? "chat" : "launcher")
+  showPanel(tab)
+}
+function toggleSidebar() {
+  return reviewTab.value ? closeReview() : openSidebar(inboxPanel.value ? "chat" : "launcher")
 }
 function toggleChat() {
   if (chatShown.value) closeComments()
@@ -2364,7 +2366,7 @@ const menuBefore = computed<DropdownMenuItem[]>(() => [
     : [{ label: "Open Chat", icon: "i-mingcute-chat-1-line", onSelect: () => void showChat(false) }]),
   ...(reviewTab.value === "details"
     ? []
-    : [{ label: "Open Details", icon: "i-mingcute-information-line", onSelect: () => showPanel("details") }]),
+    : [{ label: "Open Details", icon: "i-mingcute-information-line", onSelect: () => void openSidebar("details") }]),
 ])
 const menuTools = computed(() =>
   pillActions.value.actions.filter(({ id }) => MENU_TOOLS.has(id)).map(({ item }) => item),
@@ -2375,12 +2377,14 @@ const menuAfter = computed<DropdownMenuItem[][]>(() =>
     menuTools.value,
   ].filter((group) => group.length),
 )
-let selectedAtPress = false
-function pressedDocument() {
-  selectedAtPress = !getSelection()?.isCollapsed
+const selectedAtPress = ref<boolean | null>(null)
+function pressedDocument(event: PointerEvent) {
+  selectedAtPress.value = event.button === 2 || event.ctrlKey ? !getSelection()?.isCollapsed : null
 }
 function openContextMenu(event: MouseEvent) {
-  if (!menuOffered.value || selectedAtPress || event.defaultPrevented) return
+  const selected = selectedAtPress.value ?? !getSelection()?.isCollapsed
+  selectedAtPress.value = null
+  if (!menuOffered.value || selected || event.defaultPrevented) return
   if (!(event.target instanceof Element) || event.target.closest(OWN_MENU)) return
   event.preventDefault()
   getSelection()?.removeAllRanges()
@@ -4207,6 +4211,7 @@ watch(
       :ui="{ body: 'p-0 sm:p-0 gap-0 sm:gap-0 overflow-hidden' }"
       @contextmenu="openContextMenu"
       @pointerdown.capture="pressedDocument"
+      @keydown.capture="selectedAtPress = null"
     >
       <template #body>
         <LazyViewerFolderNav
