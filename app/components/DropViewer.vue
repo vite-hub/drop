@@ -4066,8 +4066,8 @@ watch(
   () => drop.value.version,
   () => {
     inlineQuestion.value = null
-    const reviewing = editing.value && live.refused.value === undefined && popover.value
-    if (!reviewing && !hasUnsentDraft()) annotations.dismiss()
+    const keepEditorPopover = editing.value && live.refused.value === undefined && popover.value
+    if (!keepEditorPopover && !hasUnsentDraft()) annotations.dismiss()
     annotations.marks.value = 0
     annotations.finishing.value = false
     lightbox.value = null
