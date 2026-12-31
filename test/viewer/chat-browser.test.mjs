@@ -773,11 +773,14 @@ test("going back leaves the chat where it was, and a link to a reply opens its t
     [await viewport.elementHandle(), start],
   )
   const before = start - 60
+  await page.evaluate(() => window.chat.receive("late"))
+  await page.locator('.new ~ [data-message="late"]').waitFor({ state: "attached" })
   await words.click()
   await page.keyboard.press("Escape")
   await field(page).waitFor()
   await page.waitForTimeout(100)
   assert.equal(await viewport.evaluate((element) => element.scrollTop), before)
+  assert.equal(await page.evaluate(() => window.read.flat().includes("late")), false)
 
   await page.evaluate(() => window.chat.show("t1"))
   await page.locator('[data-message="t1"][data-flash]').waitFor()

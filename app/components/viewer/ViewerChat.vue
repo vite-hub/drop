@@ -346,9 +346,9 @@ async function showNew() {
 }
 watch(
   [thread, reading, pageVisible],
-  (_now, [, , page]) => {
+  ([view], [previous, , page]) => {
     if (!reading.value) return
-    if (page === "hidden" && !scroll()?.atEnd) {
+    if ((page === "hidden" || (previous && !view)) && !scroll()?.atEnd) {
       firstNew.value = unreadHere.value[0]?.id ?? firstNew.value
       return
     }

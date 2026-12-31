@@ -131,7 +131,9 @@ test("the first reply in a thread marks its message, and that outlives the reply
       id: first.id,
     })
   const thread = async () => (await ask(ada, commentsGet, "/api/drops/doc/comments", { id: "doc" })).body[0]
-  await reply("In the chat")
+  const requestId = crypto.randomUUID()
+  await reply("In the chat", { requestId })
+  await reply("In the chat", { requestId, replyTo: first.id })
   assert.equal((await thread()).threadedAt, undefined)
   const { body: started } = await reply("In the thread", { replyTo: first.id })
   const { threadedAt, replies } = await thread()

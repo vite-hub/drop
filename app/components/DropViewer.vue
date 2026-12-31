@@ -2986,8 +2986,10 @@ async function openLinkedComment() {
   const reply = textValue(route.query.reply) ?? ""
   const linked = () => comments.value.find((item) => item.n === n)
   await nextTick()
-  if (!linked() || (reply && !linked()?.replies.some(({ id }) => id === reply)))
-    await state.comments.refresh({ dedupe: "defer" })
+  if (!linked() || (reply && !linked()?.replies.some(({ id }) => id === reply))) {
+    state.preferPrimaryComments()
+    await state.comments.refresh({ dedupe: "cancel" })
+  }
   if (Number(route.query.comment) !== n || (textValue(route.query.reply) ?? "") !== reply) return
   const comment = linked()
   if (!comment || (site && route.query.preview !== undefined && !site.address.value))
