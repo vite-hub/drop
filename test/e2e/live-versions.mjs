@@ -2263,31 +2263,26 @@ await step("23. Read, finish and restore private cards in a filtered Inbox", asy
   await (await openInboxTools(page)).getByRole("button", { name: "Share", exact: true }).click()
   const panel = page.getByRole("dialog", { name: "Share drop" })
   const copy = panel.getByRole("button", { name: "Copy link", exact: true })
-  const access = panel.getByRole("combobox", { name: "Who can open it" })
-  assert.equal(await access.innerText(), "Restricted")
+  const access = panel.getByRole("radiogroup", { name: "Who can open it" })
+  const option = (name) => access.getByRole("radio", { name, exact: true })
+  await panel.getByText(/public to anyone with the link/).waitFor()
+  assert.ok(await option("Restricted").isChecked())
   assert.ok(await copy.isEnabled())
   for (const [label, hint] of [
-    ["Public link", "Sign in to comment"],
-    ["Public comments", "without signing in"],
-    ["Public editing", "Signed-in people and their agents"],
+    ["View", "Sign in to comment"],
+    ["Comment", "without signing in"],
+    ["Edit", "Sign in to edit"],
     ["Restricted", "Copying the link"],
   ]) {
-    await access.click()
-    const option = page.getByRole("option", { name: label, exact: true })
-    assert.ok(
-      await option.evaluate(
-        (el, text) => document.getElementById(el.getAttribute("aria-describedby"))?.textContent.includes(text),
-        hint,
-      ),
-    )
-    await option.click()
+    await option(label).click()
     await panel.getByRole("status").filter({ hasText: hint }).waitFor()
-    await access.filter({ hasText: label }).waitFor()
     await panel.locator('[aria-busy="true"]').waitFor({ state: "hidden" })
+    assert.ok(await option(label).isChecked())
     assert.equal(await copy.count(), 1)
     assert.ok(await copy.isEnabled())
   }
-  await panel.getByRole("button", { name: "Close sharing" }).click()
+  assert.ok(await panel.getByRole("button", { name: "Copy prompt" }).isVisible(), "Share invites an agent")
+  await page.keyboard.press("Escape")
   await panel.waitFor({ state: "hidden" })
   try {
     await navigate("j")
@@ -2356,7 +2351,7 @@ await step("24. Docs stays expanded without changing the saved sidebar preferenc
 })
 
 await step(
-  "25. Markdown: Draft writes notes in the editor under a paragraph and saves each as a version",
+  "25. Markdown: Human only writes in the editor under a paragraph and saves each text as a version",
   async (check) => {
     const doc = await publish(
       owner,
@@ -2474,7 +2469,7 @@ await step(
     check((await version()) === 3, "the failed save published nothing")
     const bar = page.locator(BAR)
     await bar.getByRole("button", { name: "More", exact: true }).click()
-    await page.getByRole("menuitemcheckbox", { name: /^Draft/ }).click()
+    await page.getByRole("menuitemcheckbox", { name: /^Human only/ }).click()
     if (!check(await until(drafting), "Draft turns on after reload")) return
     frame = await until(() => docFrame(page))
     await frame.locator("p", { hasText: "Packing list" }).click()
@@ -2482,9 +2477,9 @@ await step(
       await until(async () => (await editor.innerText().catch(() => "")) === "Bring towels."),
       "notes not yet saved come back after a reload",
     )
-    assert.equal(await bar.getByRole("button", { name: /^Draft/ }).count(), 0)
+    assert.equal(await bar.getByRole("button", { name: /^Human only/ }).count(), 0)
     await bar.getByRole("button", { name: "More", exact: true }).click()
-    await page.getByRole("menuitemcheckbox", { name: /^Draft/ }).click()
+    await page.getByRole("menuitemcheckbox", { name: /^Human only/ }).click()
     check(await closed(), "turning Draft off in the menu closes the editor")
     check(
       await until(async () => (await version()) === 4),
@@ -2494,11 +2489,11 @@ await step(
   },
 )
 
-await step("26. Markdown: an answered draft is edited, used as text, or deleted, each as a version", async (check) => {
+await step("26. Markdown: a person edits, discards and promotes in a Human only block", async (check) => {
   const doc = await publish(
     owner,
     "Saturday",
-    'We arrive at noon.\n\n::draft{#d1 author="Owner" agent="Claude"}\nWhere do we park?\n\n#reply\nAsk the host about the second car.\n::\n\n::draft{#d2 author="Owner"}\nBring towels?\n::\n\nDinner at eight.',
+    'We arrive at noon.\n\n::draft{#d1 author="Owner" agent="Claude"}\nWhere do we park?\n\n#reply\nAsk the host about the second car.\n::\n\nDinner at eight.',
   )
   const version = async () => (await api(owner, `/api/drops/${doc.id}`)).version
   const page = await tab(owner)
@@ -2509,26 +2504,31 @@ await step("26. Markdown: an answered draft is edited, used as text, or deleted,
       const found = await docFrame(page)
       return found && (await test(found)) ? found : null
     })
-  let frame = await live((found) => found.locator("section[data-draft='d1'] [data-draft-act='use-reply']").isVisible())
-  if (!check(frame, "the owner sees Use on the answered draft")) return
-  check(
-    await frame.locator("section[data-draft='d2'] [data-draft-act='delete']").isVisible(),
-    "and the trash by the label",
-  )
-  await shot(page, "26-draft-tools")
+  const block = (found) => found.locator("section[data-draft='d1']")
+  let frame = await live((found) => block(found).getByRole("button", { name: "Promote" }).isVisible())
+  if (!check(frame, "the owner has Promote on the block")) return
+  await shot(page, "26-human-only")
 
-  await frame.locator("section[data-draft='d1'] [data-draft-act='edit-reply']").click()
-  if (
-    !check(
-      await until(
-        async () =>
-          (await editor.isVisible()) && (await page.evaluate(() => document.activeElement?.matches(".ProseMirror"))),
-      ),
-      "Edit opens the reply in the editor",
-    )
+  await block(frame).hover()
+  await block(frame).getByRole("button", { name: "Discard Claude’s text" }).click()
+  check(await until(async () => (await version()) === 2), "Discard publishes v2")
+  frame = await live(
+    async (found) => (await block(found).count()) && !(await found.locator(".drop-draft-reply").count()),
   )
-    return
-  check((await editor.innerText()) === "Ask the host about the second car.", "with the reply as written")
+  if (!check(frame, "v2 has no suggestion")) return
+
+  const edit = async () => {
+    await block(frame).locator(".drop-draft-notes").click()
+    return until(
+      async () =>
+        (await editor.isVisible()) && (await page.evaluate(() => document.activeElement?.matches(".ProseMirror"))),
+    )
+  }
+  const before = await block(frame).locator(".drop-draft-notes").boundingBox()
+  if (!check(await edit(), "a click on the text edits it without the Human only mode")) return
+  const moved = async () => Math.abs((await editor.locator("p").boundingBox()).y - before.y)
+  check(await until(async () => (await moved()) < 2), "the text stays where it was")
+  await shot(page, "26-human-only-editing")
   await page.keyboard.press("ControlOrMeta+a")
   await page.getByRole("button", { name: "Link", exact: true }).click()
   const linkDialog = page.getByRole("dialog", { name: "Insert link" })
@@ -2536,40 +2536,17 @@ await step("26. Markdown: an answered draft is edited, used as text, or deleted,
   await linkDialog.getByRole("textbox", { name: "URL" }).fill(href)
   await linkDialog.getByRole("button", { name: "Insert", exact: true }).click()
   await editor.locator(`a[href="${href}"]`).waitFor()
-  check((await version()) === 1, "editing a link does not commit the draft on blur")
+  check((await version()) === 2, "editing a link does not save the text on blur")
   await page.keyboard.press("ControlOrMeta+End")
   await page.keyboard.type(" Or park by the church.")
-  await page.keyboard.press("Enter")
-  check(await until(async () => (await version()) === 2), "Enter publishes the edited reply as v2")
-  frame = await live(async (found) =>
-    /edited by/.test(await found.locator("section[data-draft='d1'] .drop-draft-reply-head").innerText()),
-  )
-  if (!check(frame, "v2 names who edited the reply")) return
-  check(
-    (await frame.locator(`section[data-draft='d1'] .drop-draft-reply-text a[href="${href}"]`).count()) === 1,
-    "v2 preserves the inserted link",
-  )
-  check(
-    (await frame.locator("section[data-draft='d1'] .drop-draft-reply-text").innerText()).includes(
-      "Or park by the church.",
-    ),
-    "v2 shows the edited reply",
-  )
-
-  await page.keyboard.press("Escape")
-  await frame.locator("section[data-draft='d1'] [data-draft-act='use-reply']").click()
-  check(await until(async () => (await version()) === 3), "Use publishes v3")
-  frame = await live(async (found) => !(await found.locator("section[data-draft='d1']").count()))
-  if (!check(frame, "v3 has no draft #d1")) return
+  await block(frame).getByRole("button", { name: "Promote" }).click()
+  check(await until(async () => (await version()) === 4), "Promote saves the open text as v3 and publishes v4")
+  frame = await live(async (found) => !(await found.locator("section.drop-draft").count()))
+  if (!check(frame, "v4 has no block left")) return
   check(
     (await frame.locator("article p", { hasText: "Or park by the church." }).count()) === 1,
-    "the reply is a normal paragraph in its place",
+    "the text just written is a normal paragraph in its place",
   )
-
-  await frame.locator("section[data-draft='d2'] [data-draft-act='delete']").click()
-  check(await until(async () => (await version()) === 4), "the trash publishes v4")
-  frame = await live(async (found) => !(await found.locator("section.drop-draft").count()))
-  check(frame, "v4 has no drafts left")
   await page.close()
 })
 
@@ -2591,15 +2568,12 @@ await step(
     await open(writer, path)
     await writer.locator(BAR).getByRole("button", { name: "Share drop" }).click()
     const panel = writer.getByRole("dialog", { name: "Share drop" })
-    const access = panel.getByRole("combobox", { name: "Who can open it" })
-    check((await access.innerText()) === "Restricted", "the owner sees the current setting")
+    const access = panel.getByRole("radiogroup", { name: "Who can open it" })
+    check(await access.getByRole("radio", { name: "Restricted" }).isChecked(), "the owner sees the current setting")
+    check((await access.getByRole("radio").count()) === 4, "every setting shows at once")
     check(await panel.getByRole("button", { name: "Copy link" }).isEnabled(), "the owner can copy the restricted link")
-    check(!(await writer.getByRole("option").count()), "opening Share leaves the link setting unobstructed")
-    await access.click()
-    await writer.getByRole("option", { name: /Public link/ }).waitFor()
     await writer.keyboard.press("Escape")
-    await writer.getByRole("listbox").waitFor({ state: "hidden" })
-    check(await until(() => access.evaluate((button) => button === document.activeElement)), "Escape refocuses access")
+    await panel.waitFor({ state: "hidden" })
     await writer.close()
     await member.close()
   },

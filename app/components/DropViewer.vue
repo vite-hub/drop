@@ -39,7 +39,7 @@ import { resourceLabel } from "#shared/resources"
 import { SHARE_ICONS } from "#shared/share"
 import type { UiControl } from "#shared/ui-usage"
 import { MAX_MOVE_CHANGES } from "#shared/schemas"
-import { MAX_DRAFT_NOTES, MAX_DRAFT_REPLY, type DraftWrite } from "#shared/draft-blocks"
+import { MAX_DRAFT_NOTES } from "#shared/draft-blocks"
 import type { DraftPlace, DraftTarget } from "~/composables/useViewerFrame"
 import type { CommandPaletteItem, DropdownMenuItem } from "~/utils/controls"
 import type {
@@ -1151,7 +1151,8 @@ const {
     clickedTop = blockTop
   },
   editAt,
-  draftPrompt: (id) => void copy(`Address draft #${id} in ${link.value}`, { announce: "Prompt copied" }),
+  draftPrompt: (id) =>
+    void copy(`Write a suggestion in Human only block #${id} of ${link.value}`, { announce: "Prompt copied" }),
   draftMode,
   draftOpen: (open) => openDraftNotes(open),
   draftMove: (place) => draftNotes.value && (draftNotes.value = { ...draftNotes.value, place }),
@@ -1955,8 +1956,8 @@ const pillActions = computed(() => {
       ? [
           {
             type: "checkbox" as const,
-            label: "Draft",
-            icon: "i-mingcute-quill-pen-line",
+            label: "Human only",
+            icon: "i-mingcute-body-line",
             kbds: ["D"],
             checked: draftMode.value,
             ...pick("draft", toggleDraftMode),
@@ -2444,19 +2445,19 @@ const forgetDraftNotes = (key: string) => {
   } catch {}
 }
 function openDraftNotes({ write, source, place }: Omit<DraftNotes, "key" | "saving">) {
-  if (write.op === "reply" && canEditDocument.value && !draftMode.value) draftMode.value = true
-  if (!draftMode.value || !canEditDocument.value || draftNotes.value || draftActing.value)
+  if ((write.op === "add" && !draftMode.value) || !canEditDocument.value || draftNotes.value || draftActing.value)
     return send({ type: "draft-close" })
   draftNotes.value = { write, source, place, key: draftNotesKey(drop.value.id, write), saving: false }
 }
 const draftActing = ref(false)
-async function runDraftAct(act: "delete" | "use-notes" | "use-reply", id: string) {
-  if (!canEditDocument.value || draftNotes.value || draftActing.value) return
+async function runDraftAct(op: "promote" | "discard", id: string) {
+  if (!canEditDocument.value || draftActing.value) return
   draftActing.value = true
   try {
-    await state.writeDraft(
-      act === "delete" ? { op: "delete", id } : { op: "use", id, from: act === "use-notes" ? "notes" : "reply" },
-    )
+    const hasText = await draftNotesEditor.value?.commit()
+    if (op === "promote" && hasText === false) return
+    await until(() => draftNotes.value?.saving).not.toBe(true)
+    if (!draftNotes.value) await state.writeDraft({ op, id })
   } finally {
     draftActing.value = false
   }
@@ -2474,25 +2475,19 @@ function discardDraftNotes() {
 async function commitDraftNotes(markdown: string) {
   const open = draftNotes.value
   if (!open || open.saving) return
-  if (!markdown) return discardDraftNotes()
-  if (open.write.op !== "add" && markdown === open.source.trim()) {
+  if (!markdown && open.write.op === "add") return discardDraftNotes()
+  if (open.write.op === "edit" && markdown === open.source.trim()) {
     forgetDraftNotes(open.key)
     return closeDraftNotes()
   }
-  const limit = open.write.op === "reply" ? MAX_DRAFT_REPLY : MAX_DRAFT_NOTES
-  if (markdown.length > limit)
-    return notify.alert(
-      open.write.op === "reply" ? "This reply is too long" : "These notes are too long",
-      `A draft's ${open.write.op === "reply" ? "reply" : "notes"} hold up to ${limit} characters.`,
-    )
+  if (markdown.length > MAX_DRAFT_NOTES)
+    return notify.alert("Your text is too long", `A Human only block holds up to ${MAX_DRAFT_NOTES} characters.`)
   draftNotes.value = { ...open, saving: true }
-  const write: DraftWrite =
+  const saved = await state.writeDraft(
     open.write.op === "edit"
       ? { op: "edit", id: open.write.id, notes: markdown }
-      : open.write.op === "reply"
-        ? { op: "reply", id: open.write.id, text: markdown }
-        : { op: "add", anchor: open.write.anchor, notes: markdown }
-  const saved = await state.writeDraft(write)
+      : { op: "add", anchor: open.write.anchor, notes: markdown },
+  )
   if (draftNotes.value?.key !== open.key) return
   if (!saved) {
     draftNotes.value = { ...draftNotes.value, saving: false }
@@ -2501,7 +2496,7 @@ async function commitDraftNotes(markdown: string) {
   forgetDraftNotes(open.key)
   closeDraftNotes()
 }
-const draftNotesEditor = useTemplateRef<{ commit: () => Promise<void> }>("draftNotesEditor")
+const draftNotesEditor = useTemplateRef<{ commit: () => Promise<boolean> }>("draftNotesEditor")
 watch(draftMode, (on) => !on && void draftNotesEditor.value?.commit())
 watch(
   () => drop.value.version,
@@ -4651,7 +4646,6 @@ watch(
                   :place="draftNotes.place"
                   :storage-key="draftNotes.key"
                   :saving="draftNotes.saving"
-                  :part="draftNotes.write.op === 'reply' ? 'reply' : 'notes'"
                   @commit="commitDraftNotes"
                   @discard="discardDraftNotes"
                   @size="(height) => send({ type: 'draft-size', height })"

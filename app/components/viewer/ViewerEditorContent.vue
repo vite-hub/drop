@@ -11,7 +11,6 @@ const props = defineProps<{
   upload?: MarkdownEditorUpload
   accept: (file: File) => boolean
   toolbarHost?: HTMLElement
-  typeset?: boolean
   canComment?: boolean
 }>()
 const emit = defineEmits<{ comment: [] }>()
@@ -53,7 +52,7 @@ async function editLink() {
 </script>
 <template>
   <div class="vh-markdown-editor" data-slot="markdown-editor">
-    <EditorView :editor="editor" :typeset :toolbar="toolbar" :menu="{ items: menuItems }">
+    <EditorView :editor="editor" :typeset="false" :toolbar="toolbar" :menu="{ items: menuItems }">
       <template #comment>
         <CommentSelectionBar @comment="emit('comment')" />
       </template>
