@@ -4396,8 +4396,8 @@ watch(
       @keydown.capture="selectedAtPress = null"
     >
       <template #body>
-        <LazyViewerTabs v-if="canvasTabs" :canvas="canvasTabs" @command="picker" />
-        <LazyViewerTabs v-else-if="relatedTabs.length" :drops="relatedTabs" :current="drop.id" />
+        <ViewerTabs v-if="canvasTabs" :canvas="canvasTabs" @command="picker" />
+        <ViewerTabs v-else-if="relatedTabs.length" :drops="relatedTabs" :current="drop.id" />
         <LazyUiAlert
           v-if="owner && trashed"
           :actions="[
@@ -4834,7 +4834,7 @@ watch(
                 :opening="live.opening.value"
                 @edit="startEdit()"
               />
-              <LazyViewerItemsTab
+              <ViewerItemsTab
                 v-if="variants && !canvasTabs && !variants.canvas && !editing && !lightbox && !shownVersion"
                 :state="variants"
                 @command="picker"
