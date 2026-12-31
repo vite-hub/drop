@@ -1,8 +1,9 @@
 export function useShortcutsModal(enabled: MaybeRefOrGetter<boolean> = true) {
   const open = useShortcutsOpen()
-  const loaded = ref(open.value)
+  const host = useShortcutsHost()
+  const loaded = ref(false)
   watch(
-    open,
+    () => open.value && !host.value,
     (now) => {
       if (now) loaded.value = true
     },
@@ -25,7 +26,7 @@ export function useShortcutsModal(enabled: MaybeRefOrGetter<boolean> = true) {
     open.value = !open.value
   })
   onKeyStroke("Escape", () => {
-    if (open.value) open.value = false
+    if (open.value && !host.value) open.value = false
   })
   return { open, loaded }
 }

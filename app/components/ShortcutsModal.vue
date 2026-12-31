@@ -1,5 +1,7 @@
 <script setup lang="ts">
-const open = useShortcutsOpen()
+const state = useShortcutsOpen()
+const host = useShortcutsHost()
+const open = computed(() => state.value && !host.value)
 
 const panel = useTemplateRef<HTMLElement>("panel")
 let returnFocus: HTMLElement | null = null
@@ -28,32 +30,18 @@ watch(
         v-if="open"
         ref="panel"
         aria-labelledby="shortcuts-title"
-        class="fixed right-4 bottom-4 z-50 flex max-h-[calc(100dvh-2rem)] w-[min(28rem,calc(100vw-2rem))] origin-bottom-right flex-col rounded-lg border border-default bg-default shadow-lg outline-none"
+        class="fixed right-4 bottom-4 z-50 flex max-h-[calc(100dvh-2rem)] w-[min(28rem,calc(100vw-2rem))] origin-bottom-right flex-col rounded-lg bg-default shadow-lg ring ring-muted outline-none"
         role="dialog"
         tabindex="-1"
       >
-        <header class="flex items-start gap-3 border-b border-default py-3 pr-3 pl-5">
+        <header class="flex items-start gap-3 pt-3 pr-3 pl-5">
           <div class="min-w-0 flex-1 pt-1">
             <h2 id="shortcuts-title" class="text-sm font-medium text-highlighted">Keyboard shortcuts</h2>
             <p class="mt-0.5 text-xs text-muted">Press <UiKbd value="?" /> to open this again, Esc to close it.</p>
           </div>
-          <UiButton aria-label="Close" icon="i-mingcute-close-line" size="sm" variant="ghost" @click="open = false" />
+          <UiButton aria-label="Close" icon="i-mingcute-close-line" size="sm" variant="ghost" @click="state = false" />
         </header>
-        <div class="space-y-5 overflow-y-auto px-5 py-4">
-          <section v-for="group in SHORTCUT_GROUPS" :key="group.title">
-            <p class="label-mono mb-2">{{ group.title }}</p>
-            <ul class="divide-y divide-default rounded-lg border border-default">
-              <li
-                v-for="shortcut in group.shortcuts"
-                :key="shortcut.label"
-                class="flex items-center justify-between gap-4 px-3 py-2.5 text-sm"
-              >
-                <span class="text-toned">{{ shortcut.label }}</span>
-                <span class="flex shrink-0 gap-1"><UiKbd v-for="key in shortcut.keys" :key="key" :value="key" /></span>
-              </li>
-            </ul>
-          </section>
-        </div>
+        <ShortcutList class="overflow-y-auto px-5 pt-3 pb-5" />
       </section>
     </Transition>
   </Teleport>
