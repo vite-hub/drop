@@ -2535,6 +2535,7 @@ const { submit } = usePinSubmit({
     if (open !== popover.value || open?.type !== "new" || open.pending.kind !== "text") return
     const text = editorRef.value?.draftText()
     if (!text) throw new Error("The selected text is gone. Select it again before posting.")
+    open.pending.selector = text.selector
     open.pending.quote = text.quote
     open.pending.quoteContext = text.quoteContext
   },
@@ -3425,9 +3426,7 @@ watch(
   { flush: "sync" },
 )
 const decisions = computed(() =>
-  drop.value.decisions?.length && !writing.value && !editing.value && !trashed.value && !older.value
-    ? drop.value.decisions
-    : null,
+  drop.value.decisions?.length && !writing.value && !trashed.value && !older.value ? drop.value.decisions : null,
 )
 const decisionsAskedAt = computed(
   () =>
@@ -3956,7 +3955,7 @@ function openQuestion(message: Extract<FrameMessage, { type: "question" | "quest
   void nextTick(() => showQuestion(index))
 }
 const contextQuestion = computed(() => {
-  if (drop.value.kind !== "markdown" || !decisions.value) return null
+  if (editing.value || drop.value.kind !== "markdown" || !decisions.value) return null
   if (inlineQuestion.value) return inlineQuestion.value
   if (!questionOpened.value) return null
   return decisionCollapsed.value || (pillFolded.value && !peek.value) ? null : (shownDecision.value?.id ?? null)
@@ -4604,7 +4603,7 @@ watch(
             </template>
             <template #decision>
               <LazyViewerDecision
-                v-if="decisions && !questionsInChat"
+                v-if="!editing && decisions && !questionsInChat"
                 :key="`${drop.id}:${drop.version}:${decisionsRevision ?? 0}`"
                 ref="decisionRef"
                 v-model:collapsed="decisionCollapsed"
@@ -4726,7 +4725,7 @@ watch(
               </button>
             </template>
             <template #toolbar>
-              <template v-if="!inInbox && decisions && !canDock">
+              <template v-if="!editing && !inInbox && decisions && !canDock">
                 <UiButton
                   :aria-label="answered ? 'Answered, show the question' : 'Answer the question'"
                   class="shrink-0 sm:hidden"

@@ -133,7 +133,20 @@ export function useEditorComments(
   function capture(current: Editor, { from, to }: { from: number; to: number }) {
     if (from >= to) return
     const range = rangeOf(current, from, to)
-    const { exact, prefix, suffix } = text.capture(current.view.dom, range, {
+    const root = current.view.dom
+    const common = range.commonAncestorContainer
+    let scope = common instanceof Element ? common : common.parentElement
+    while (scope && scope !== root && !BLOCK.test(scope.localName)) scope = scope.parentElement
+    const parts: string[] = []
+    for (let node = scope; node && node !== root; node = node.parentElement) {
+      if (!BLOCK.test(node.localName)) {
+        scope = root
+        parts.length = 0
+        break
+      }
+      parts.unshift(targets.segment(node))
+    }
+    const { exact, prefix, suffix } = text.capture(scope ?? root, range, {
       ...QUOTE,
       selectedText: current.state.doc.textBetween(from, to, " ", " ").trim().replace(/\s+/g, " "),
       maxLength: 500,
@@ -145,7 +158,7 @@ export function useEditorComments(
     return {
       quote: exact,
       quoteContext: { prefix, suffix },
-      selector: "article",
+      selector: ["article", ...parts].join(" > "),
       label: targets.labelOf(block),
       rect: range.getBoundingClientRect(),
     }
