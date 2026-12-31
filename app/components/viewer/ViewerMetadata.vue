@@ -29,15 +29,15 @@ const partIcons = {
       <template v-for="fact in facts" :key="fact.icon">
         <dt><Icon :name="icons[fact.icon]" /> {{ fact.label }}</dt>
         <dd :title="fact.who?.tip">
+          <template v-if="fact.who?.agent">
+            <img alt="" class="size-4 rounded-full bg-white" :src="fact.who.agent.logo" />
+            <span>{{ fact.who.agent.label }}</span>
+            <span class="text-muted">·</span>
+          </template>
           <UiAvatar v-if="fact.who" :alt="fact.value" size="3xs" :src="fact.who.image ?? undefined" />
           <NuxtLink v-if="fact.folder" :to="'/drops/' + fact.folder" class="hover:underline">{{ fact.value }}</NuxtLink>
           <span v-else>{{ fact.value }}</span>
           <span v-if="fact.detail" class="text-muted">· {{ fact.detail }}</span>
-          <template v-if="fact.who?.agent">
-            <span class="text-muted">·</span>
-            <img alt="" class="size-4 rounded-full bg-white" :src="fact.who.agent.logo" />
-            <span>{{ fact.who.agent.label }}</span>
-          </template>
           <span
             v-for="part in fact.parts"
             :key="part.icon"
