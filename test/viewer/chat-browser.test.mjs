@@ -215,7 +215,10 @@ test("Reply quotes the message, Escape cancels it, and the reply names that mess
   const page = await open()
   const reply = page.getByRole("button", { name: "Reply to: Fixed, it keeps one line." })
   await reply.focus()
-  assert.equal(await reply.evaluate((button) => getComputedStyle(button).opacity !== "0"), true)
+  await reply.evaluate(async (button) => {
+    await Promise.all(button.getAnimations().map((animation) => animation.finished))
+  })
+  assert.equal(await reply.evaluate((button) => getComputedStyle(button).opacity), "1")
   await page.keyboard.press("Enter")
   const cancel = page.getByRole("button", { name: "Cancel the reply" })
   await cancel.waitFor()
