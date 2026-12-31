@@ -16,12 +16,13 @@ watch(inboxOpen, (value) => {
 })
 const width = computed({
   get: () => settings.value.size || 15,
-  set: (size) => save(size),
+  set: (size) => {
+    settings.value = { ...settings.value, size }
+  },
 })
-function save(size: number) {
-  settings.value = { size, collapsed: collapsed.value }
-}
-watch(collapsed, () => save(width.value))
+watch(collapsed, (value) => {
+  settings.value = { ...settings.value, collapsed: value }
+})
 const [DefineNav, Nav] = createReusableTemplate()
 const mounted = useMounted()
 const wide = useMediaQuery("(min-width: 64rem)")
