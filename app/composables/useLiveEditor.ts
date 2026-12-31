@@ -1,3 +1,4 @@
+import type { EditorAnchors } from "~/composables/useEditorComments"
 import * as v from "valibot"
 import { draftOf, draftPath } from "#shared/draft-paths"
 import type { DropDetail, Viewer } from "#shared/types"
@@ -7,7 +8,11 @@ const GoneSchema = v.object({ statusCode: v.literal(404) })
 
 export function useLiveEditor(
   drop: Ref<DropDetail>,
-  options: { publicView: boolean; refreshDetail: () => Promise<void> },
+  options: {
+    publicView: boolean
+    waitForComments?: () => Promise<void>
+    refreshDetail: () => Promise<void>
+  },
 ) {
   const notify = useNotify()
   const confirm = useConfirm()
@@ -109,9 +114,9 @@ export function useLiveEditor(
 
   watch(
     () => realtime.value?.saveStatus.value?.digest,
-    (digest, before) => {
+    async (digest, before) => {
       if (!editing.value || saving.value || !digest || !before) return
-      void options.refreshDetail()
+      await options.refreshDetail()
     },
   )
 
@@ -137,6 +142,7 @@ export function useLiveEditor(
           ? Promise.reject(new Error("The editor opens in the browser."))
           : import("~/composables/live-room"),
         $fetch<{ documentId: string; version: number }>(`/api/drops/${dropId}/edit`, { method: "POST" }),
+        options.waitForComments?.(),
       ])
       if (generation !== openGeneration) return
       if (!scope.active || !drop.value.canEdit || drop.value.id !== dropId || drop.value.version !== version) return
@@ -247,7 +253,19 @@ export function useLiveEditor(
   )
   onScopeDispose(close)
 
+  function rememberSelectors(selectors: EditorAnchors) {
+    const fields = realtime.value?.fields.value
+    if (!fields || !writable.value) return
+    fields.doc?.transact(() => {
+      for (const [id, selector] of selectors) {
+        const key = `anchor:${id}`
+        if (JSON.stringify(fields.get(key)) !== JSON.stringify(selector)) fields.set(key, selector)
+      }
+    })
+  }
+
   return {
+    rememberSelectors,
     editor,
     editing,
     opening,

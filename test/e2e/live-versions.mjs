@@ -25,17 +25,24 @@ const WAIT = 30_000
 const HOLD_MS = Number(process.env.HOLD_MS ?? 5000)
 const BAR = '[role="group"][aria-label="Document tools"]'
 
-async function openInboxTools(page) {
+async function openInboxDetails(page) {
   const panel = page.locator("#drop-review [data-slot=workbench-panel]")
   if (!(await panel.getByRole("tab").first().isVisible()))
     await page.locator(BAR).getByRole("button", { name: "Sidebar" }).click()
-  const tools = panel.getByRole("tab", { name: "Tools" })
-  if (await tools.isVisible()) await tools.click()
+  const details = panel.getByRole("tab", { name: "Details" })
+  if (await details.isVisible()) await details.click()
   else {
     await panel.getByRole("button", { name: "Open tab" }).click()
-    await page.getByRole("menuitem", { name: "Tools" }).click()
+    await page.getByRole("menuitem", { name: "Details" }).click()
   }
-  return panel.locator("[data-phone-actions]")
+  return panel.locator("[data-drop-details]")
+}
+
+async function openDone(page) {
+  await page.keyboard.press("ControlOrMeta+k")
+  await page.getByRole("dialog", { name: "Search" }).getByRole("textbox").fill("Done in Inbox")
+  await page.getByRole("option", { name: "Done in Inbox", exact: true }).click()
+  await page.waitForURL((url) => url.searchParams.get("view") === "done")
 }
 
 const phoneLip = (page) => page.locator("[data-phone-lip]")
@@ -593,10 +600,9 @@ await step("5b. Markdown: click, type, publish in place and comment from the sam
   )
   await page.keyboard.type(" Done.")
   await commentMode(page).click()
-  const field = page.getByRole("textbox", { name: "Comment on this item" })
+  const field = listField(page)
   await field.waitFor({ timeout: WAIT })
-  check(await shows(page, "Last stop. Done."), "Comments flushes the last keystrokes before showing the document")
-  checkKept(check, await kept(page), "commenting")
+  check(await editor.isVisible(), "Comments opens beside the text being edited")
   await field.fill("Ready to go")
   await field.press("Enter")
   check(
@@ -659,16 +665,10 @@ await step("5c. Markdown: the bottom edge and the chat it opens stay above the p
       if (typeFirst) {
         await field.fill("A comment in progress")
         await page.getByRole("button", { name: "Close" }).tap({ timeout: WAIT })
-        // Opening Chat saves and closes the editor. Resume from the updated reading frame.
-        const updated = await until(async () => {
-          const current = await docFrame(page)
-          return (await current?.getByText("Our First stop.", { exact: true }).isVisible()) && current
-        })
-        await updated.locator("html[data-drop-editable]").waitFor({ state: "attached", timeout: WAIT })
-        await updated.getByText("Our First stop.", { exact: true }).tap({ position: { x: 1, y: 8 }, timeout: WAIT })
-        await updated.locator("drop-comments .ec").waitFor({ state: "visible", timeout: WAIT })
+        const editor = page.locator(".drop-doc .ProseMirror")
+        await editor.getByText("Our First stop.", { exact: true }).tap({ position: { x: 1, y: 8 }, timeout: WAIT })
         await page.keyboard.type("Then ")
-        await page.locator(".drop-doc .ProseMirror").getByText("Then ").waitFor({ timeout: WAIT })
+        await editor.getByText("Then ").waitFor({ timeout: WAIT })
         await lip.tap({ timeout: WAIT })
         await field.waitFor({ timeout: WAIT })
         check(
@@ -736,11 +736,17 @@ await step("5d. Markdown: typing stays in place and changing pages saves the las
   await next.locator("drop-comments .ec").waitFor({ state: "visible" })
   await page.keyboard.type("Begin here")
   await commentMode(page).click()
-  await page.getByRole("textbox", { name: "Comment on this item" }).waitFor({ timeout: WAIT })
-  check(await shows(page, "Begin here"), "an empty page saves typing even when immediately commenting")
-  check((await api(owner, `/api/drops/${other.id}`)).content.trim() === "Begin here", "only the typed text saved")
+  await listField(page).waitFor({ timeout: WAIT })
+  check(await saves(other, "Begin here"), "an empty page saves typing even when immediately commenting")
   await page.close()
 })
+
+function listField(page) {
+  return page.locator("[data-slot=comment-panel]").getByRole("textbox")
+}
+function saves(doc, text) {
+  return until(async () => (await api(owner, `/api/drops/${doc.id}`)).content.trim() === text)
+}
 
 async function delayTyping(page, doc) {
   const ready = Promise.withResolvers()
@@ -778,9 +784,8 @@ await step(
       } finally {
         connect()
       }
-      await page.getByRole("textbox", { name: "Comment on this item" }).waitFor({ timeout: WAIT })
-      const saved = await api(owner, `/api/drops/${doc.id}`)
-      check(saved.content.trim() === `# Trip\n\n${expected}`, `${keys.join(" ")} saved ${saved.content.trim()}`)
+      await listField(page).waitFor({ timeout: WAIT })
+      check(await saves(doc, `# Trip\n\n${expected}`), `${keys.join(" ")} saved ${expected}`)
       await page.close()
     }
   },
@@ -798,9 +803,8 @@ await step("5e2. Markdown: a line jump defers deletion until sync", async (check
   } finally {
     connect()
   }
-  await page.getByRole("textbox", { name: "Comment on this item" }).waitFor({ timeout: WAIT })
-  const saved = await api(owner, `/api/drops/${doc.id}`)
-  check(saved.content.trim() === "# Trip\n\nbc", "the editor deletes at the moved caret")
+  await listField(page).waitFor({ timeout: WAIT })
+  check(await saves(doc, "# Trip\n\nbc"), "the editor deletes at the moved caret")
   await page.close()
 })
 
@@ -844,9 +848,8 @@ await step("5g. Markdown: composition completes before typing moves to the edito
   await session.send("Input.insertText", { text: "東" })
   await page.locator(".drop-doc .ProseMirror:focus").waitFor({ timeout: WAIT })
   await commentMode(page).click()
-  await page.getByRole("textbox", { name: "Comment on this item" }).waitFor({ timeout: WAIT })
-  const saved = await api(owner, `/api/drops/${doc.id}`)
-  check(saved.content.trim() === "# Trip\n\nabc 東", "only the committed word was saved")
+  await listField(page).waitFor({ timeout: WAIT })
+  check(await saves(doc, "# Trip\n\nabc 東"), "only the committed word was saved")
   await page.close()
 })
 
@@ -898,6 +901,108 @@ await step("5i. Markdown: erasing all pending typing keeps focus in Comments", a
     "the late response left the composer focused",
   )
   check(!(await page.locator(".drop-doc .ProseMirror").count()), "the empty edit stayed closed")
+  await page.close()
+})
+
+await step("5j. Markdown: selected text is commented on and formatted without leaving it", async (check) => {
+  const doc = await publish(owner, "Trip", "First stop is Rome.\n\nFirst stop is Rome.\n\nSecond stop.")
+  const page = await tab(owner)
+  await open(page, `/drops/${doc.id}`)
+  const frame = await until(() => docFrame(page))
+  await frame.locator("html[data-drop-editable]").waitFor({ state: "attached" })
+  const line = frame.getByText("First stop is Rome.", { exact: true }).nth(1)
+  const before = await line.boundingBox()
+  await line.dblclick({ position: { x: 5, y: 8 } })
+  const bar = page.locator("[data-slot=comment-selection-bar]:visible").first()
+  await bar.getByRole("button", { name: "Bold", exact: true }).click({ timeout: WAIT })
+  const editor = page.locator(".drop-doc .ProseMirror")
+  await editor.locator("strong", { hasText: /^First$/ }).waitFor({ timeout: WAIT })
+  const after = await editor.locator("p").nth(1).boundingBox()
+  check(Math.abs(after.y - before.y) < 2, `the paragraph stayed at ${before.y} (now ${after.y})`)
+  check(
+    await saves(doc, "# Trip\n\nFirst stop is Rome.\n\n**First** stop is Rome.\n\nSecond stop."),
+    "Bold applies to the selected occurrence",
+  )
+
+  await editor.getByText("Second stop.", { exact: true }).dblclick({ position: { x: 5, y: 8 } })
+  await bar.getByRole("button", { name: "Comment", exact: true }).first().click({ timeout: WAIT })
+  await page.locator("textarea:focus").waitFor({ timeout: WAIT })
+  check(!(await bar.isVisible()), "the bar gives way to the comment")
+  await page.keyboard.type("Which one?")
+  await page.keyboard.press("Enter")
+  check(
+    await until(async () =>
+      (await api(owner, `/api/drops/${doc.id}/comments`)).some(
+        ({ body, quote, version }) => body === "Which one?" && quote === "Second" && version === 2,
+      ),
+    ),
+    "the comment keeps the selected words",
+  )
+  await page.locator(".drop-doc .ProseMirror:focus").waitFor({ timeout: WAIT })
+  await page.getByRole("button", { name: "Sidebar", exact: true }).click()
+  await page.getByText("All comments", { exact: true }).last().click({ timeout: WAIT })
+  await page.getByText("Which one?").first().waitFor({ timeout: WAIT })
+  check(!(await page.getByText("Detached", { exact: true }).count()), "the comment is still on its text")
+  check(await editor.isVisible(), "the editor stays open")
+  await editor.getByText("Second stop.", { exact: true }).click({ position: { x: 110, y: 8 } })
+  await page.keyboard.press("Home")
+  await page.keyboard.press("Shift+End")
+  await page.keyboard.press("Backspace")
+  await page.getByText("Detached", { exact: true }).first().waitFor({ timeout: WAIT })
+  await page.close()
+})
+
+await step("5k. Markdown: a published comment follows its paragraph across reloads", async (check) => {
+  const doc = await publish(owner, "Trip", "Same stop.\n\nSame stop.\n\nSame stop.")
+  const path = `/api/drops/${doc.id}/comments`
+  await api(owner, path, {
+    kind: "text",
+    selector: "article > p:nth-of-type(2)",
+    quote: "Same",
+    ox: 0,
+    oy: 0,
+    body: "Which stop?",
+    requestId: crypto.randomUUID(),
+  })
+  const page = await tab(owner)
+  const edit = async (occurrence) => {
+    await open(page, `/drops/${doc.id}`)
+    await page.locator(BAR).getByRole("button", { name: "More", exact: true }).press("Enter")
+    await page.getByRole("menuitem", { name: "Edit document", exact: true }).press("Enter")
+    const editor = page.locator(".drop-doc .ProseMirror:focus")
+    await editor.waitFor({ timeout: WAIT })
+    // Focus and comment loading are independent. Check the actual occurrence before changing the document.
+    await page.waitForFunction(
+      (n) => {
+        const [range] = CSS.highlights.get("vh-comment") ?? []
+        const paragraph = document.querySelector(`.drop-doc .ProseMirror > p:nth-of-type(${n})`)
+        return paragraph && range?.toString() === "Same" && paragraph.contains(range.startContainer)
+      },
+      occurrence,
+      { timeout: WAIT },
+    )
+    return editor.locator(":scope > p").nth(occurrence - 1)
+  }
+  const second = await edit(2)
+  await second.evaluate((paragraph) => {
+    const { editor } = paragraph.parentElement
+    const start = editor.view.posAtDOM(paragraph, 0) - 1
+    editor.view.dispatch(editor.state.tr.insert(start, editor.state.doc.nodeAt(start)))
+  })
+  check(
+    await until(async () => (await api(owner, path))[0]?.selector.endsWith("p:nth-of-type(3)")),
+    "published selector moved",
+  )
+  const third = await edit(3)
+  await third.evaluate((paragraph) => {
+    const { editor } = paragraph.parentElement
+    const start = editor.view.posAtDOM(paragraph, 0) - 1
+    editor.view.dispatch(editor.state.tr.delete(start, start + editor.state.doc.nodeAt(start).nodeSize))
+  })
+  check(
+    await until(async () => (await api(owner, path))[0]?.detached),
+    "deleted occurrence stays detached after publication",
+  )
   await page.close()
 })
 
@@ -2068,7 +2173,7 @@ await step("22. Open one Inbox thread without reading its neighbour, then switch
   await page.locator("[data-top-nav]").getByRole("button", { name: "Back to Inbox" }).click()
   await button(/Table for two/).waitFor()
   check(!(await button(/both tickets/).count()), "Done only removes the selected thread")
-  await page.getByRole("button", { name: "View done" }).click()
+  await openDone(page)
   await button(/both tickets/).waitFor()
   assert.ok(!(await visibleAction(button("Restore"))))
   await button(/both tickets/).hover()
@@ -2101,7 +2206,7 @@ await step("22. Open one Inbox thread without reading its neighbour, then switch
   await member.close()
 })
 
-await step("23. Read, finish and restore private cards in a filtered Inbox", async (check) => {
+await step("23. Read, finish and restore private cards in the Inbox", async (check) => {
   await owner.grantPermissions(["clipboard-read", "clipboard-write"], { origin: origin.origin })
   const folder = await api(owner, "/api/folders", { title: "Decisions" })
   await api(owner, `/api/drops/${folder.id}`, { share: "private" }, "PATCH")
@@ -2143,13 +2248,7 @@ await step("23. Read, finish and restore private cards in a filtered Inbox", asy
     await releaseTickets.promise
     await route.continue()
   })
-  await page.goto(new URL(`/inbox?folder=${folder.id}`, origin).href)
-  const filter = page.getByRole("button", { name: "Folder: Decisions" })
-  await filter.click()
-  await page.getByRole("option", { name: "All folders" }).click()
-  await page.getByRole("button", { name: "Filter by folder" }).click()
-  await page.getByRole("option", { name: /Decisions/ }).click()
-  await filter.waitFor()
+  await page.goto(new URL("/inbox", origin).href)
   const hotel = page.getByRole("button", { name: /Pick a hotel/ })
   await hotel.waitFor()
   const queue = async () => (await api(owner, "/api/inbox?view=queue")).items
@@ -2196,7 +2295,7 @@ await step("23. Read, finish and restore private cards in a filtered Inbox", asy
       page.waitForResponse(async (response) => {
         const { pathname, searchParams } = new URL(response.url())
         if (pathname !== "/api/inbox" || !response.ok()) return false
-        if (searchParams.get("folder") !== folder.id || searchParams.get("view") !== "pending") return false
+        if (searchParams.get("view") !== "pending") return false
         const { items } = await response.json()
         return items.some((item) => item.id === card.id) === present
       }),
@@ -2216,8 +2315,11 @@ await step("23. Read, finish and restore private cards in a filtered Inbox", asy
   await navigate("j")
   await selected("Pick a hotel")
   await page.locator(BAR).waitFor()
-  await (await openInboxTools(page)).getByRole("button", { name: "Share", exact: true }).click()
-  const panel = page.getByRole("dialog", { name: "Share drop" })
+  check(!(await bar.getByRole("button", { name: "More", exact: true }).count()), "the Inbox has no More menu")
+  await preview("Pick a hotel").click({ button: "right" })
+  const docMenu = page.getByRole("menu", { name: "Document" })
+  await docMenu.getByRole("menuitem", { name: "Open Details" }).click()
+  const panel = page.locator("[data-drop-details]")
   const copy = panel.getByRole("button", { name: "Copy link", exact: true })
   const access = panel.getByRole("radiogroup", { name: "Who can open it" })
   const option = (name) => access.getByRole("radio", { name, exact: true })
@@ -2231,15 +2333,36 @@ await step("23. Read, finish and restore private cards in a filtered Inbox", asy
     ["Restricted", "Copying the link"],
   ]) {
     await option(label).click()
-    await panel.getByRole("status").filter({ hasText: hint }).waitFor()
+    await panel.getByRole("status").filter({ hasText: hint }).first().waitFor()
     await panel.locator('[aria-busy="true"]').waitFor({ state: "hidden" })
     assert.ok(await option(label).isChecked())
     assert.equal(await copy.count(), 1)
     assert.ok(await copy.isEnabled())
   }
-  assert.ok(await panel.getByRole("button", { name: "Copy prompt" }).isVisible(), "Share invites an agent")
+  await panel.getByRole("radiogroup", { name: "Width" }).getByRole("radio", { name: "Wide", exact: true }).click()
+  await panel.getByRole("radiogroup", { name: "Width" }).getByRole("radio", { name: "Readable" }).click()
+  await panel.getByRole("radiogroup", { name: "Lifetime" }).getByRole("radio", { name: "Forever" }).waitFor()
+  check(!(await panel.getByRole("button", { name: /Marker|Rulers|Zen/ }).count()), "page tools stay in the menu")
+  const pageTools = panel.getByText("Page tools", { exact: true })
+  await pageTools.click()
+  for (const name of ["Marker", "Rulers and guides", "Zen mode"]) {
+    await panel.getByRole("button", { name, exact: true }).waitFor()
+  }
+  await pageTools.click()
+  await preview("Pick a hotel").click({ button: "right" })
+  check(!(await docMenu.getByRole("menuitem", { name: "Open Details" }).count()), "the menu skips the tab that is open")
+  await docMenu.getByRole("menuitemradio", { name: "View" }).click()
+  await docMenu.getByRole("status").filter({ hasText: "Sign in to comment" }).waitFor()
+  await docMenu.locator('[aria-busy="true"]').waitFor({ state: "hidden" })
+  check(await docMenu.isVisible(), "choosing access keeps the menu open")
+  await docMenu.getByRole("menuitemradio", { name: "Restricted" }).click()
+  await docMenu.getByRole("status").filter({ hasText: "Copying the link" }).waitFor()
+  await docMenu.locator('[aria-busy="true"]').waitFor({ state: "hidden" })
+  await docMenu.getByRole("menuitem", { name: "Rulers and guides" }).waitFor()
+  await docMenu.getByRole("menuitem", { name: "Zen mode" }).waitFor()
+  await docMenu.getByRole("menuitem", { name: "Marker" }).waitFor()
   await page.keyboard.press("Escape")
-  await panel.waitFor({ state: "hidden" })
+  await docMenu.waitFor({ state: "hidden" })
   try {
     await navigate("j")
     await selected("Book tickets")
@@ -2257,7 +2380,7 @@ await step("23. Read, finish and restore private cards in a filtered Inbox", asy
   await navigate("k")
   await selected("Pick a hotel")
   await preview("Pick a hotel").waitFor()
-  await (await openInboxTools(page)).getByRole("button", { name: /Customize pill/ }).click()
+  await (await openInboxDetails(page)).getByRole("button", { name: /Customize pill/ }).click()
   const shortcut = page.getByLabel("Shortcut for Done")
   assert.equal(await shortcut.inputValue(), "")
   await shortcut.press("j")
@@ -2274,10 +2397,11 @@ await step("23. Read, finish and restore private cards in a filtered Inbox", asy
   await bar.getByRole("button", { name: "Done", exact: true }).click()
   await selected("Book tickets")
   check(await until(async () => (await queue()).length === 1), "reading the next card keeps it pending")
-  await page.getByRole("button", { name: "View done" }).click()
+  await openDone(page)
   await page.getByRole("button", { name: /Pick a hotel/ }).click()
   await bar.getByRole("button", { name: "Restore", exact: true }).click()
   check(await until(async () => (await queue()).length === 2), "Restore returns the card to the queue")
+  await page.getByRole("button", { name: "Show sidebar" }).click()
   await page.getByRole("button", { name: "New drop" }).click()
   await page.getByRole("menuitem", { name: "New message" }).click()
   const subject = page.getByPlaceholder("What it's about")
@@ -2288,6 +2412,7 @@ await step("23. Read, finish and restore private cards in a filtered Inbox", asy
 
 await step("24. Docs stays expanded without changing the saved sidebar preference", async (check) => {
   const page = await tab(owner)
+  await owner.clearCookies({ name: "drop-inbox-sidebar-open" })
   await owner.addCookies([
     { name: "drop-sidebar-nav", value: encodeURIComponent(JSON.stringify({ collapsed: true })), url: origin.href },
   ])
@@ -2302,12 +2427,24 @@ await step("24. Docs stays expanded without changing the saved sidebar preferenc
   await open(page, "/drops", '[role="radiogroup"]')
   await page.getByRole("button", { name: "Show sidebar" }).waitFor()
   await page.keyboard.press("ControlOrMeta+b")
-  await page.getByRole("navigation", { name: "Main" }).waitFor()
+  const main = page.getByRole("navigation", { name: "Main" })
+  await main.waitFor()
+  await open(page, "/inbox", "#inbox-list")
+  check(!(await main.isVisible()), "the Inbox starts with the sidebar folded")
+  await page.getByRole("button", { name: "Show sidebar" }).click()
+  await main.waitFor()
+  await page.reload()
+  await waitForHydration(page, "#inbox-list")
+  await main.waitFor()
+  await page.keyboard.press("ControlOrMeta+b")
+  await main.waitFor({ state: "hidden" })
+  await open(page, "/drops", '[role="radiogroup"]')
+  check(await main.isVisible(), "folding it in the Inbox leaves the other pages alone")
   await page.close()
 })
 
 await step(
-  "25. Markdown: Draft writes notes in the editor under a paragraph and saves each as a version",
+  "25. Markdown: Human only writes in the editor under a paragraph and saves each text as a version",
   async (check) => {
     const doc = await publish(
       owner,
@@ -2425,7 +2562,7 @@ await step(
     check((await version()) === 3, "the failed save published nothing")
     const bar = page.locator(BAR)
     await bar.getByRole("button", { name: "More", exact: true }).click()
-    await page.getByRole("menuitemcheckbox", { name: /^Draft/ }).click()
+    await page.getByRole("menuitemcheckbox", { name: /^Human only/ }).click()
     if (!check(await until(drafting), "Draft turns on after reload")) return
     frame = await until(() => docFrame(page))
     await frame.locator("p", { hasText: "Packing list" }).click()
@@ -2433,9 +2570,9 @@ await step(
       await until(async () => (await editor.innerText().catch(() => "")) === "Bring towels."),
       "notes not yet saved come back after a reload",
     )
-    assert.equal(await bar.getByRole("button", { name: /^Draft/ }).count(), 0)
+    assert.equal(await bar.getByRole("button", { name: /^Human only/ }).count(), 0)
     await bar.getByRole("button", { name: "More", exact: true }).click()
-    await page.getByRole("menuitemcheckbox", { name: /^Draft/ }).click()
+    await page.getByRole("menuitemcheckbox", { name: /^Human only/ }).click()
     check(await closed(), "turning Draft off in the menu closes the editor")
     check(
       await until(async () => (await version()) === 4),
@@ -2445,11 +2582,11 @@ await step(
   },
 )
 
-await step("26. Markdown: an answered draft is edited, used as text, or deleted, each as a version", async (check) => {
+await step("26. Markdown: a person edits, discards and promotes in a Human only block", async (check) => {
   const doc = await publish(
     owner,
     "Saturday",
-    'We arrive at noon.\n\n::draft{#d1 author="Owner" agent="Claude"}\nWhere do we park?\n\n#reply\nAsk the host about the second car.\n::\n\n::draft{#d2 author="Owner"}\nBring towels?\n::\n\nDinner at eight.',
+    'We arrive at noon.\n\n::draft{#d1 author="Owner" agent="Claude"}\nWhere do we park?\n\n#reply\nAsk the host about the second car.\n::\n\nDinner at eight.',
   )
   const version = async () => (await api(owner, `/api/drops/${doc.id}`)).version
   const page = await tab(owner)
@@ -2460,26 +2597,31 @@ await step("26. Markdown: an answered draft is edited, used as text, or deleted,
       const found = await docFrame(page)
       return found && (await test(found)) ? found : null
     })
-  let frame = await live((found) => found.locator("section[data-draft='d1'] [data-draft-act='use-reply']").isVisible())
-  if (!check(frame, "the owner sees Use on the answered draft")) return
-  check(
-    await frame.locator("section[data-draft='d2'] [data-draft-act='delete']").isVisible(),
-    "and the trash by the label",
-  )
-  await shot(page, "26-draft-tools")
+  const block = (found) => found.locator("section[data-draft='d1']")
+  let frame = await live((found) => block(found).getByRole("button", { name: "Promote" }).isVisible())
+  if (!check(frame, "the owner has Promote on the block")) return
+  await shot(page, "26-human-only")
 
-  await frame.locator("section[data-draft='d1'] [data-draft-act='edit-reply']").click()
-  if (
-    !check(
-      await until(
-        async () =>
-          (await editor.isVisible()) && (await page.evaluate(() => document.activeElement?.matches(".ProseMirror"))),
-      ),
-      "Edit opens the reply in the editor",
-    )
+  await block(frame).hover()
+  await block(frame).getByRole("button", { name: "Discard Claude’s text" }).click()
+  check(await until(async () => (await version()) === 2), "Discard publishes v2")
+  frame = await live(
+    async (found) => (await block(found).count()) && !(await found.locator(".drop-draft-reply").count()),
   )
-    return
-  check((await editor.innerText()) === "Ask the host about the second car.", "with the reply as written")
+  if (!check(frame, "v2 has no suggestion")) return
+
+  const edit = async () => {
+    await block(frame).locator(".drop-draft-notes").click()
+    return until(
+      async () =>
+        (await editor.isVisible()) && (await page.evaluate(() => document.activeElement?.matches(".ProseMirror"))),
+    )
+  }
+  const before = await block(frame).locator(".drop-draft-notes").boundingBox()
+  if (!check(await edit(), "a click on the text edits it without the Human only mode")) return
+  const moved = async () => Math.abs((await editor.locator("p").boundingBox()).y - before.y)
+  check(await until(async () => (await moved()) < 2), "the text stays where it was")
+  await shot(page, "26-human-only-editing")
   await page.keyboard.press("ControlOrMeta+a")
   await page.getByRole("button", { name: "Link", exact: true }).click()
   const linkDialog = page.getByRole("dialog", { name: "Insert link" })
@@ -2487,40 +2629,17 @@ await step("26. Markdown: an answered draft is edited, used as text, or deleted,
   await linkDialog.getByRole("textbox", { name: "URL" }).fill(href)
   await linkDialog.getByRole("button", { name: "Insert", exact: true }).click()
   await editor.locator(`a[href="${href}"]`).waitFor()
-  check((await version()) === 1, "editing a link does not commit the draft on blur")
+  check((await version()) === 2, "editing a link does not save the text on blur")
   await page.keyboard.press("ControlOrMeta+End")
   await page.keyboard.type(" Or park by the church.")
-  await page.keyboard.press("Enter")
-  check(await until(async () => (await version()) === 2), "Enter publishes the edited reply as v2")
-  frame = await live(async (found) =>
-    /edited by/.test(await found.locator("section[data-draft='d1'] .drop-draft-reply-head").innerText()),
-  )
-  if (!check(frame, "v2 names who edited the reply")) return
-  check(
-    (await frame.locator(`section[data-draft='d1'] .drop-draft-reply-text a[href="${href}"]`).count()) === 1,
-    "v2 preserves the inserted link",
-  )
-  check(
-    (await frame.locator("section[data-draft='d1'] .drop-draft-reply-text").innerText()).includes(
-      "Or park by the church.",
-    ),
-    "v2 shows the edited reply",
-  )
-
-  await page.keyboard.press("Escape")
-  await frame.locator("section[data-draft='d1'] [data-draft-act='use-reply']").click()
-  check(await until(async () => (await version()) === 3), "Use publishes v3")
-  frame = await live(async (found) => !(await found.locator("section[data-draft='d1']").count()))
-  if (!check(frame, "v3 has no draft #d1")) return
+  await block(frame).getByRole("button", { name: "Promote" }).click()
+  check(await until(async () => (await version()) === 4), "Promote saves the open text as v3 and publishes v4")
+  frame = await live(async (found) => !(await found.locator("section.drop-draft").count()))
+  if (!check(frame, "v4 has no block left")) return
   check(
     (await frame.locator("article p", { hasText: "Or park by the church." }).count()) === 1,
-    "the reply is a normal paragraph in its place",
+    "the text just written is a normal paragraph in its place",
   )
-
-  await frame.locator("section[data-draft='d2'] [data-draft-act='delete']").click()
-  check(await until(async () => (await version()) === 4), "the trash publishes v4")
-  frame = await live(async (found) => !(await found.locator("section.drop-draft").count()))
-  check(frame, "v4 has no drafts left")
   await page.close()
 })
 

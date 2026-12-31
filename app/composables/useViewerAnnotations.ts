@@ -9,7 +9,7 @@ import type { Sent } from "./useDrop"
 type PendingComment = Omit<CommentInput, "body" | "mentions">
 type Area = { ox: number; oy: number; ow: number; oh: number }
 type Rect = { left: number; top: number; right: number; bottom: number }
-type Selection = {
+export type CommentedText = {
   quote: string
   quoteContext?: CommentInput["quoteContext"]
   selector: string
@@ -77,7 +77,7 @@ export function useViewerAnnotations(options: {
   onShortcut?: (key: string, action: () => boolean | undefined, control?: UiControl) => void
 }) {
   const { drop, editing } = options
-  const selection = ref<Selection | null>(null)
+  const selection = ref<CommentedText | null>(null)
   const hasSelection = ref(false)
   let pressingSelection = false
   let deferredSelectionClear = false
@@ -357,7 +357,7 @@ export function useViewerAnnotations(options: {
     }
     if (message.type === "page-click") options.onPageClick?.()
     if (message.type === "drawing") drawing.value = message.on
-    if (message.type === "draft-place") {
+    if (message.type === "draft-place" && !editing.value) {
       const rect = {
         left: x(message.rect.left),
         top: y(message.rect.top),
@@ -460,8 +460,10 @@ export function useViewerAnnotations(options: {
   }
 
   function commentOnSelection(suggest = false) {
-    if (!commenting.value || !selection.value) return
-    const { selector, quote, quoteContext, label, rect } = selection.value
+    if (commenting.value && selection.value) commentOn(selection.value, suggest)
+  }
+
+  function commentOn({ selector, quote, quoteContext, label, rect }: CommentedText, suggest = false) {
     popover.value = {
       type: "new",
       pending: {
@@ -551,6 +553,7 @@ export function useViewerAnnotations(options: {
     receive,
     pressSelectionBar,
     commentOnSelection,
+    commentOn,
     pickImage,
     shotFor,
     onCancelShot: cancelShot.on,

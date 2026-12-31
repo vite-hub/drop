@@ -1,3 +1,4 @@
+import { commentPosition } from "./drops/comment-anchors"
 import { commentAnchor } from "#shared/comment-anchor"
 import { and, count, desc, eq, gt, inArray, like, or, type SQL, sql } from "drizzle-orm"
 import { HTTPError } from "vite-hub/server"
@@ -518,6 +519,25 @@ export async function openByPage(row: Commented, within?: string) {
 const answeredByAgent = (thread: { messages: { actor?: CommentActor }[] }) =>
   thread.messages.length > 1 && Boolean(thread.messages.at(-1)?.actor)
 
+const storedPosition = v.pipe(v.string(), v.parseJson(), commentPosition)
+
+export function mappedAnchor(thread: DropThread, version: number) {
+  let latest = 0
+  let position: v.InferOutput<typeof commentPosition> | null | undefined
+  for (const [key, value] of Object.entries(thread.metadata ?? {})) {
+    if (!key.startsWith("anchor:") || (value !== null && typeof value !== "string")) continue
+    const at = Number(key.slice(7))
+    if (!Number.isInteger(at) || at <= latest || at > version) continue
+    if (value?.startsWith("{")) {
+      const parsed = v.safeParse(storedPosition, value)
+      if (!parsed.success) continue
+      position = parsed.output
+    } else position = value === null ? null : { selector: value }
+    latest = at
+  }
+  return position ? { ...position, inheritedFrom: latest < version ? latest : undefined } : position
+}
+
 export async function listComments(row: Commented, reader: Reader, selection: ThreadSelection = "recent") {
   const { threads, attachments } = await threadsFor(row, selection)
   const [named, sessions, targets] = await Promise.all([
@@ -527,7 +547,17 @@ export async function listComments(row: Commented, reader: Reader, selection: Th
   ])
   return threads
     .sort((a, b) => a.n - b.n)
-    .map((thread) => toComment(thread, reader, attachments, named, sessions, targets))
+    .map((thread) => {
+      const comment = toComment(thread, reader, attachments, named, sessions, targets)
+      const position = mappedAnchor(thread, row.version)
+      if (position === null) comment.detached = true
+      else if (position) {
+        if (position.inheritedFrom) comment.inheritedAnchor = true
+        comment.selector = position.inheritedFrom ? "article" : position.selector
+        if (position.quoteContext) comment.quoteContext = position.quoteContext
+      }
+      return comment
+    })
 }
 
 export async function withAuthorEmails(list: DropComment[], row: DropRow, who: Identity | null) {
