@@ -131,7 +131,7 @@ const entry = `
     people: Vue.ref([]),
     users: async () => params.has("mentions") ? [
       { id: "ada", name: "Ada", username: "ada-l" },
-      { id: "assistant", name: "Ada", username: "agent.1234567890", kind: "agent" },
+      { id: "assistant", name: "Claude", kind: "agent" },
     ] : [],
     attachmentUrl: () => "",
     can: () => true,
@@ -311,17 +311,17 @@ test("the Inbox opens an older question message even when it is folded away", as
   assert.ok(message.y < view.y + view.height && message.y + message.height > view.y)
 }, 30_000)
 
-test("selecting a member and an agent with the same name sends their own IDs from every composer", async () => {
+test("a member and an agent picked from the menu are written by name and sent by id from every composer", async () => {
   await using browser = await chromium.launch()
   for (const box of Object.keys(boxes)) {
     const page = await open(browser, box, "mentions")
     const field = page.locator(boxes[box].field)
     await field.fill("@ada-l")
-    await page.getByRole("option", { name: /ada-l/ }).waitFor({ timeout: 3000 })
+    await page.getByRole("option", { name: "Ada" }).waitFor({ timeout: 3000 })
     await field.press("Enter")
     // Insert the query in one input event so an intermediate prefix cannot satisfy the option wait.
-    await page.keyboard.insertText("@agent.")
-    await page.getByRole("option", { name: /agent.1234567890/ }).waitFor({ timeout: 3000 })
+    await page.keyboard.insertText("@cla")
+    await page.getByRole("option", { name: "Claude Agent" }).waitFor({ timeout: 3000 })
     await field.press("Enter")
     await field.pressSequentially("review")
     // Wait for this composer's submit button to settle as the longer text wraps and the toolbar moves.
@@ -330,7 +330,7 @@ test("selecting a member and an agent with the same name sends their own IDs fro
     await page.waitForFunction(() => window.sent.length, null, { timeout: 3000 })
     assert.deepEqual(
       await page.evaluate(() => window.sent),
-      [{ body: "@ada-l @agent.1234567890 review", files: 0, mentions: ["ada", "assistant"] }],
+      [{ body: "@Ada @Claude review", files: 0, mentions: ["ada", "assistant"] }],
       box,
     )
     await page.close()

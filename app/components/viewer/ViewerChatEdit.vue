@@ -9,7 +9,7 @@ const { people, user, users } = injectDropComments()!
 const body = ref(message.body)
 const mentions = ref([...(message.mentions ?? [])])
 const known = computed(() => [
-  ...Object.entries(message.mentionNames ?? {}).map(([id, name]) => ({ id, name, username: name })),
+  ...Object.entries(message.mentionNames ?? {}).map(([id, name]) => ({ id, name })),
   ...people.value,
 ])
 function save(selected: string[]) {

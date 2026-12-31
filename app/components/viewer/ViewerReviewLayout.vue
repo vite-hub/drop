@@ -261,21 +261,13 @@ defineExpose({
 </template>
 
 <style scoped>
+#drop-review :deep([data-slot="workbench-panel-header"]) {
+  --vh-radius: 0.5rem;
+}
 #drop-review :deep([data-slot="workbench-panel"]:has(.launcher) [data-slot="workbench-new-tab"]) {
   display: none;
 }
-#drop-review[data-inbox-panel] :deep([data-slot="workbench-panel-header"]) {
-  border-bottom: 0;
-}
 #drop-review[data-inbox-panel] :deep([data-slot="workbench-panel-toggle"]:not([data-action])) {
   display: none;
-}
-#drop-review[data-inbox-panel]:not([data-phone-sheet]) :deep([data-slot="workbench-tab"]) {
-  border-radius: 6px;
-  height: 1.5rem;
-  font-size: 0.75rem;
-}
-#drop-review[data-inbox-panel] :deep([data-slot="workbench-tab"][data-active]) {
-  background: var(--ui-bg-elevated);
 }
 </style>

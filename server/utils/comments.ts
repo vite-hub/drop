@@ -35,6 +35,7 @@ import {
   member,
   user,
 } from "../databases/default/index"
+import { nameAgents } from "./agent-mentions"
 import { attachmentsUnder, deleteImages, toAttachment } from "./comment-images"
 import type { DropRow } from "./drops"
 import { teamOf } from "./teams"
@@ -98,17 +99,12 @@ export async function checkQuestionMentions(
   const people = await peopleByIds(ids)
   const names = new Map<string, string>()
   for (const person of people) {
-    const old = previous?.[person.id]
-    const name = old && hasMention(body, old) ? old : (person.username ?? person.name ?? person.id)
-    if (
-      !hasMention(body, name) ||
-      !(await comments.options.canMention!({ user: viewer, person: { ...person }, subject }))
-    )
-      break
+    const name = [previous?.[person.id], person.name, person.username].find((one) => one && hasMention(body, one))
+    if (!name || !(await comments.options.canMention!({ user: viewer, person: { ...person }, subject }))) break
     names.set(person.id, name)
   }
   if (new Set([...names.values()].map((name) => name.toLowerCase())).size !== ids.length)
-    throw new HTTPError({ status: 400, message: "Check who you mentioned and include each @username in the message." })
+    throw new HTTPError({ status: 400, message: "Check who you mentioned and include each @name in the message." })
   return Object.fromEntries(names)
 }
 
@@ -471,6 +467,16 @@ async function populatedSubjects(ids: string[]) {
 }
 
 export async function visibleThreads(row: Commented, list: CommentList, selection: ThreadSelection) {
+  const threads = await storedThreads(row, list, selection)
+  const messages = await nameAgents(threads.flatMap((thread) => thread.messages))
+  const byId = new Map(messages.map((message) => [message.id, message]))
+  return threads.map((thread) => ({
+    ...thread,
+    messages: thread.messages.map((message) => byId.get(message.id) ?? message),
+  }))
+}
+
+async function storedThreads(row: Commented, list: CommentList, selection: ThreadSelection) {
   const version = list.subject.kind === "drop" ? row.version : undefined
   if (typeof selection === "number" || (typeof selection === "object" && "id" in selection)) {
     const thread =

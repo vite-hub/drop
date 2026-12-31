@@ -11,8 +11,8 @@ catalogs:
       version: 1.10.0
 
 overrides:
-  '@vite-hub/ui': https://pkg.pr.new/vite-hub/vitehub/@vite-hub/ui@cd0b3cceee17719df34fce368046e6a867688cc1
-  '@vite-hub/ui>@vite-hub/comments': https://pkg.pr.new/vite-hub/vitehub/@vite-hub/comments@cd0b3cceee17719df34fce368046e6a867688cc1
+  '@vite-hub/ui': https://pkg.pr.new/vite-hub/vitehub/@vite-hub/ui@4e3935d57f674deb304e5dad9ae916e6fb30498c
+  '@vite-hub/ui>@vite-hub/comments': https://pkg.pr.new/vite-hub/vitehub/@vite-hub/comments@4e3935d57f674deb304e5dad9ae916e6fb30498c
   '@vite-hub/comments>@vite-hub/auth': 0.17.1
   '@vite-hub/comments>@vite-hub/database': 0.17.1
   '@vite-hub/comments>@vite-hub/forge': 0.17.1
@@ -29,6 +29,7 @@ pnpmfileChecksum: sha256-8nGb6beLH6d2nsxD8QO9rz+ZxKMtdjGwf9yIYJVcy0c=
 
 patchedDependencies:
   '@excalidraw/excalidraw@0.18.1': 53fdb14b39703f64ec6f0733a8be5149bf9f3d6b8fb5b1482a8068b599efa300
+  '@vite-hub/comments@0.17.1': 3aa9df78047f613b6bd88a84ed2abc17b93271f5324a92ea5ecdcdc9836b0685
   '@vite-hub/source@0.17.1': 56f1dced01301cbc70ba85662e78e4d68f60df1f28e55f63f7f7f8880acc8bc8
   h3-mcp@0.2.0: c7af7bbf89a2ae2c216bb3d465add17ecbad531f0636a92538f12d8de6832259
   nuxt-security@2.7.0: d1112d15a1d8f4227f55eeacac6e28d4e2e2c918aa4679be7a30fd0cf620da6b
@@ -148,7 +149,7 @@ importers:
         version: 0.17.1(@voidzero-dev/vite-plus-core@8.4.2000(@types/node@26.6.10)(@volar/typescript@2.4.30(typescript@6.0.3))(@vue/language-core@3.3.14)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(typescript@6.0.3)(vue-tsc@3.3.14(typescript@6.0.3))(yaml@2.9.1))(crossws@0.4.17(srvx@1.0.8))(ocache@0.3.2)(typescript@6.0.3)
       '@vite-hub/comments':
         specifier: 0.17.1
-        version: 0.17.1(c8033e1d8465ca533ba2388b05eb4edf)
+        version: 0.17.1(patch_hash=3aa9df78047f613b6bd88a84ed2abc17b93271f5324a92ea5ecdcdc9836b0685)(c8033e1d8465ca533ba2388b05eb4edf)
       '@vite-hub/compress':
         specifier: 0.17.1
         version: 0.17.1(@voidzero-dev/vite-plus-core@8.4.2000(@types/node@26.6.10)(@volar/typescript@2.4.30(typescript@6.0.3))(@vue/language-core@3.3.14)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(typescript@6.0.3)(vue-tsc@3.3.14(typescript@6.0.3))(yaml@2.9.1))(crossws@0.4.17(srvx@1.0.8))(nitro@3.0.261103-rc)(ocache@0.3.2)(typescript@6.0.3)(vue@3.5.46(typescript@6.0.3))
@@ -183,8 +184,8 @@ importers:
         specifier: 0.17.1
         version: 0.17.1(@voidzero-dev/vite-plus-core@8.4.2000(@types/node@26.6.10)(@volar/typescript@2.4.30(typescript@6.0.3))(@vue/language-core@3.3.14)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(typescript@6.0.3)(vue-tsc@3.3.14(typescript@6.0.3))(yaml@2.9.1))(crossws@0.4.17(srvx@1.0.8))(drizzle-orm@1.0.0-rc.6(@libsql/client@0.18.0)(bun-types@1.4.4)(postgres@3.4.9)(sql.js@1.15.1)(valibot@1.5.0(typescript@6.0.3))(zod@4.6.7))(ocache@0.3.2)(typescript@6.0.3)(vue@3.5.46(typescript@6.0.3))
       '@vite-hub/ui':
-        specifier: https://pkg.pr.new/vite-hub/vitehub/@vite-hub/ui@cd0b3cceee17719df34fce368046e6a867688cc1
-        version: https://pkg.pr.new/vite-hub/vitehub/@vite-hub/ui@cd0b3cceee17719df34fce368046e6a867688cc1(972bd57dc6edf16391da9f8dc9b508e6)
+        specifier: https://pkg.pr.new/vite-hub/vitehub/@vite-hub/ui@4e3935d57f674deb304e5dad9ae916e6fb30498c
+        version: https://pkg.pr.new/vite-hub/vitehub/@vite-hub/ui@4e3935d57f674deb304e5dad9ae916e6fb30498c(972bd57dc6edf16391da9f8dc9b508e6)
       '@vite-hub/web-container':
         specifier: 0.17.1
         version: 0.17.1(@vivari/core@1.14.1)(@voidzero-dev/vite-plus-core@8.4.2000(@types/node@26.6.10)(@volar/typescript@2.4.30(typescript@6.0.3))(@vue/language-core@3.3.14)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(typescript@6.0.3)(vue-tsc@3.3.14(typescript@6.0.3))(yaml@2.9.1))(srvx@1.0.8)(typescript@6.0.3)(vue@3.5.46(typescript@6.0.3))
@@ -361,7 +362,7 @@ importers:
         version: 1.5.0(typescript@6.0.3)
       vite-hub:
         specifier: 0.17.1
-        version: 0.17.1(48e2153f0fde10a1032a88530df08767)
+        version: 0.17.1(82cd52593c9eca5d9716ffd84ce69008)
       vue:
         specifier: 3.5.46
         version: 3.5.46(typescript@6.0.3)
@@ -4451,9 +4452,9 @@ packages:
       vite:
         optional: true
 
-  '@vite-hub/comments@https://pkg.pr.new/vite-hub/vitehub/@vite-hub/comments@cd0b3cceee17719df34fce368046e6a867688cc1':
-    resolution: {integrity: sha512-dqwvMuHtU08GfC761W8naOTXE501eXbfiXksUX8RMBaalAaZljogg1J0r2A30o9dK0+Ul8odOUjjcYjIAbQLgg==, tarball: https://pkg.pr.new/vite-hub/vitehub/@vite-hub/comments@cd0b3cceee17719df34fce368046e6a867688cc1}
-    version: 0.0.0-preview-cd0b3cc
+  '@vite-hub/comments@https://pkg.pr.new/vite-hub/vitehub/@vite-hub/comments@4e3935d57f674deb304e5dad9ae916e6fb30498c':
+    resolution: {integrity: sha512-nKl1UyMefQtwYRLxQ49d0BlQMyxum6yBECvR5AA+sraUHNsyYIfusIJoRxQEBPPUdC7h+AnyHRduUmnX5AoTVA==, tarball: https://pkg.pr.new/vite-hub/vitehub/@vite-hub/comments@4e3935d57f674deb304e5dad9ae916e6fb30498c}
+    version: 0.0.0-preview-4e3935d
     engines: {node: '>=24.15.0'}
     peerDependencies:
       '@vite-hub/database': 0.17.1
@@ -4742,9 +4743,9 @@ packages:
       vue:
         optional: true
 
-  '@vite-hub/ui@https://pkg.pr.new/vite-hub/vitehub/@vite-hub/ui@cd0b3cceee17719df34fce368046e6a867688cc1':
-    resolution: {integrity: sha512-bQfavMzMdMgoOjBi3UQvy4NNwMQkWi83nOvcbzJ2Kv4M3mn9e5+Nu8XFu9WtFfWuhonv0l+/4mQ8uK9B8WftVw==, tarball: https://pkg.pr.new/vite-hub/vitehub/@vite-hub/ui@cd0b3cceee17719df34fce368046e6a867688cc1}
-    version: 0.0.0-preview-cd0b3cc
+  '@vite-hub/ui@https://pkg.pr.new/vite-hub/vitehub/@vite-hub/ui@4e3935d57f674deb304e5dad9ae916e6fb30498c':
+    resolution: {integrity: sha512-uNEBHmMZrURcb36TDjoWbNzY71rWw+rwdxxx/+YY6NHszuUydJJeZ+DRHZz/esFOJm0X8s1vuZ5SnCGbdEYoTw==, tarball: https://pkg.pr.new/vite-hub/vitehub/@vite-hub/ui@4e3935d57f674deb304e5dad9ae916e6fb30498c}
+    version: 0.0.0-preview-4e3935d
     engines: {node: '>=24.15.0'}
     peerDependencies:
       '@floating-ui/dom': ^1.0.0
@@ -15394,7 +15395,7 @@ snapshots:
       - ocache
       - typescript
 
-  '@vite-hub/comments@0.17.1(c8033e1d8465ca533ba2388b05eb4edf)':
+  '@vite-hub/comments@0.17.1(patch_hash=3aa9df78047f613b6bd88a84ed2abc17b93271f5324a92ea5ecdcdc9836b0685)(c8033e1d8465ca533ba2388b05eb4edf)':
     dependencies:
       '@standard-schema/spec': 1.1.0
       '@valibot/to-json-schema': 1.8.1(valibot@1.6.0(typescript@6.0.3))
@@ -15478,7 +15479,7 @@ snapshots:
       - yaml-eslint-parser
       - yjs
 
-  '@vite-hub/comments@https://pkg.pr.new/vite-hub/vitehub/@vite-hub/comments@cd0b3cceee17719df34fce368046e6a867688cc1(c8033e1d8465ca533ba2388b05eb4edf)':
+  '@vite-hub/comments@https://pkg.pr.new/vite-hub/vitehub/@vite-hub/comments@4e3935d57f674deb304e5dad9ae916e6fb30498c(c8033e1d8465ca533ba2388b05eb4edf)':
     dependencies:
       '@standard-schema/spec': 1.1.0
       '@valibot/to-json-schema': 1.8.1(valibot@1.6.0(typescript@6.0.3))
@@ -16150,7 +16151,7 @@ snapshots:
       - ocache
       - typescript
 
-  '@vite-hub/ui@https://pkg.pr.new/vite-hub/vitehub/@vite-hub/ui@cd0b3cceee17719df34fce368046e6a867688cc1(972bd57dc6edf16391da9f8dc9b508e6)':
+  '@vite-hub/ui@https://pkg.pr.new/vite-hub/vitehub/@vite-hub/ui@4e3935d57f674deb304e5dad9ae916e6fb30498c(972bd57dc6edf16391da9f8dc9b508e6)':
     dependencies:
       '@codemirror/autocomplete': 6.20.4
       '@codemirror/commands': 6.11.1
@@ -16173,7 +16174,7 @@ snapshots:
       '@types/node': 24.19.5
       '@ui-sdk/core': 0.1.0-beta.25
       '@ui-sdk/vue': 0.1.0-beta.25(@nuxt/kit@4.6.4(@nuxt/schema-nightly@5.0.0-2611241632-f471666)(confbox@0.3.2)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.5)(mlly@1.8.2)(oxc-parser@0.158.0)(rolldown@1.4.0)(unplugin@3.7.0(@voidzero-dev/vite-plus-core@8.4.2000(@types/node@26.6.10)(@volar/typescript@2.4.30(typescript@6.0.3))(@vue/language-core@3.3.14)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(typescript@6.0.3)(vue-tsc@3.3.14(typescript@6.0.3))(yaml@2.9.1))(esbuild@0.28.2)(rolldown@1.4.0)))(@nuxt/schema-nightly@5.0.0-2611241632-f471666)(@ui-sdk/core@0.1.0-beta.25)(nuxt-nightly@5.0.0-2611241632-f471666)(vue@3.5.46(typescript@6.0.3))
-      '@vite-hub/comments': https://pkg.pr.new/vite-hub/vitehub/@vite-hub/comments@cd0b3cceee17719df34fce368046e6a867688cc1(c8033e1d8465ca533ba2388b05eb4edf)
+      '@vite-hub/comments': https://pkg.pr.new/vite-hub/vitehub/@vite-hub/comments@4e3935d57f674deb304e5dad9ae916e6fb30498c(c8033e1d8465ca533ba2388b05eb4edf)
       '@vite-hub/web-container': 0.17.1(@vivari/core@1.14.1)(@voidzero-dev/vite-plus-core@8.4.2000(@types/node@26.6.10)(@volar/typescript@2.4.30(typescript@6.0.3))(@vue/language-core@3.3.14)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(typescript@6.0.3)(vue-tsc@3.3.14(typescript@6.0.3))(yaml@2.9.1))(srvx@1.0.8)(typescript@6.0.3)(vue@3.5.46(typescript@6.0.3))
       '@xterm/addon-fit': 0.11.0
       '@xterm/xterm': 6.0.0
@@ -22425,7 +22426,7 @@ snapshots:
       - supports-color
       - tsrs
 
-  vite-hub@0.17.1(48e2153f0fde10a1032a88530df08767):
+  vite-hub@0.17.1(82cd52593c9eca5d9716ffd84ce69008):
     dependencies:
       '@standard-schema/spec': 1.1.0
       '@types/json-schema': 7.0.15
@@ -22462,7 +22463,7 @@ snapshots:
       '@vite-hub/auth': 0.17.1(5320205affc3d9db53a72b0ab123ee55)
       '@vite-hub/blob': 0.17.1(@aws-sdk/client-s3@3.1177.0)(@aws-sdk/lib-storage@3.1177.0(@aws-sdk/client-s3@3.1177.0))(@aws-sdk/s3-presigned-post@3.1177.0)(@aws-sdk/s3-request-presigner@3.1177.0)(@voidzero-dev/vite-plus-core@8.4.2000(@types/node@26.6.10)(@volar/typescript@2.4.30(typescript@6.0.3))(@vue/language-core@3.3.14)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(typescript@6.0.3)(vue-tsc@3.3.14(typescript@6.0.3))(yaml@2.9.1))(crossws@0.4.17(srvx@1.0.8))(nitro@3.0.261103-rc)(ocache@0.3.2)(sharp@0.35.5(@types/node@26.6.10))(typescript@6.0.3)(vue@3.5.46(typescript@6.0.3))
       '@vite-hub/browser': 0.17.1(@voidzero-dev/vite-plus-core@8.4.2000(@types/node@26.6.10)(@volar/typescript@2.4.30(typescript@6.0.3))(@vue/language-core@3.3.14)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(typescript@6.0.3)(vue-tsc@3.3.14(typescript@6.0.3))(yaml@2.9.1))(crossws@0.4.17(srvx@1.0.8))(ocache@0.3.2)(typescript@6.0.3)
-      '@vite-hub/comments': 0.17.1(c8033e1d8465ca533ba2388b05eb4edf)
+      '@vite-hub/comments': 0.17.1(patch_hash=3aa9df78047f613b6bd88a84ed2abc17b93271f5324a92ea5ecdcdc9836b0685)(c8033e1d8465ca533ba2388b05eb4edf)
       '@vite-hub/compress': 0.17.1(@voidzero-dev/vite-plus-core@8.4.2000(@types/node@26.6.10)(@volar/typescript@2.4.30(typescript@6.0.3))(@vue/language-core@3.3.14)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(typescript@6.0.3)(vue-tsc@3.3.14(typescript@6.0.3))(yaml@2.9.1))(crossws@0.4.17(srvx@1.0.8))(nitro@3.0.261103-rc)(ocache@0.3.2)(typescript@6.0.3)(vue@3.5.46(typescript@6.0.3))
       '@vite-hub/content': 0.17.1(497364d7f5e7ddf6d998a640db18bc22)
       '@vite-hub/database': 0.17.1(@vivari/core@1.14.1)(@voidzero-dev/vite-plus-core@8.4.2000(@types/node@26.6.10)(@volar/typescript@2.4.30(typescript@6.0.3))(@vue/language-core@3.3.14)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(typescript@6.0.3)(vue-tsc@3.3.14(typescript@6.0.3))(yaml@2.9.1))(crossws@0.4.17(srvx@1.0.8))(drizzle-kit@1.0.0-rc.6(drizzle-orm@1.0.0-rc.6(@libsql/client@0.18.0)(bun-types@1.4.4)(postgres@3.4.9)(sql.js@1.15.1)(valibot@1.5.0(typescript@6.0.3))(zod@4.6.7))(oxc-parser@0.158.0))(drizzle-orm@1.0.0-rc.6(@libsql/client@0.18.0)(bun-types@1.4.4)(postgres@3.4.9)(sql.js@1.15.1)(valibot@1.5.0(typescript@6.0.3))(zod@4.6.7))(ocache@0.3.2)(postgres@3.4.9)(srvx@1.0.8)(typescript@6.0.3)(vue@3.5.46(typescript@6.0.3))
@@ -22476,7 +22477,7 @@ snapshots:
       '@vite-hub/sandbox': 0.17.1(@voidzero-dev/vite-plus-core@8.4.2000(@types/node@26.6.10)(@volar/typescript@2.4.30(typescript@6.0.3))(@vue/language-core@3.3.14)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(typescript@6.0.3)(vue-tsc@3.3.14(typescript@6.0.3))(yaml@2.9.1))(acorn@8.19.0)(crossws@0.4.17(srvx@1.0.8))(esbuild@0.28.2)(eslint@10.13.0(jiti@2.7.0)(supports-color@10.2.2))(ocache@0.3.2)(oxc-parser@0.158.0)(rolldown@1.4.0)(ssh2@1.17.0)(typescript@6.0.3)(vite-doctor@https://pkg.pr.new/onmax/vite-doctor@5c704ba(patch_hash=5b17ca3444afbd141f7172817ab75b4decc31b6abe2920e27ae27b4a5a5c9d9a)(@voidzero-dev/vite-plus-core@8.4.2000(@types/node@26.6.10)(@volar/typescript@2.4.30(typescript@6.0.3))(@vue/language-core@3.3.14)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(typescript@6.0.3)(vue-tsc@3.3.14(typescript@6.0.3))(yaml@2.9.1))(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magicast@0.5.5)(nuxt-nightly@5.0.0-2611241632-f471666)(supports-color@10.2.2)(tsrs@7.1.0-rc.1))
       '@vite-hub/schedule': 0.17.1(@vite-hub/kv@0.17.1(cb18bd6930c9f76e0add86f6bbc6a668))(@vite-hub/workflow@0.17.1(3df0bde7e28c66f096e18ba0f003f3d4))(@voidzero-dev/vite-plus-core@8.4.2000(@types/node@26.6.10)(@volar/typescript@2.4.30(typescript@6.0.3))(@vue/language-core@3.3.14)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(typescript@6.0.3)(vue-tsc@3.3.14(typescript@6.0.3))(yaml@2.9.1))(crossws@0.4.17(srvx@1.0.8))(nitro@3.0.261103-rc)(ocache@0.3.2)(typescript@6.0.3)
       '@vite-hub/sync': 0.17.1(@voidzero-dev/vite-plus-core@8.4.2000(@types/node@26.6.10)(@volar/typescript@2.4.30(typescript@6.0.3))(@vue/language-core@3.3.14)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(typescript@6.0.3)(vue-tsc@3.3.14(typescript@6.0.3))(yaml@2.9.1))(crossws@0.4.17(srvx@1.0.8))(drizzle-orm@1.0.0-rc.6(@libsql/client@0.18.0)(bun-types@1.4.4)(postgres@3.4.9)(sql.js@1.15.1)(valibot@1.5.0(typescript@6.0.3))(zod@4.6.7))(ocache@0.3.2)(typescript@6.0.3)(vue@3.5.46(typescript@6.0.3))
-      '@vite-hub/ui': https://pkg.pr.new/vite-hub/vitehub/@vite-hub/ui@cd0b3cceee17719df34fce368046e6a867688cc1(972bd57dc6edf16391da9f8dc9b508e6)
+      '@vite-hub/ui': https://pkg.pr.new/vite-hub/vitehub/@vite-hub/ui@4e3935d57f674deb304e5dad9ae916e6fb30498c(972bd57dc6edf16391da9f8dc9b508e6)
       '@vite-hub/web-container': 0.17.1(@vivari/core@1.14.1)(@voidzero-dev/vite-plus-core@8.4.2000(@types/node@26.6.10)(@volar/typescript@2.4.30(typescript@6.0.3))(@vue/language-core@3.3.14)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(typescript@6.0.3)(vue-tsc@3.3.14(typescript@6.0.3))(yaml@2.9.1))(srvx@1.0.8)(typescript@6.0.3)(vue@3.5.46(typescript@6.0.3))
       '@vite-hub/web-push': 0.17.1(0f871d8eebbc1fe2b4c80fdd782169ef)
       '@vite-hub/webhooks': 0.17.1(@voidzero-dev/vite-plus-core@8.4.2000(@types/node@26.6.10)(@volar/typescript@2.4.30(typescript@6.0.3))(@vue/language-core@3.3.14)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(typescript@6.0.3)(vue-tsc@3.3.14(typescript@6.0.3))(yaml@2.9.1))(crossws@0.4.17(srvx@1.0.8))(drizzle-orm@1.0.0-rc.6(@libsql/client@0.18.0)(bun-types@1.4.4)(postgres@3.4.9)(sql.js@1.15.1)(valibot@1.5.0(typescript@6.0.3))(zod@4.6.7))(nitro@3.0.261103-rc)(ocache@0.3.2)(typescript@6.0.3)

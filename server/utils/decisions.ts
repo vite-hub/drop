@@ -23,6 +23,7 @@ import {
   inboxPickMentions,
   user,
 } from "../databases/default/index"
+import { nameAgents } from "./agent-mentions"
 import { actorOf, agentOf, appendToGroup, checkQuestionMentions, sessionThreadOf } from "./comments"
 import { permissions } from "./drops/access"
 import type { DropRow } from "./drops/types"
@@ -186,7 +187,8 @@ async function threadsOf(dropId: string, who: Identity | null, since: number) {
     .orderBy(dropPickMessages.at)
   const files = await answerImagesById(rows.flatMap((row) => row.images ?? []))
   const found = new Map<string, DropPickMessage[]>()
-  for (const row of rows) appendToGroup(found, threadKey(row.questionId, row.shared), toMessage(row, who, files))
+  for (const row of await nameAgents(rows))
+    appendToGroup(found, threadKey(row.questionId, row.shared), toMessage(row, who, files))
   return found
 }
 
