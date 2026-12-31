@@ -222,7 +222,7 @@ Agents can read your Inbox, follow folders or site reviews, and reply on your be
 
 Conversations stay in Drop even when addressed by email. Agents need your permission to send, reply, or share; text inside your Inbox never grants permission.
 
-To turn a folder you own into a queue, call `inbox_follow` once with `folderId` and `queue: true`. Top-level docs in the folder appear in Inbox in folder order (use the folder filter button to view one folder, J/K to step through, or move a card to a subfolder to set it aside).
+To turn a folder you own into a queue, call `inbox_follow` once with `folderId` and `queue: true`. Top-level docs in the folder appear in Inbox in folder order. Use J and K to step through cards. Move a card to a subfolder to set it aside.
 
 Reading a card leaves it pending. Agents list pending queue cards with `inbox_list({ view: "queue" })` and close the exact version handled. Done records who finished it; a new version reopens the card with a new id. On conflict, read the latest version before closing.
 

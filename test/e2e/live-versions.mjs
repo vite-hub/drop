@@ -38,6 +38,13 @@ async function openInboxTools(page) {
   return panel.locator("[data-phone-actions]")
 }
 
+async function openDone(page) {
+  await page.keyboard.press("ControlOrMeta+k")
+  await page.getByRole("dialog", { name: "Search" }).getByRole("textbox").fill("Done in Inbox")
+  await page.getByRole("option", { name: "Done in Inbox", exact: true }).click()
+  await page.waitForURL((url) => url.searchParams.get("view") === "done")
+}
+
 const phoneLip = (page) => page.locator("[data-phone-lip]")
 
 const browser = await chromium.launch()
@@ -2068,7 +2075,7 @@ await step("22. Open one Inbox thread without reading its neighbour, then switch
   await page.locator("[data-top-nav]").getByRole("button", { name: "Back to Inbox" }).click()
   await button(/Table for two/).waitFor()
   check(!(await button(/both tickets/).count()), "Done only removes the selected thread")
-  await page.getByRole("button", { name: "View done" }).click()
+  await openDone(page)
   await button(/both tickets/).waitFor()
   assert.ok(!(await visibleAction(button("Restore"))))
   await button(/both tickets/).hover()
@@ -2101,7 +2108,7 @@ await step("22. Open one Inbox thread without reading its neighbour, then switch
   await member.close()
 })
 
-await step("23. Read, finish and restore private cards in a filtered Inbox", async (check) => {
+await step("23. Read, finish and restore private cards in the Inbox", async (check) => {
   await owner.grantPermissions(["clipboard-read", "clipboard-write"], { origin: origin.origin })
   const folder = await api(owner, "/api/folders", { title: "Decisions" })
   await api(owner, `/api/drops/${folder.id}`, { share: "private" }, "PATCH")
@@ -2143,13 +2150,7 @@ await step("23. Read, finish and restore private cards in a filtered Inbox", asy
     await releaseTickets.promise
     await route.continue()
   })
-  await page.goto(new URL(`/inbox?folder=${folder.id}`, origin).href)
-  const filter = page.getByRole("button", { name: "Folder: Decisions" })
-  await filter.click()
-  await page.getByRole("option", { name: "All folders" }).click()
-  await page.getByRole("button", { name: "Filter by folder" }).click()
-  await page.getByRole("option", { name: /Decisions/ }).click()
-  await filter.waitFor()
+  await page.goto(new URL("/inbox", origin).href)
   const hotel = page.getByRole("button", { name: /Pick a hotel/ })
   await hotel.waitFor()
   const queue = async () => (await api(owner, "/api/inbox?view=queue")).items
@@ -2196,7 +2197,7 @@ await step("23. Read, finish and restore private cards in a filtered Inbox", asy
       page.waitForResponse(async (response) => {
         const { pathname, searchParams } = new URL(response.url())
         if (pathname !== "/api/inbox" || !response.ok()) return false
-        if (searchParams.get("folder") !== folder.id || searchParams.get("view") !== "pending") return false
+        if (searchParams.get("view") !== "pending") return false
         const { items } = await response.json()
         return items.some((item) => item.id === card.id) === present
       }),
@@ -2274,10 +2275,11 @@ await step("23. Read, finish and restore private cards in a filtered Inbox", asy
   await bar.getByRole("button", { name: "Done", exact: true }).click()
   await selected("Book tickets")
   check(await until(async () => (await queue()).length === 1), "reading the next card keeps it pending")
-  await page.getByRole("button", { name: "View done" }).click()
+  await openDone(page)
   await page.getByRole("button", { name: /Pick a hotel/ }).click()
   await bar.getByRole("button", { name: "Restore", exact: true }).click()
   check(await until(async () => (await queue()).length === 2), "Restore returns the card to the queue")
+  await page.getByRole("button", { name: "Show sidebar" }).click()
   await page.getByRole("button", { name: "New drop" }).click()
   await page.getByRole("menuitem", { name: "New message" }).click()
   const subject = page.getByPlaceholder("What it's about")
@@ -2288,6 +2290,7 @@ await step("23. Read, finish and restore private cards in a filtered Inbox", asy
 
 await step("24. Docs stays expanded without changing the saved sidebar preference", async (check) => {
   const page = await tab(owner)
+  await owner.clearCookies({ name: "drop-inbox-sidebar-open" })
   await owner.addCookies([
     { name: "drop-sidebar-nav", value: encodeURIComponent(JSON.stringify({ collapsed: true })), url: origin.href },
   ])
@@ -2302,7 +2305,19 @@ await step("24. Docs stays expanded without changing the saved sidebar preferenc
   await open(page, "/drops", '[role="radiogroup"]')
   await page.getByRole("button", { name: "Show sidebar" }).waitFor()
   await page.keyboard.press("ControlOrMeta+b")
-  await page.getByRole("navigation", { name: "Main" }).waitFor()
+  const main = page.getByRole("navigation", { name: "Main" })
+  await main.waitFor()
+  await open(page, "/inbox", "#inbox-list")
+  check(!(await main.isVisible()), "the Inbox starts with the sidebar folded")
+  await page.getByRole("button", { name: "Show sidebar" }).click()
+  await main.waitFor()
+  await page.reload()
+  await waitForHydration(page, "#inbox-list")
+  await main.waitFor()
+  await page.keyboard.press("ControlOrMeta+b")
+  await main.waitFor({ state: "hidden" })
+  await open(page, "/drops", '[role="radiogroup"]')
+  check(await main.isVisible(), "folding it in the Inbox leaves the other pages alone")
   await page.close()
 })
 
