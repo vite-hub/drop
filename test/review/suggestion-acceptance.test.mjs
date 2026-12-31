@@ -326,3 +326,21 @@ test.each([
   await accept(comment.id)
   assert.equal(await readText((await findDrop(doc.id)).blobKey), changed)
 })
+
+test.each([1, 2])("an inherited whole paragraph must have been unique (%i original copies)", async (copies) => {
+  const quote = "Count twelve pigeons."
+  const { doc, comment } = await suggestion(Array(copies).fill(quote).join("\n\n"), "Done.", quote)
+  const anchor = { selector: "article > p:nth-of-type(1)", quoteContext: { prefix: "", suffix: "" } }
+  sql
+    .prepare(`UPDATE vitehub_comment_threads SET metadata = json_set(metadata, '$."anchor:1"', ?) WHERE id = ?`)
+    .run(JSON.stringify(anchor), comment.id)
+  await createDocDrop(state.who, {
+    filename: doc.filename,
+    bytes: new TextEncoder().encode("Edited elsewhere.\n\n" + quote),
+    supersedes: doc.id,
+  })
+  if (copies === 1) {
+    await accept(comment.id)
+    assert.equal(await readText((await findDrop(doc.id)).blobKey), "Edited elsewhere.\n\nDone.")
+  } else await assert.rejects(accept(comment.id), (error) => error.status === 409)
+})

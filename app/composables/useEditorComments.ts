@@ -97,13 +97,6 @@ export function useEditorComments(
     const { view } = current
     const content = (from: number, to: number) => view.state.doc.textBetween(from, to, " ", " ")
     found = quoted.flatMap((comment) => {
-      if (comment.inheritedAnchor) {
-        tracked.delete(comment.id)
-        const { prefix = "", suffix = "" } = comment.quoteContext ?? {}
-        const match = text.locate(view.dom, { exact: comment.quote!, prefix, suffix }, QUOTE)
-        if (!match || match.ambiguous || match.score < prefix.length + suffix.length) return []
-        return [{ comment, range: match.range }]
-      }
       const saved = tracked.get(comment.id)
       if (saved) {
         const { from, to } = saved
@@ -112,7 +105,7 @@ export function useEditorComments(
           return []
         }
         const range = rangeOf(current, from, to)
-        if (publish) {
+        if (publish && !comment.inheritedAnchor) {
           const { scope, selector } = scopeOf(view.dom, range)
           const { prefix, suffix } = text.capture(scope, range, { ...QUOTE, selectedText: comment.quote! })
           selectors.set(comment.id, { selector, quoteContext: { prefix, suffix } })
@@ -120,7 +113,13 @@ export function useEditorComments(
         return [{ comment, range }]
       }
       if (comment.detached) return []
-      const range = locate(current, comment.quote!, comment.quoteContext, comment.selector)
+      let range: Range | undefined
+      if (comment.inheritedAnchor) {
+        const { prefix = "", suffix = "" } = comment.quoteContext ?? {}
+        const match = text.locate(view.dom, { exact: comment.quote!, prefix, suffix }, QUOTE)
+        if (!match || match.ambiguous || match.score < prefix.length + suffix.length) return []
+        range = match.range
+      } else range = locate(current, comment.quote!, comment.quoteContext, comment.selector)
       if (!range) return []
       const from = view.posAtDOM(range.startContainer, range.startOffset)
       const to = view.posAtDOM(range.endContainer, range.endOffset)

@@ -147,6 +147,24 @@ test("the editor handles handoff, reconnect and refusal", { timeout: 60000 }, as
     await shared.evaluate(() => window.undoLocal())
     await shared.waitForFunction(() => window.selectors?.get("second")?.selector.endsWith("p:nth-of-type(2)"))
     await shared.close()
+    const inherited = await openEditor(
+      [{ id: "old", kind: "text", quote: "Trip", selector: "article", inheritedAnchor: true, resolved: false }],
+      {
+        type: "doc",
+        content: ["Trip", "Stop"].map((text) => ({ type: "paragraph", content: [{ type: "text", text }] })),
+      },
+    )
+    await inherited.evaluate(() => window.sync(true))
+    await inherited.waitForSelector(".ProseMirror:focus")
+    await inherited.waitForFunction(() => CSS.highlights.get("vh-comment")?.size === 1)
+    await inherited.evaluate(() => {
+      const { editor } = document.querySelector(".ProseMirror")
+      editor.commands.deleteRange({ from: 0, to: editor.state.doc.firstChild.nodeSize })
+      editor.commands.insertContentAt(editor.state.doc.content.size, "<p>Trip</p>")
+    })
+    assert.equal(await inherited.evaluate(() => window.selectors?.get("old")), null)
+    assert.equal(await inherited.evaluate(() => CSS.highlights.get("vh-comment").size), 0)
+    await inherited.close()
     const repeated = await openEditor([
       { id: "second", kind: "text", quote: "coast", selector: "article > p:nth-of-type(2)", resolved: false },
     ])
