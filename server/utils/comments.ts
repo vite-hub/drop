@@ -40,7 +40,7 @@ import type { DropRow } from "./drops"
 import { teamOf } from "./teams"
 import type { Identity } from "./identity"
 import { notifyInbox } from "./inbox-notices"
-import { background } from "./logs"
+import { afterSave, background } from "./logs"
 
 type Commented = Pick<DropRow, "id" | "kind" | "parentId" | "version"> & {
   ancestors?: Pick<DropRow, "id" | "kind">[]
@@ -767,22 +767,26 @@ export async function setResolved(
   if (error?.code === "COMMENTS_THREAD_CHANGED" || (ifUpdatedAt !== undefined && error?.code === "COMMENTS_NOT_FOUND"))
     return
   if (error) throw commentsFailure(error)
+  await afterSave(finishDeliveries(thread, updated.resolvedAt, writer.actor?.name ?? who?.name), "resolve-inbox")
+  return updated
+}
+
+async function finishDeliveries(thread: CommentThread, resolvedAt: number | null | undefined, doneBy?: string) {
   const messages = commentsSchema.vitehubCommentMessages
   const affected = await db
     .update(inboxDeliveries)
-    .set({ done: true, doneBy: writer.actor?.name ?? who?.name, snoozedUntil: null })
+    .set({ done: true, doneBy, snoozedUntil: null })
     .where(
       and(
         inArray(
           inboxDeliveries.messageId,
           db.select({ id: messages.id }).from(messages).where(eq(messages.threadId, thread.id)),
         ),
-        sql`${inboxDeliveries.at} <= ${updated.resolvedAt}`,
+        sql`${inboxDeliveries.at} <= ${resolvedAt}`,
       ),
     )
     .returning({ userId: inboxDeliveries.userId })
   await notifyInbox(affected.map(({ userId }) => userId))
-  return updated
 }
 
 export async function replyTo(

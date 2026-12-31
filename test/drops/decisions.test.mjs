@@ -1657,6 +1657,36 @@ test("an acknowledged decision can be retried after a version change without add
   assert.equal(sql.prepare("SELECT count(*) AS n FROM drop_pick_messages WHERE drop_id = ?").get(id).n, 1)
 })
 
+test("an answer retried after its receipt was lost and a new version came is still the one that was saved", async () => {
+  const { id } = (await call(publish, doc({ decisions: decision }))).structuredContent
+  const headers = { "idempotency-key": crypto.randomUUID(), "x-drop-account": who.userId }
+  const answer = { question: "layout", options: [], text: "One message", message: true }
+  const query = `?v=1&seen=${encodeURIComponent(await questionSeal(stored))}`
+  await put(id, who, answer, query, headers)
+  sql.exec("DELETE FROM vitehub_idempotency_keys")
+  sql.prepare("UPDATE drops SET version = 2 WHERE id = ?").run(id)
+  await put(id, who, { question: "layout", options: [0], text: "Newer" }, "?v=2")
+  const pick = () => sql.prepare("SELECT * FROM drop_picks WHERE drop_id = ?").get(id)
+  const newer = pick()
+  await put(id, who, answer, query, headers)
+  assert.deepEqual(pick(), newer)
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM drop_pick_messages WHERE drop_id = ?").get(id).n, 1)
+})
+
+for (const body of ["Mine, longer", ""]) {
+  test(`a concurrent deletion preserves the replacement answer on ${body ? "edit" : "delete"}`, async () => {
+    const { id } = (await call(publish, doc({ decisions: decision }))).structuredContent
+    const { message } = await put(id, who, { question: "layout", options: [], text: "Mine", message: true })
+    state.holdWrites = async () => {
+      state.holdWrites = undefined
+      sql.exec("DELETE FROM drop_pick_messages")
+      sql.exec("UPDATE drop_picks SET text = 'Replacement'")
+    }
+    await assert.rejects(patch(id, message.id, who, body), { status: 404 })
+    assert.equal(sql.prepare("SELECT text FROM drop_picks").get()?.text, "Replacement")
+  })
+}
+
 test("a queued clear removes the answer only for the account that saved it, and can be retried", async () => {
   const { id } = (await call(publish, doc({ decisions: decision }))).structuredContent
   await put(id, who, { question: "layout", options: [0] })

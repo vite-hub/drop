@@ -15,7 +15,8 @@ import {
   parseBoard,
   serializeBoard,
 } from "#shared/board"
-import { recordAction } from "./drop-actions"
+import { actionRow } from "./drop-actions"
+import { afterSave } from "./logs"
 import type { AgentMetadata } from "#shared/agent"
 import { base64, fromBase64 } from "#shared/utils/bytes"
 import { drops, dropTexts } from "../databases/default/index"
@@ -99,13 +100,17 @@ export async function writeBoard(
     }
     await queueBlobCleanup([stored!], now + 60_000)
     const searchText = searchableText(drop.kind, board)
-    await db.batch([
-      insertCurrentText(drop.id, key, searchText).onConflictDoUpdate({
-        target: dropTexts.dropId,
-        set: { text: searchText },
-      }),
-      ...(changed && change.who ? [recordAction(drop, change.who, "board", agent, now)] : []),
-    ])
+    await afterSave(
+      db.batch([
+        insertCurrentText(drop.id, key, searchText).onConflictDoUpdate({
+          target: dropTexts.dropId,
+          set: { text: searchText },
+        }),
+        ...(changed && change.who ? [actionRow(drop, change.who, "board", agent, now)] : []),
+      ]),
+      "board-saved",
+      drop.id,
+    )
     return { board, changed, updatedAt: now }
   }
   throw new HTTPError({ status: 409, statusText: "Other people are saving this board. Try again." })
