@@ -14,7 +14,7 @@ test("a JPEG comes back as it is on a computer without Pillow", async () => {
   const dir = await mkdtemp(join(tmpdir(), "drop-compress-"))
   try {
     await mkdir(join(dir, "PIL"))
-    await writeFile(join(dir, "PIL/__init__.py"), 'raise ImportError("No module named \'PIL\'")\n')
+    await writeFile(join(dir, "PIL/__init__.py"), "raise ImportError(\"No module named 'PIL'\")\n")
     const photo = join(dir, "board.jpg")
     await writeFile(photo, "jpeg")
     const run = spawnSync("python3", [script, photo], { encoding: "utf8", env: { ...process.env, PYTHONPATH: dir } })
