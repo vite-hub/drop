@@ -90,7 +90,6 @@ async function applyMappedSuggestion(
   const { prefix = "", suffix = "" } = path.length || anchor.inheritedFrom ? (anchor.quoteContext ?? {}) : {}
   const context = prefix + quote + suffix
   if (anchor.inheritedFrom) {
-    // An ordinal from an older publication cannot identify the surviving occurrence.
     if (!prefix && !suffix) return conflict
     const previous = await findDropAt(dropId, anchor.inheritedFrom)
     if (!previous?.blobKey) return conflict

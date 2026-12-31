@@ -58,3 +58,21 @@ export function commentAnchorWrites(
   }
   return writes
 }
+
+export function restoreCommentAnchors(id: string, version: number, revision: string) {
+  const threads = commentsSchema.vitehubCommentThreads
+  const source = `$."anchor:${version - 2}"`
+  return db
+    .update(threads)
+    .set({
+      metadata: sql`json_set(${threads.metadata}, ${`$."anchor:${version}"`}, json_extract(${threads.metadata}, ${source}))`,
+    })
+    .where(
+      and(
+        eq(threads.subjectKind, "drop"),
+        eq(threads.subjectId, id),
+        sql`json_type(${threads.metadata}, ${source}) is not null`,
+        sql`exists (select 1 from ${drops} where ${drops.id} = ${id} and ${drops.blobKey} = ${revision})`,
+      ),
+    )
+}

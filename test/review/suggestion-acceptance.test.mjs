@@ -303,7 +303,26 @@ test.each([
     bytes: new TextEncoder().encode(remaining),
     supersedes: doc.id,
   })
+  const { listComments, readerOf } = await import("../../server/utils/comments.ts")
+  const [inherited] = await listComments(await findDrop(doc.id), readerOf(state.who))
+  assert.equal(inherited.inheritedAnchor, true)
+  assert.equal(inherited.selector, "article")
   if (matches) await accept(comment.id)
   else await assert.rejects(accept(comment.id), (error) => error.status === 409)
   assert.equal(await readText((await findDrop(doc.id)).blobKey), matches ? "Count fifteen pigeons." : remaining)
+})
+
+test.each([
+  ["Count twelve pigeons.", "article > p", "Count twelve pigeons."],
+  ["Count twelve pigeons.\n\nCount twelve pigeons.", "article > p:nth-of-type(2)", "twelve"],
+])("undo restores the mapped target for %s", async (body, selector, quote) => {
+  const { doc, comment } = await suggestion(body, "fifteen", quote)
+  sql
+    .prepare(`UPDATE vitehub_comment_threads SET metadata = json_set(metadata, '$."anchor:1"', ?) WHERE id = ?`)
+    .run(selector, comment.id)
+  await accept(comment.id)
+  const changed = await readText((await findDrop(doc.id)).blobKey)
+  await undo(comment.id)
+  await accept(comment.id)
+  assert.equal(await readText((await findDrop(doc.id)).blobKey), changed)
 })

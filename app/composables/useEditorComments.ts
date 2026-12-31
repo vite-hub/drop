@@ -97,6 +97,13 @@ export function useEditorComments(
     const { view } = current
     const content = (from: number, to: number) => view.state.doc.textBetween(from, to, " ", " ")
     found = quoted.flatMap((comment) => {
+      if (comment.inheritedAnchor) {
+        tracked.delete(comment.id)
+        const { prefix = "", suffix = "" } = comment.quoteContext ?? {}
+        const match = text.locate(view.dom, { exact: comment.quote!, prefix, suffix }, QUOTE)
+        if (!match || match.ambiguous || match.score < prefix.length + suffix.length) return []
+        return [{ comment, range: match.range }]
+      }
       const saved = tracked.get(comment.id)
       if (saved) {
         const { from, to } = saved

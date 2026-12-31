@@ -516,7 +516,8 @@ export async function listComments(row: Commented, reader: Reader, selection: Th
       const position = mappedAnchor(thread, row.version)
       if (position === null) comment.detached = true
       else if (position) {
-        comment.selector = position.selector
+        if (position.inheritedFrom) comment.inheritedAnchor = true
+        comment.selector = position.inheritedFrom ? "article" : position.selector
         if (position.quoteContext) comment.quoteContext = position.quoteContext
       }
       return comment

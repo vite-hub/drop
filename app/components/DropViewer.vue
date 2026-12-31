@@ -369,7 +369,6 @@ const serverFrameRef = useTemplateRef<HTMLIFrameElement>("serverFrameRef")
 const live = useLiveEditor(drop, {
   publicView,
   async waitForComments() {
-    // Map existing quotes before the first edit can change the order of identical paragraphs.
     await until(state.comments.status).not.toBe("pending")
   },
   async refreshDetail() {
