@@ -356,27 +356,28 @@ async function addMessage(
     editedAt: null,
     replyTo: replyTo ?? null,
   }
-  const write = current
-    ? db.insert(
-        dropPickMessages,
-        "id",
-        "dropId",
-        "questionId",
-        "shared",
-        "userId",
-        "body",
-        "mentions",
-        "mentionNames",
-        "images",
-        "version",
-        "at",
-        "replyTo",
-      )
-        .select(sql`SELECT ${row.id}, ${row.dropId}, ${row.questionId}, ${Number(row.shared)}, ${row.userId}, ${row.body},
+  const fields = { id: dropPickMessages.id }
+  const insert = (() => {
+    if (!current) return db.insert(dropPickMessages).values(row).onConflictDoNothing().returning(fields)
+    const write = db.insert(
+      dropPickMessages,
+      "id",
+      "dropId",
+      "questionId",
+      "shared",
+      "userId",
+      "body",
+      "mentions",
+      "mentionNames",
+      "images",
+      "version",
+      "at",
+      "replyTo",
+    ).select(sql`SELECT ${row.id}, ${row.dropId}, ${row.questionId}, ${Number(row.shared)}, ${row.userId}, ${row.body},
           ${row.mentions && JSON.stringify(row.mentions)}, ${row.mentionNames && JSON.stringify(row.mentionNames)},
           ${row.images && JSON.stringify(row.images)}, ${row.version}, ${row.at}, ${row.replyTo} FROM ${drops} WHERE ${current}`)
-    : db.insert(dropPickMessages).values(row)
-  const insert = (pick ? write : write.onConflictDoNothing()).returning({ id: dropPickMessages.id })
+    return (pick ? write : write.onConflictDoNothing()).returning(fields)
+  })()
   const reopen = db.delete(dropPickResolutions).where(and(resolution(drop.id, decision), sql`changes() = 1`))
   const notify = row.mentions ? [notifyMentions(row.id)] : []
   let written: { id: string }[]
