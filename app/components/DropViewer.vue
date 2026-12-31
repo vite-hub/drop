@@ -1564,15 +1564,19 @@ const relatesTo = computed(() =>
 )
 const related = ref<RelatedDrop[]>([])
 watch(
-  relatesTo,
-  async (id) => {
+  [relatesTo, () => JSON.stringify([drop.value.siteUrl, drop.value.resources?.map(({ url }) => url)])],
+  async ([id], _, onCleanup) => {
     related.value = []
     if (!id) return
+    let stale = false
+    onCleanup(() => {
+      stale = true
+    })
     const found = await $fetch<RelatedDrop[]>(`/api/drops/${id}/related`).catch((error: unknown) => {
       reportClientError("related", error, { drop: id })
       return []
     })
-    if (relatesTo.value === id) related.value = found
+    if (!stale && relatesTo.value === id) related.value = found
   },
   { immediate: true },
 )
