@@ -106,6 +106,5 @@ export async function appendResources(id: string, links: DropResource[]) {
       .returning({ resources: drops.resources })
     if (saved) return saved.resources
   }
-  // The version is already committed. Let the publisher report a link conflict.
   return undefined
 }
