@@ -59,7 +59,7 @@ const entry = `
   window.useNotify = () => ({ alert: () => {} })
   window.injectSiteCommentFields = () => undefined
   window.useImagePicks = () => ({ files: Vue.ref([]), problem: Vue.ref(), clear: () => {}, add: () => {} })
-  const draft = { body: Vue.ref(""), mentions: Vue.ref([]), images: window.useImagePicks() }
+  const draft = { scope: Vue.ref("chat"), body: Vue.ref(""), mentions: Vue.ref([]), images: window.useImagePicks() }
   window.injectReviewDraft = () => draft
   window.injectDropComments = () => ({
     user: { id: "me", name: "Me" }, people: Vue.ref([]), users: async () => [],
