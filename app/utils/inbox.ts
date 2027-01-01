@@ -31,6 +31,12 @@ export function inboxPreviewBodies(items: InboxItem[]) {
   return bodies
 }
 
+export function inboxSwipeBodies(item: InboxItem, excerpt?: string[]) {
+  if (excerpt?.some(Boolean)) return excerpt
+  const body = item.kind === "task" ? inboxPreview(item).excerpt : item.body
+  return body ? [body] : []
+}
+
 export function inboxPreview(item: InboxItem) {
   const title = item.conversationId ? item.subject : (item.drop?.title ?? item.subject)
   const heading = title.replace(/\s+/g, " ").trim()

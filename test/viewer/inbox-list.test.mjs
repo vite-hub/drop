@@ -13,6 +13,7 @@ import {
   inboxQuery,
   inboxRowUpdates,
   inboxSource,
+  inboxSwipeBodies,
   inboxTrail,
   inboxThread,
   phoneBar,
@@ -322,6 +323,14 @@ test("swipe previews keep the last three Markdown bodies separate within the exc
   const preview = inboxPreviewBodies(bodies.map((body) => item({ body })))
   assert.deepEqual(preview.slice(0, 2), bodies.slice(1, 3))
   assert.equal(preview.join("\n\n").length, 3000)
+})
+
+test("swipe previews omit a title-only task before and after loading its Markdown", () => {
+  const task = item({ kind: "task", drop: drop("a", "Plan"), body: "Plan" })
+  assert.deepEqual(inboxSwipeBodies(task), [])
+  assert.deepEqual(inboxSwipeBodies(task, [inboxDropPreview("Plan", "# **Plan**")]), [])
+  assert.deepEqual(inboxSwipeBodies(task, ["Details"]), ["Details"])
+  assert.deepEqual(inboxSwipeBodies(item(), []), ["Looks good"])
 })
 
 test("drop previews keep Markdown after frontmatter and a repeated title", () => {
