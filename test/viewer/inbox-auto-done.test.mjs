@@ -295,3 +295,17 @@ test("answer completion skips snoozed messages and newer deliveries", async () =
   await vi.advanceTimersByTimeAsync(3000)
   assert.equal(done.mock.calls.length, 0)
 })
+
+test("Undo targets the remaining delivery when the answered card was snoozed", async () => {
+  const done = vi.fn()
+  const card = item("card")
+  const sibling = item("sibling")
+  let pending = [card, sibling]
+  const later = inboxAutoDone({ done, change: () => {}, pendingItems: () => pending, confirmAnswers: async () => true })
+  later.answer(card, new Set(["vote"]), "drop", pending)
+  await later.settled("vote")
+  later.leave(card.id)
+  pending = [sibling]
+  await vi.advanceTimersByTimeAsync(3000)
+  assert.deepEqual(done.mock.calls, [[sibling, false, [sibling]]])
+})

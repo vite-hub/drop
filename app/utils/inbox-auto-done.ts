@@ -81,12 +81,14 @@ export function inboxAutoDone(options: {
     if (held === id) held = undefined
     publish()
     let thread = entry.conversation
+    let representative = entry.item
     if (entry.answers && options.pendingItems) {
       const captured = new Set((thread ?? [entry.item]).map((item) => item.id))
       thread = options.pendingItems().filter((item) => captured.has(item.id))
       if (!thread.length) return
+      representative = thread.find((item) => item.id === entry.item.id) ?? thread[0]!
     }
-    options.done(entry.item, entry.finishing?.closing ?? closing, thread)
+    options.done(representative, entry.finishing?.closing ?? closing, thread)
   }
 
   return {
