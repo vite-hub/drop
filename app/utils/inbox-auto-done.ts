@@ -49,7 +49,7 @@ export function inboxAutoDone(options: {
     if (entry.left === undefined || entry.timer !== undefined || paused(id)) return
     entry.since = Date.now()
     // doctor-disable-next-line vueuse/prefer-use-timers -- a plain module so tests drive it with fake timers; the page clears every timer through flush when it unmounts
-    entry.timer = setTimeout(() => finish(id, false), entry.left)
+    entry.timer = setTimeout(() => void finish(id, false), entry.left)
   }
   const sync = () => {
     for (const [id, entry] of entries) {
@@ -58,10 +58,22 @@ export function inboxAutoDone(options: {
     }
     publish()
   }
-  function finish(id: string, closing: boolean) {
+  async function finish(id: string, closing: boolean) {
     const entry = entries.get(id)
     if (!entry) return
     clearTimeout(entry.timer)
+    if (entry.dropId && options.confirmAnswers) {
+      const run = entry.run
+      entry.timer = undefined
+      entry.left = undefined
+      publish()
+      const confirmed = await options.confirmAnswers(entry.dropId).catch(() => false)
+      if (entries.get(id) !== entry || !entry.departed || entry.run !== run) return
+      if (!confirmed) {
+        entries.delete(id)
+        return
+      }
+    }
     entries.delete(id)
     if (held === id) held = undefined
     publish()
@@ -142,7 +154,10 @@ export function inboxAutoDone(options: {
       publish()
     },
     flush(closing: boolean) {
-      for (const [id, entry] of entries) if (entry.left !== undefined) finish(id, closing)
+      for (const [id, entry] of entries) {
+        if (entry.left !== undefined) void finish(id, closing)
+        else if (closing && entry.answers) entries.delete(id)
+      }
     },
   }
 }

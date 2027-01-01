@@ -213,3 +213,27 @@ test("delivery without a saved pick keeps the card open", async () => {
   vi.advanceTimersByTime(3000)
   assert.equal(done.mock.calls.length, 0)
 })
+
+test("a pick removed during the countdown keeps the card open", async () => {
+  const done = vi.fn()
+  let complete = true
+  const later = inboxAutoDone({ done, change: () => {}, confirmAnswers: async () => complete })
+  later.answer(item("card"), new Set(["vote"]), "drop")
+  await later.sent("vote")
+  later.leave("card")
+  complete = false
+  await vi.advanceTimersByTimeAsync(3000)
+  assert.equal(done.mock.calls.length, 0)
+})
+
+test("closing during answer delivery cannot start a countdown after disposal", async () => {
+  const done = vi.fn()
+  const later = inboxAutoDone({ done, change: () => {}, confirmAnswers: async () => true })
+  later.answer(item("card"), new Set(["vote"]), "drop")
+  later.leave("card")
+  const delivery = later.sent("vote")
+  later.flush(true)
+  await delivery
+  await vi.advanceTimersByTimeAsync(3000)
+  assert.equal(done.mock.calls.length, 0)
+})
