@@ -91,11 +91,20 @@ export function inboxAutoDone(options: {
     clearAnswers(dropId: string) {
       this.forget([...entries].filter(([, entry]) => entry.dropId === dropId).map(([id]) => id))
     },
-    answer(item: InboxItem, keys: Set<string>, dropId: string) {
+    answer(item: InboxItem, keys: Set<string>, dropId: string, conversation?: InboxItem[]) {
       const previous = entries.get(item.id)
       if (previous && !previous.answers) return
-      this.act(item)
+      this.act(item, item.id, conversation)
       Object.assign(entries.get(item.id)!, { answers: keys, dropId })
+    },
+    queued(dropId: string, key: string) {
+      for (const [id, entry] of entries) {
+        if (entry.dropId !== dropId || !entry.answers || entry.answers.has(key)) continue
+        entry.answers.add(key)
+        clearTimeout(entry.timer)
+        entries.set(id, { ...entry, timer: undefined, left: undefined, checking: false })
+        if (entry.left !== undefined) publish()
+      }
     },
     async settled(key: string) {
       for (const [id, entry] of entries) {

@@ -359,6 +359,11 @@ function useAutoDone() {
   const delivery = useInboxDelivery()
   delivery.onSent((key) => timer.settled(key))
   watch(delivery.entries, (entries, previous) => {
+    const known = new Set(previous.map((entry) => entry.id))
+    for (const entry of entries) {
+      if (entry.input.kind === "decision" && entry.account === delivery.account() && !known.has(entry.id))
+        timer.queued(entry.input.dropId, entry.id)
+    }
     const remaining = new Set(entries.map((entry) => entry.id))
     for (const entry of previous) {
       if (entry.input.kind === "decision" && entry.account === delivery.account() && !remaining.has(entry.id))
@@ -378,7 +383,8 @@ function useAutoDone() {
         const input = entry.input
         if (input.kind === "decision" && input.dropId === drop) keys.add(entry.id)
       }
-      timer.answer(target, keys, drop)
+      const thread = inboxThread(pending.items.value, target)
+      timer.answer(target, keys, drop, thread.length ? thread : [target])
       if (!itemId.value || !threadIds(itemId.value).includes(target.id)) timer.leave(target.id)
     }
   })

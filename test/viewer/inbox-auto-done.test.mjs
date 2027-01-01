@@ -250,3 +250,20 @@ test("discarding an older delivery lets saved answers decide completion", async 
   await vi.advanceTimersByTimeAsync(3000)
   assert.equal(done.mock.calls.length, 1)
 })
+
+test("a later queued decision delays completion and preserves the answered thread", async () => {
+  const done = vi.fn()
+  const later = inboxAutoDone({ done, change: () => {}, confirmAnswers: async () => true })
+  const card = item("card")
+  const thread = [card, item("mention")]
+  later.answer(card, new Set(["vote"]), "drop", thread)
+  later.leave(card.id)
+  await later.settled("vote")
+  vi.advanceTimersByTime(2000)
+  later.queued("drop", "edit")
+  await vi.advanceTimersByTimeAsync(3000)
+  assert.equal(done.mock.calls.length, 0)
+  await later.settled("edit")
+  await vi.advanceTimersByTimeAsync(3000)
+  assert.deepEqual(done.mock.calls, [[card, false, thread]])
+})
