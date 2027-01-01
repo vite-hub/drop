@@ -488,6 +488,7 @@ export default defineNuxtConfig({
         if (!chunk.isEntry || !chunk.dynamicImports) continue
         chunk.dynamicImports = chunk.dynamicImports.filter((id) => {
           if (id === "layouts/dashboard.vue" || id === "layouts/docs.vue") return false
+          if (manifest[id]?.name === "dashboard" || manifest[id]?.name === "docs") return false
           if (!dialogs.has(id)) return true
           workspace.add(id)
           return false
