@@ -1058,8 +1058,8 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     into.style.color = "#fff";
     return avatar(person, into, letters);
   }
-  function commentAvatar(person) {
-    const node = face(el("span", "avatar"), person);
+  function commentAvatar(person, letters) {
+    const node = face(el("span", "avatar"), person, letters);
     node.setAttribute("aria-hidden", "true");
     return node;
   }
@@ -1409,7 +1409,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
 
   function entry(message, first = false) {
     const item = el("div", "item"), meta = el("div", "meta");
-    meta.append(commentAvatar(message.author), el("b", "", message.author.name));
+    meta.append(commentAvatar(message.author, 1), el("b", "", message.author.name));
     const activity = first && busyThreads.get(message.n);
     if (activity) activityBadge(meta, activity, false, true);
     else meta.appendChild(el("time", "", shortTime(message.createdAt)));
@@ -1663,7 +1663,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
         meta.appendChild(dot);
       }
       text.append(meta, el("span", item.body ? "text" : "text image", item.body || "Image"));
-      row.append(commentAvatar(item.author), text);
+      row.append(commentAvatar(item.author, 2), text);
       row.addEventListener("click", () => visit(item, true));
       listItems.appendChild(row);
       if (row.dataset.n === focused) row.focus({ preventScroll: true });

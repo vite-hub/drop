@@ -476,7 +476,7 @@ test("a Human only block shows the person's text, then a suggestion with its wri
   const other = await renderMarkdownCached("draft-agent.md", async () =>
     DRAFT.replace('author="Fran"}', 'author="Fran" agent="<b>Marta Ruiz</b>"}'),
   )
-  assert.match(other.html, /<span class="drop-draft-face" title="&lt;b&gt;Marta Ruiz&lt;\/b&gt;">&lt;R<\/span>/)
+  assert.match(other.html, /<span class="drop-draft-face" title="&lt;b&gt;Marta Ruiz&lt;\/b&gt;">&lt;<\/span>/)
 })
 
 test.each(["", `{#${"a".repeat(41)}}`])(

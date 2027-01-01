@@ -194,7 +194,7 @@ test("malformed profile images fall back to initials without breaking site pins 
   await pins.nth(1).click()
   const panel = ui.locator(".thread:not([hidden])")
   await panel.getByText("Answer", { exact: true }).waitFor()
-  assert.deepEqual(await panel.locator(".avatar").allTextContents(), ["M", "BO"])
+  assert.deepEqual(await panel.locator(".avatar").allTextContents(), ["M", "B"])
 })
 
 test("same-name repliers stay distinct and a late author photo cannot replace their faces", async () => {
