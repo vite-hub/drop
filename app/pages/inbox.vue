@@ -343,11 +343,23 @@ watch(outbox.entries, (entries, before) => {
     if (target && !target.recipientName) later.act(target, current.id)
   }
 })
-function answered(finished: boolean) {
+const delivery = useInboxDelivery()
+delivery.onSent((key) => later.sent(key))
+const reportAnswer = computed(() => {
   const target = inboxDropTarget(items.value, selected.value)
-  if (view.value !== "messages" || !target || target.recipientName) return
-  later.answer(target, finished)
-}
+  const drop = dropId.value
+  if (view.value !== "messages" || !target || target.recipientName || !drop) return
+  return (finished: boolean, key?: string) => {
+    if (!finished || !key) return later.answer(target)
+    const keys = new Set([key])
+    for (const entry of delivery.entries.value) {
+      const input = entry.input
+      if (input.kind === "decision" && input.dropId === drop && input.answer) keys.add(entry.id)
+    }
+    later.answer(target, keys)
+    if (!itemId.value || !threadIds(itemId.value).includes(target.id)) later.leave(target.id)
+  }
+})
 
 function inboxAction(id: string, shownVersion: number | undefined, threadId?: string) {
   const active = () => id === dropId.value && shownVersion === version.value
@@ -534,7 +546,7 @@ defineShortcuts({ escape: () => (detail.value && (!wide.value || conversationId.
             :nav="nav"
             :action="inboxAction"
             :undo="{ available: undoAvailable, run: runUndo }"
-            @answered="answered"
+            :answer="reportAnswer"
           />
         </Suspense>
         <WorkspacePanel v-else id="inbox-detail" :ui="{ body: 'p-0 sm:p-0 gap-0 overflow-y-auto' }">

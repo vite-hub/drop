@@ -7,7 +7,8 @@ export type Leaving = { run: number; paused: boolean; duration: number }
 type Entry = {
   item: InboxItem
   conversation?: InboxItem[]
-  fromAnswer?: boolean
+  answers?: Set<string>
+  departed?: boolean
   openedOn: string
   run: number
   left?: number
@@ -72,20 +73,27 @@ export function inboxAutoDone(options: {
       entries.set(item.id, { item, openedOn, run: 0, conversation })
       if (previous?.left !== undefined) publish()
     },
-    answer(item: InboxItem, finished: boolean) {
+    answer(item: InboxItem, keys?: Set<string>) {
       const previous = entries.get(item.id)
-      if (previous && !previous.fromAnswer) return
-      if (!finished) {
+      if (previous && !previous.answers) return
+      if (!keys) {
         if (previous) this.forget([item.id])
         return
       }
       this.act(item)
-      entries.get(item.id)!.fromAnswer = true
+      entries.get(item.id)!.answers = keys
+    },
+    sent(key: string) {
+      for (const entry of entries.values()) {
+        if (entry.answers?.delete(key) && !entry.answers.size && entry.departed) this.leave(entry.openedOn)
+      }
     },
     leave(openedOn: string) {
       let changed = false
       for (const [id, entry] of entries) {
         if (entry.openedOn !== openedOn || entry.left !== undefined) continue
+        entry.departed = true
+        if (entry.answers?.size) continue
         entry.left = ms
         entry.run = ++runs
         go(id, entry)
@@ -96,6 +104,7 @@ export function inboxAutoDone(options: {
     back(id: string) {
       const entry = entries.get(id)
       if (!entry) return
+      entry.departed = false
       entry.openedOn = id
       if (entry.left === undefined) return
       stop(entry)

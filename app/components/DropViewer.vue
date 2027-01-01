@@ -69,6 +69,7 @@ const {
   inboxNav,
   inboxAction,
   inboxUndo,
+  inboxAnswer,
 } = defineProps<{
   drop: DropDetail
   publicView?: boolean
@@ -77,9 +78,9 @@ const {
   inboxStep?: InboxStep
   inboxNav?: InboxNav
   inboxUndo?: InboxUndo
+  inboxAnswer?: (finished: boolean, key?: string) => void
 }>()
 
-const emit = defineEmits<{ answered: [finished: boolean] }>()
 const state = injectDrop()!
 const drop = computed(() => currentDrop)
 const site = drop.value.kind === "site" ? useSitePreview(drop, state.list) : undefined
@@ -3770,6 +3771,7 @@ async function decide(
   if (!made || !canDecide.value || deciding.value) return onSaved?.(false)
   deciding.value = true
   const before = currentPicks.value[index] ?? null
+  const report = inboxAnswer
   const revision = decisionsRevision.value
   const query = { v: current.version, revision }
   const threadBefore = made.thread ?? []
@@ -3832,7 +3834,7 @@ async function decide(
           question: made.id,
           answer: null,
         })
-        emit("answered", false)
+        report?.(false)
         return onSaved?.(true)
       }
       const { pick, votes, thread, resolved } = await $fetch<SeenAnswer>(`/api/drops/${current.id}/decision`, {
@@ -3866,6 +3868,7 @@ async function decide(
         else if (advanced < 0 && decisions.value?.length === 1 && !inboxStep) decisionCollapsed.value = true
       }
       if (draftScope.value) {
+        const finished = currentPicks.value.every((pick, i) => (i === index ? optimistic : pick))
         const id = await inboxDelivery.enqueue(
           `decision:${current.id}:${made.id}`,
           {
@@ -3891,7 +3894,7 @@ async function decide(
             .filter((image) => image.id.startsWith("pending-"))
             .map((image) => image.url),
         )
-        emit("answered", answered.value)
+        report?.(finished, id)
         return onSaved?.(true)
       }
       const { files = [], ...fields } = value
@@ -3949,6 +3952,7 @@ async function decide(
   onSaved?.(true)
 }
 async function editAnswerMessage(index: number, id: string, body: string, mentions: string[] = []) {
+  const report = inboxAnswer
   const current = drop.value
   const made = current.decisions?.[index]
   const before = made?.thread?.find((message) => message.id === id)
@@ -3969,6 +3973,7 @@ async function editAnswerMessage(index: number, id: string, body: string, mentio
       method: "PATCH",
       body: { body: words, mentions },
     })
+    if (saved.pick === null) report?.(false)
     if (saved.thread && saved.pick !== undefined)
       setAnswer(
         current,

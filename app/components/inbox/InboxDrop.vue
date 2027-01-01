@@ -10,8 +10,8 @@ const { id, version, action, nav } = defineProps<{
   step?: InboxStep
   nav?: InboxNav
   undo: InboxUndo
+  answer?: (finished: boolean, key?: string) => void
 }>()
-const emit = defineEmits<{ answered: [finished: boolean] }>()
 
 const { drop, comments } = provideDrop(
   () => id,
@@ -50,7 +50,7 @@ const standalone = computed(() => {
     :inbox-nav="nav"
     :inbox-action="resolveAction"
     :inbox-undo="undo"
-    @answered="emit('answered', $event)"
+    :inbox-answer="answer"
   />
   <WorkspacePanel v-else id="inbox-missing">
     <template #body>
