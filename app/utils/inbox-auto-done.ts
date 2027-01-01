@@ -8,6 +8,8 @@ type Entry = {
   item: InboxItem
   conversation?: InboxItem[]
   answers?: Set<string>
+  dropId?: string
+  checking?: boolean
   departed?: boolean
   openedOn: string
   run: number
@@ -18,6 +20,7 @@ type Entry = {
 
 export function inboxAutoDone(options: {
   ms?: number
+  confirmAnswers?: (dropId: string) => Promise<boolean>
   done: (item: InboxItem, closing: boolean, conversation?: InboxItem[]) => void
   change: (leaving: ReadonlyMap<string, Leaving>) => void
 }) {
@@ -73,19 +76,29 @@ export function inboxAutoDone(options: {
       entries.set(item.id, { item, openedOn, run: 0, conversation })
       if (previous?.left !== undefined) publish()
     },
-    answer(item: InboxItem, keys?: Set<string>) {
+    clearAnswers(dropId: string) {
+      this.forget([...entries].filter(([, entry]) => entry.dropId === dropId).map(([id]) => id))
+    },
+    answer(item: InboxItem, keys: Set<string>, dropId: string) {
       const previous = entries.get(item.id)
       if (previous && !previous.answers) return
-      if (!keys) {
-        if (previous) this.forget([item.id])
-        return
-      }
       this.act(item)
-      entries.get(item.id)!.answers = keys
+      Object.assign(entries.get(item.id)!, { answers: keys, dropId })
     },
-    sent(key: string) {
-      for (const entry of entries.values()) {
-        if (entry.answers?.delete(key) && !entry.answers.size && entry.departed) this.leave(entry.openedOn)
+    async sent(key: string) {
+      for (const [id, entry] of entries) {
+        if (!entry.answers?.delete(key) || entry.answers.size || !entry.dropId) continue
+        if (options.confirmAnswers) {
+          entry.checking = true
+          const confirmed = await options.confirmAnswers(entry.dropId).catch(() => false)
+          if (entries.get(id) !== entry) continue
+          entry.checking = false
+          if (!confirmed) {
+            this.forget([id])
+            continue
+          }
+        }
+        if (entry.departed) this.leave(entry.openedOn)
       }
     },
     leave(openedOn: string) {
@@ -93,7 +106,7 @@ export function inboxAutoDone(options: {
       for (const [id, entry] of entries) {
         if (entry.openedOn !== openedOn || entry.left !== undefined) continue
         entry.departed = true
-        if (entry.answers?.size) continue
+        if (entry.checking || entry.answers?.size) continue
         entry.left = ms
         entry.run = ++runs
         go(id, entry)

@@ -158,10 +158,10 @@ test("closing the page sends what is counting down, and forgetting drops it", ()
 
 test("only completing all questions schedules Done and clearing a pick cancels it", () => {
   const { later, done } = setup()
-  later.answer(item("partial"))
-  later.answer(item("complete"), new Set(["vote"]))
-  later.answer(item("cleared"), new Set(["vote"]))
-  later.answer(item("cleared"))
+  later.clearAnswers("partial")
+  later.answer(item("complete"), new Set(["vote"]), "complete")
+  later.answer(item("cleared"), new Set(["vote"]), "cleared")
+  later.clearAnswers("cleared")
   for (const id of ["partial", "complete", "cleared"]) later.leave(id)
   later.sent("vote")
   vi.advanceTimersByTime(3000)
@@ -172,9 +172,9 @@ test("a comment still schedules Done after a partial or cleared answer", () => {
   const { later, done } = setup()
   const card = item("card")
   later.act(card)
-  later.answer(card)
-  later.answer(card, new Set(["vote"]))
-  later.answer(card)
+  later.clearAnswers("drop")
+  later.answer(card, new Set(["vote"]), "drop")
+  later.clearAnswers("drop")
   later.leave(card.id)
   vi.advanceTimersByTime(3000)
   assert.deepEqual(done, [{ id: card.id, closing: false }])
@@ -182,7 +182,7 @@ test("a comment still schedules Done after a partial or cleared answer", () => {
 
 test("leaving before delivery waits for every answer to succeed", () => {
   const { later, done } = setup()
-  later.answer(item("card"), new Set(["first", "last"]))
+  later.answer(item("card"), new Set(["first", "last"]), "drop")
   later.leave("card")
   later.sent("last")
   vi.advanceTimersByTime(5000)
@@ -190,4 +190,26 @@ test("leaving before delivery waits for every answer to succeed", () => {
   later.sent("first")
   vi.advanceTimersByTime(3000)
   assert.deepEqual(done, [{ id: "card", closing: false }])
+})
+
+test("clearing a pick cancels all answer countdowns for the drop", () => {
+  const { later, done } = setup()
+  for (const id of ["one", "two"]) {
+    later.answer(item(id), new Set([id]), "drop")
+    later.sent(id)
+    later.leave(id)
+  }
+  later.clearAnswers("drop")
+  vi.advanceTimersByTime(3000)
+  assert.deepEqual(done, [])
+})
+
+test("delivery without a saved pick keeps the card open", async () => {
+  const done = vi.fn()
+  const later = inboxAutoDone({ done, change: () => {}, confirmAnswers: async () => false })
+  later.answer(item("card"), new Set(["vote"]), "drop")
+  later.leave("card")
+  await later.sent("vote")
+  vi.advanceTimersByTime(3000)
+  assert.equal(done.mock.calls.length, 0)
 })

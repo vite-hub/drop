@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { breakpointsTailwind } from "@vueuse/core"
+import type { DropDetail } from "#shared/types"
 import type { InboxItem } from "#shared/inbox"
 import type { InboxEntry, InboxNav, InboxView } from "~/utils/inbox"
 
@@ -301,6 +302,15 @@ async function finish(item: InboxItem, snoozeUntil?: number, group?: InboxItem[]
 const leaving = shallowRef<ReadonlyMap<string, Leaving>>(new Map())
 const announcement = ref("")
 const later = inboxAutoDone({
+  async confirmAnswers(id) {
+    const saved = await $fetch<DropDetail>(`/api/drops/${id}`, { query: { prefetch: 1, omit: "content,html" } })
+    if (!saved.decisions?.length) return false
+    return saved.decisions.every((decision) => {
+      const pick = standingPick(decision, saved.version)
+      if (!pick) return false
+      return saved.kind !== "board" || (pick.version === saved.version && pick.at >= (saved.decisionsRevisedAt ?? 0))
+    })
+  },
   change: (state) => (leaving.value = state),
   done: async (item, closing, conversation) => {
     const entries = conversation?.length ? conversation : inboxThread(pending.items.value, item)
@@ -348,15 +358,17 @@ delivery.onSent((key) => later.sent(key))
 const reportAnswer = computed(() => {
   const target = inboxDropTarget(items.value, selected.value)
   const drop = dropId.value
-  if (view.value !== "messages" || !target || target.recipientName || !drop) return
+  if (!drop) return
+  const eligible = view.value === "messages" && target && !target.recipientName
   return (finished: boolean, key?: string) => {
-    if (!finished || !key) return later.answer(target)
+    if (!finished || !key) return later.clearAnswers(drop)
+    if (!eligible || !target) return
     const keys = new Set([key])
     for (const entry of delivery.entries.value) {
       const input = entry.input
       if (input.kind === "decision" && input.dropId === drop && input.answer) keys.add(entry.id)
     }
-    later.answer(target, keys)
+    later.answer(target, keys, drop)
     if (!itemId.value || !threadIds(itemId.value).includes(target.id)) later.leave(target.id)
   }
 })
