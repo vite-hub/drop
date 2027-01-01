@@ -815,6 +815,52 @@ test("number keys leave the questions alone while a thread is open", async () =>
   assert.equal(await field(page).evaluate((element) => element === document.activeElement), false)
 }, 30_000)
 
+test("sending an earlier quote opens the thread that started while it was drafted", async () => {
+  const page = await open("threads")
+  await page.getByRole("button", { name: "Reply to: The price wraps on a phone." }).focus()
+  await page.keyboard.press("Enter")
+  await field(page).fill("Earlier quote")
+  await page.getByRole("button", { name: "Start a thread from: The price wraps on a phone." }).focus()
+  await page.keyboard.press("Enter")
+  await threadField(page).fill("Start here")
+  await page.keyboard.press("Enter")
+  await page.locator('[data-message="sent1"]:visible').waitFor()
+  await page.keyboard.press("Escape")
+  assert.equal(await field(page).inputValue(), "Earlier quote")
+  await field(page).press("Enter")
+  await page.locator('[data-message="sent2"]:visible').waitFor()
+  assert.deepEqual((await sent(page))[1], { comment: "first", body: "Earlier quote", message: "first" })
+}, 30_000)
+
+test("moving too many pictures keeps both drafts intact", async () => {
+  const page = await open("threads", { hasTouch: true, isMobile: true })
+  const picture = (name) => ({
+    name,
+    mimeType: "image/png",
+    buffer: Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+      "base64",
+    ),
+  })
+  const start = page.getByRole("button", { name: "Start a thread from: The price wraps on a phone." })
+  await start.focus()
+  await page.keyboard.press("Enter")
+  await threadField(page).fill("Thread draft")
+  const inputs = page.locator('input[type="file"]')
+  await inputs.last().setInputFiles(["a.png", "b.png", "c.png", "d.png"].map(picture))
+  await page.getByRole("button", { name: /^Back to the chat/ }).click()
+  await page.getByRole("button", { name: "Reply to: The price wraps on a phone." }).focus()
+  await page.keyboard.press("Enter")
+  await field(page).fill("Chat draft")
+  await inputs.first().setInputFiles(picture("extra.png"))
+  await page.getByRole("button", { name: "Reply in a thread instead" }).click()
+  await page.getByText(/Remove images before moving/).waitFor()
+  assert.equal(await field(page).inputValue(), "Chat draft")
+  await start.focus()
+  await page.keyboard.press("Enter")
+  assert.equal(await threadField(page).inputValue(), "Thread draft")
+}, 30_000)
+
 test("a reply moved to a thread takes its text and pictures along", async () => {
   const page = await open("threads", { hasTouch: true, isMobile: true })
   await page.getByRole("button", { name: "Reply to: The price wraps on a phone." }).focus()

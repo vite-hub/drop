@@ -168,7 +168,8 @@ async function openThread(id: string) {
   if (start || window.matchMedia("(pointer: fine)").matches) focus()
 }
 async function moveToThread(id: string) {
-  const written = composer.value!.take()
+  const written = composer.value!.take(threadComposers.get(id)?.fileCount)
+  if (!written) return
   replyId.value = undefined
   await openThread(id)
   threadComposer()?.restore(written)
@@ -279,7 +280,10 @@ async function send(
 }
 async function deliver(body: string, files?: File[], mentions?: string[]) {
   const row = replying.value!
-  const sent = await send(row.reply!, body, files, mentions)
+  const target = row.item.kind === "message" && row.item.threaded ? row.starts : undefined
+  if (target) await openThread(target)
+  const sent = await send(target ? { comment: target, message: target } : row.reply!, body, files, mentions)
+  if (target && !("value" in sent) && thread.value === target) leaveThread()
   if ("value" in sent && replyId.value === row.item.id) replyId.value = undefined
   return sent
 }
@@ -406,6 +410,7 @@ watch([unreadHere, () => scroll()?.atEnd], ([, atEnd]) => {
   if (targeting || !reading.value) return
   if (!unreadHere.value.length) return
   if (thread.value || linkedChat) {
+    if (!atEnd || !scroll()?.nearEnd()) firstNew.value = unreadHere.value[0]!.id
     void nextTick(readOnScroll)
     return
   }

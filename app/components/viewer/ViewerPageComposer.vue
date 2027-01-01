@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { CommentComposer, type CommentComposerSubmit } from "vite-hub/ui"
-import { COMMENT_IMAGE_TYPES } from "#shared/schemas"
+import { COMMENT_IMAGE_TYPES, MAX_COMMENT_IMAGES } from "#shared/schemas"
 import type { Sent } from "~/composables/useDrop"
 
 const {
@@ -43,7 +43,11 @@ const threadDraft = threadId ? injectReviewDraft() : undefined
 threadDraft?.persist(body, clear, threadId)
 const draftScope = draft?.scope ?? threadDraft?.scope
 
-function take(): CommentComposerSubmit {
+function take(existingFiles = 0): CommentComposerSubmit | undefined {
+  if (existingFiles + files.value.length > MAX_COMMENT_IMAGES) {
+    error.value = `Remove images before moving this reply. A thread draft can hold up to ${MAX_COMMENT_IMAGES} images.`
+    return
+  }
   const taken = { body: body.value, files: [...files.value], mentions: [...mentions.value] }
   clear()
   return taken
@@ -80,6 +84,7 @@ async function send(sent: CommentComposerSubmit) {
   }
 }
 defineExpose({
+  fileCount: computed(() => files.value.length),
   take,
   restore,
   focus: () => root.value?.querySelector("textarea")?.focus({ preventScroll: true }),
