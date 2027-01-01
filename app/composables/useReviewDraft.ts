@@ -30,24 +30,25 @@ export const [provideReviewDraft, injectReviewDraft] = createInjectionState(
     function persist(textRef: Ref<string>, reset: () => void, thread?: string) {
       if (!session) return
       onMounted(() => {
+        const suffix = thread ? ":thread:" + thread : ""
         function readDraft(key: string) {
           try {
-            return localStorage.getItem(key) ?? ""
+            return localStorage.getItem(key + suffix) ?? ""
           } catch {
             return ""
           }
         }
         function saveDraft(key: string, text: string) {
           try {
-            if (text) localStorage.setItem(key, text)
-            else localStorage.removeItem(key)
+            if (text) localStorage.setItem(key + suffix, text)
+            else localStorage.removeItem(key + suffix)
           } catch {}
         }
 
-        function restoreDraft(key: string, previous?: string, thread?: string) {
+        function restoreDraft(key: string, previous?: string) {
           const current = readDraft(key)
           if (current || !previous) return current
-          const oldKey = `drop-review-draft:v2:${previous}${thread ? ":thread:" + thread : ""}`
+          const oldKey = `drop-review-draft:v2:${previous}`
           const text = readDraft(oldKey)
           if (text) {
             saveDraft(key, text)
@@ -63,13 +64,13 @@ export const [provideReviewDraft, injectReviewDraft] = createInjectionState(
           ([owner, state]) => {
             ready ||= state === "success"
             if (!ready) return
-            const next = `drop-review-draft:v2:${owner}${thread ? ":thread:" + thread : ""}`
+            const next = `drop-review-draft:v2:${owner}`
             if (key === next) return
             key = undefined
             reset()
             const legacy = legacyDrop?.()
             const previous = legacy && JSON.stringify([session.data.value?.id ?? null, legacy])
-            textRef.value = restoreDraft(next, previous && previous !== owner ? previous : undefined, thread)
+            textRef.value = restoreDraft(next, previous && previous !== owner ? previous : undefined)
             key = next
           },
           { immediate: true, flush: "sync" },
