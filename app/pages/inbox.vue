@@ -358,7 +358,6 @@ function useAutoDone() {
   })
   const delivery = useInboxDelivery()
   delivery.onSent((key) => timer.settled(key))
-  // Dismissing a failed delivery in any tab refreshes the queue without a sent event.
   watch(delivery.entries, (entries, previous) => {
     const remaining = new Set(entries.map((entry) => entry.id))
     for (const entry of previous) {
