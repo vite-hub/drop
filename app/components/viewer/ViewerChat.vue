@@ -289,9 +289,10 @@ async function deliver(body: string, files?: File[], mentions?: string[]) {
 }
 const sendInThread = (id: string) => (body: string, files: File[], mentions: string[]) =>
   addReply(id, body, files, mentions, id)
-async function sendQuick(target: ChatReplyTarget, emoji: string) {
+async function sendQuick(target: ChatReplyTarget, emoji: string, threadId?: string) {
+  if (threadId) await openThread(threadId)
   scroll()?.scrollToEnd()
-  const sent = await send(target, emoji)
+  const sent = await send(threadId ? { comment: threadId, message: threadId } : target, emoji)
   if (!("value" in sent)) notify.alert("Couldn't send your reply", sent.error)
 }
 
@@ -450,6 +451,7 @@ defineExpose({
     return true
   },
   focus,
+  escape,
   leaveThread,
   fail: (reason?: string) => composer.value?.fail(reason),
   show,
@@ -690,7 +692,7 @@ defineExpose({
                     :key="emoji"
                     :aria-label="`Send ${emoji}`"
                     type="button"
-                    @click="sendQuick(reply, emoji)"
+                    @click="sendQuick(reply, emoji, message?.threaded ? starts : undefined)"
                   >
                     {{ emoji }}
                   </button>

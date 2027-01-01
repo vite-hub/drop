@@ -1650,6 +1650,7 @@ onKeyStroke("Escape", (event) => {
   closeChanges()
   if (popover.value) void dismissPopover()
   else if (pickMode.value && chatBeside.value) stopPicking()
+  else if (chatShown.value && chatRef.value?.inThread) return chatRef.value.escape(event)
   else if (reviewOpen.value) void closeReview()
   else if (commentsOpen.value) closeComments()
   else if (commentMode.value) commentMode.value = false
