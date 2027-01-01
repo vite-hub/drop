@@ -310,6 +310,7 @@ const { later, act, reportAnswer } = import.meta.client ? useAutoDone() : {}
 
 function useAutoDone() {
   const timer = inboxAutoDone({
+    pendingItems: () => pending.items.value,
     async confirmAnswers(id) {
       const saved = await $fetch<DropDetail>(`/api/drops/${id}`, { query: { prefetch: 1, omit: "content,html" } })
       if (!saved.decisions?.length) return false

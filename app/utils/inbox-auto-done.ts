@@ -21,6 +21,7 @@ type Entry = {
 
 export function inboxAutoDone(options: {
   ms?: number
+  pendingItems?: () => InboxItem[]
   confirmAnswers?: (dropId: string) => Promise<boolean>
   done: (item: InboxItem, closing: boolean, conversation?: InboxItem[]) => void
   change: (leaving: ReadonlyMap<string, Leaving>) => void
@@ -79,7 +80,13 @@ export function inboxAutoDone(options: {
     entries.delete(id)
     if (held === id) held = undefined
     publish()
-    options.done(entry.item, entry.finishing?.closing ?? closing, entry.conversation)
+    let thread = entry.conversation
+    if (entry.answers && options.pendingItems) {
+      const captured = new Set((thread ?? [entry.item]).map((item) => item.id))
+      thread = options.pendingItems().filter((item) => captured.has(item.id))
+      if (!thread.length) return
+    }
+    options.done(entry.item, entry.finishing?.closing ?? closing, thread)
   }
 
   return {

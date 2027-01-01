@@ -281,3 +281,17 @@ test("closing during final confirmation completes the expired countdown once", a
   await vi.advanceTimersByTimeAsync(0)
   assert.deepEqual(done.mock.calls, [[card, true, undefined]])
 })
+
+test("answer completion skips snoozed messages and newer deliveries", async () => {
+  const done = vi.fn()
+  const card = item("card")
+  const sibling = item("sibling")
+  let pending = [card, sibling]
+  const later = inboxAutoDone({ done, change: () => {}, pendingItems: () => pending, confirmAnswers: async () => true })
+  later.answer(card, new Set(["vote"]), "drop", pending)
+  await later.settled("vote")
+  later.leave(card.id)
+  pending = [item("new")]
+  await vi.advanceTimersByTimeAsync(3000)
+  assert.equal(done.mock.calls.length, 0)
+})
