@@ -357,14 +357,15 @@ function useAutoDone() {
     }
   })
   const delivery = useInboxDelivery()
-  delivery.onSent((key) => timer.sent(key))
+  delivery.onSent((key) => timer.settled(key))
+  delivery.onDismissed((key) => timer.settled(key))
   const onAnswer = computed(() => {
     const target = inboxDropTarget(items.value, selected.value)
     const drop = dropId.value
     if (!drop) return
     const eligible = view.value === "messages" && target && !target.recipientName
-    return (finished: boolean, key?: string) => {
-      if (!finished || !key) return timer.clearAnswers(drop)
+    return (key?: string) => {
+      if (!key) return timer.clearAnswers(drop)
       if (!eligible || !target) return
       const keys = new Set([key])
       for (const entry of delivery.entries.value) {

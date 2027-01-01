@@ -10,7 +10,7 @@ const { id, version, action, nav } = defineProps<{
   step?: InboxStep
   nav?: InboxNav
   undo: InboxUndo
-  answer?: (finished: boolean, key?: string) => void
+  answer?: (key?: string) => void
 }>()
 
 const { drop, comments } = provideDrop(

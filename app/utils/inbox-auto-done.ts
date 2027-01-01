@@ -97,7 +97,7 @@ export function inboxAutoDone(options: {
       this.act(item)
       Object.assign(entries.get(item.id)!, { answers: keys, dropId })
     },
-    async sent(key: string) {
+    async settled(key: string) {
       for (const [id, entry] of entries) {
         if (!entry.answers?.delete(key) || entry.answers.size || !entry.dropId) continue
         if (options.confirmAnswers) {

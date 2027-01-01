@@ -67,6 +67,7 @@ function createInboxDelivery() {
   const account = () => me.value?.id
   const heldDecision = createEventHook<Extract<Operation, { kind: "decision" }>>()
   const sent = createEventHook<string>()
+  const dismissed = createEventHook<string>()
   const queue = useDelivery<Operation>({
     name: "drop-inbox-v1",
     account,
@@ -142,11 +143,22 @@ function createInboxDelivery() {
   })
   async function dismiss(id: string) {
     await queue.dismiss(id)
+    void dismissed.trigger(id)
     known.delete(id)
     release(held.get(id))
     held.delete(id)
   }
-  return { ...queue, dismiss, account, settling, lists, deferLatest, onHeldDecision: heldDecision.on, onSent: sent.on }
+  return {
+    ...queue,
+    dismiss,
+    account,
+    settling,
+    lists,
+    deferLatest,
+    onHeldDecision: heldDecision.on,
+    onSent: sent.on,
+    onDismissed: dismissed.on,
+  }
 }
 
 const senders = new WeakMap<object, ReturnType<typeof createInboxDelivery>>()

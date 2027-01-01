@@ -163,7 +163,7 @@ test("only completing all questions schedules Done and clearing a pick cancels i
   later.answer(item("cleared"), new Set(["vote"]), "cleared")
   later.clearAnswers("cleared")
   for (const id of ["partial", "complete", "cleared"]) later.leave(id)
-  await later.sent("vote")
+  await later.settled("vote")
   vi.advanceTimersByTime(3000)
   assert.deepEqual(done, [{ id: "complete", closing: false }])
 })
@@ -180,14 +180,14 @@ test("a comment still schedules Done after a partial or cleared answer", () => {
   assert.deepEqual(done, [{ id: card.id, closing: false }])
 })
 
-test("leaving before delivery waits for every answer to succeed", async () => {
+test("leaving before delivery waits for every answer to settle", async () => {
   const { later, done } = setup()
   later.answer(item("card"), new Set(["first", "last"]), "drop")
   later.leave("card")
-  await later.sent("last")
+  await later.settled("last")
   vi.advanceTimersByTime(5000)
   assert.deepEqual(done, [])
-  await later.sent("first")
+  await later.settled("first")
   vi.advanceTimersByTime(3000)
   assert.deepEqual(done, [{ id: "card", closing: false }])
 })
@@ -196,7 +196,7 @@ test("clearing a pick cancels all answer countdowns for the drop", async () => {
   const { later, done } = setup()
   for (const id of ["one", "two"]) {
     later.answer(item(id), new Set([id]), "drop")
-    await later.sent(id)
+    await later.settled(id)
     later.leave(id)
   }
   later.clearAnswers("drop")
@@ -209,7 +209,7 @@ test("delivery without a saved pick keeps the card open", async () => {
   const later = inboxAutoDone({ done, change: () => {}, confirmAnswers: async () => false })
   later.answer(item("card"), new Set(["vote"]), "drop")
   later.leave("card")
-  await later.sent("vote")
+  await later.settled("vote")
   vi.advanceTimersByTime(3000)
   assert.equal(done.mock.calls.length, 0)
 })
@@ -219,7 +219,7 @@ test("a pick removed during the countdown keeps the card open", async () => {
   let complete = true
   const later = inboxAutoDone({ done, change: () => {}, confirmAnswers: async () => complete })
   later.answer(item("card"), new Set(["vote"]), "drop")
-  await later.sent("vote")
+  await later.settled("vote")
   later.leave("card")
   complete = false
   await vi.advanceTimersByTimeAsync(3000)
@@ -231,9 +231,22 @@ test("closing during answer delivery cannot start a countdown after disposal", a
   const later = inboxAutoDone({ done, change: () => {}, confirmAnswers: async () => true })
   later.answer(item("card"), new Set(["vote"]), "drop")
   later.leave("card")
-  const delivery = later.sent("vote")
+  const delivery = later.settled("vote")
   later.flush(true)
   await delivery
   await vi.advanceTimersByTimeAsync(3000)
   assert.equal(done.mock.calls.length, 0)
+})
+
+test("discarding an older delivery lets saved answers decide completion", async () => {
+  const done = vi.fn()
+  const confirmAnswers = vi.fn(async () => true)
+  const later = inboxAutoDone({ done, change: () => {}, confirmAnswers })
+  later.answer(item("card"), new Set(["failed", "current"]), "drop")
+  later.leave("card")
+  await later.settled("current")
+  assert.equal(confirmAnswers.mock.calls.length, 0)
+  await later.settled("failed")
+  await vi.advanceTimersByTimeAsync(3000)
+  assert.equal(done.mock.calls.length, 1)
 })

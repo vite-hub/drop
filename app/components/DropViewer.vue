@@ -78,7 +78,7 @@ const {
   inboxStep?: InboxStep
   inboxNav?: InboxNav
   inboxUndo?: InboxUndo
-  inboxAnswer?: (finished: boolean, key?: string) => void
+  inboxAnswer?: (key?: string) => void
 }>()
 
 const state = injectDrop()!
@@ -3834,7 +3834,7 @@ async function decide(
           question: made.id,
           answer: null,
         })
-        report?.(false)
+        report?.()
         return onSaved?.(true)
       }
       const { pick, votes, thread, resolved } = await $fetch<SeenAnswer>(`/api/drops/${current.id}/decision`, {
@@ -3868,7 +3868,6 @@ async function decide(
         else if (advanced < 0 && decisions.value?.length === 1 && !inboxStep) decisionCollapsed.value = true
       }
       if (draftScope.value) {
-        const finished = currentPicks.value.every((pick, i) => (i === index ? optimistic : pick))
         const id = await inboxDelivery.enqueue(
           `decision:${current.id}:${made.id}`,
           {
@@ -3894,7 +3893,7 @@ async function decide(
             .filter((image) => image.id.startsWith("pending-"))
             .map((image) => image.url),
         )
-        report?.(finished, id)
+        report?.(optimistic ? id : undefined)
         return onSaved?.(true)
       }
       const { files = [], ...fields } = value
@@ -3973,7 +3972,7 @@ async function editAnswerMessage(index: number, id: string, body: string, mentio
       method: "PATCH",
       body: { body: words, mentions },
     })
-    if (saved.pick === null) report?.(false)
+    if (saved.pick === null) report?.()
     if (saved.thread && saved.pick !== undefined)
       setAnswer(
         current,
