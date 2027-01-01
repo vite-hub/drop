@@ -195,6 +195,36 @@ test("the thread button on a Human only block starts a thread about it, then ope
   await page.close()
 })
 
+test("Box and Draw never make the page scroll further than it did", async () => {
+  for (const width of [1000, 390]) {
+    const { page, frame } = await open()
+    await page.setViewportSize({ width, height: 600 })
+    const size = () =>
+      frame.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.scrollHeight, innerWidth])
+    const before = await size()
+    assert.ok(before[0] <= before[2], JSON.stringify(before))
+    await page.evaluate(() => window.toFrame({ type: "draft-tools", on: true, comments: true }))
+    for (const tool of ["comment", "mark"]) {
+      await page.evaluate((tool) => window.toFrame({ type: "tool", tool, clickComments: true }), tool)
+      await page.waitForFunction((tool) => window.posts.some((m) => m.type === "tool" && m.tool === tool), tool)
+      for (const [x, y] of [
+        [width / 2, 60],
+        [width - 2, 300],
+        [width / 2, 598],
+      ]) {
+        await page.mouse.move(x, y)
+        assert.deepEqual(await size(), before, `${tool} at ${width}px`)
+      }
+    }
+    await page.mouse.move(40, 20)
+    await page.mouse.down()
+    await page.mouse.move(width + 30, 640, { steps: 4 })
+    assert.deepEqual(await size(), before, `drawing past the edge at ${width}px`)
+    await page.mouse.up()
+    await page.close()
+  }
+}, 20_000)
+
 test("Human only in the right-click menu opens a block under the paragraph at the pointer", async () => {
   const { page, frame, nextPost } = await open()
   const at = await frame.locator("p", { hasText: "Packing list" }).boundingBox()
