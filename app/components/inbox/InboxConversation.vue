@@ -142,7 +142,7 @@ async function submit() {
       </li>
     </ol>
     <div v-for="row in queued" :key="row.key" class="rounded-lg bg-elevated p-3 text-sm">
-      <p class="whitespace-pre-wrap">{{ row.text }}</p>
+      <MessageMarkdown :body="row.text" />
       <p class="text-xs text-muted" role="status">{{ row.error || (row.paused ? "Sign in to send" : "Pending") }}</p>
     </div>
     <p v-if="draftError" class="text-sm text-error" role="alert">Couldn't save your draft. Copy it before leaving.</p>
