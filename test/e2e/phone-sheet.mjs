@@ -130,7 +130,9 @@ await loads(guest, "signed out", `/d/${drop.id}`, guest.getByRole("button", { na
 ])
 const manifest = JSON.parse(await readFile(new URL("../../.output/public/manifest.json", import.meta.url), "utf8"))
 for (const chunk of Object.values(manifest)) {
-  if (["dashboard", "docs", "SiteModal", "FolderModal", "MoveModal", "ReleaseModal"].includes(chunk.name))
+  if (
+    ["dashboard", "docs", "SearchPalette", "SiteModal", "FolderModal", "MoveModal", "ReleaseModal"].includes(chunk.name)
+  )
     check(!requested.has(`/${chunk.file}`), `signed out: reading a doc skips ${chunk.name}`)
 }
 await guests.close()
@@ -139,7 +141,11 @@ await context.addInitScript(watchLoad)
 const page = await context.newPage()
 const shot = async (name) => process.env.SHOTS && (await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` }))
 const lip = page.locator("[data-phone-lip]")
+const inboxRequests = new Set()
+page.on("request", (request) => inboxRequests.add(new URL(request.url()).pathname))
 await loads(page, "in Inbox", `/inbox?drop=${drop.id}`, lip, ["bar"])
+const palette = Object.values(manifest).find((chunk) => chunk.name === "SearchPalette")
+check(palette && inboxRequests.has(`/${palette.file}`), "Inbox prefetches search before the palette opens")
 await loads(page, "signed in", `/drops/${drop.id}`, lip, ["bar"])
 await shot("1-rest")
 
