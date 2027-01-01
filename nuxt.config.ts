@@ -476,13 +476,22 @@ export default defineNuxtConfig({
     "build:manifest"(manifest) {
       const dashboard = (manifest["layouts/dashboard.vue"] ??= { file: "" })
       const workspace = new Set(dashboard.dynamicImports)
+      const dialogs = new Set([
+        "components/SearchPalette.vue",
+        "components/SiteModal.vue",
+        "components/FolderModal.vue",
+        "components/MoveModal.vue",
+        "components/ReleaseModal.vue",
+      ])
       workspace.add("components/SearchPalette.vue")
       for (const chunk of Object.values(manifest)) {
         if (!chunk.isEntry || !chunk.dynamicImports) continue
-        for (const id of chunk.dynamicImports) {
-          if (id.endsWith("Modal.vue")) workspace.add(id)
-        }
-        chunk.dynamicImports = chunk.dynamicImports.filter((id) => id === "components/ConfirmModal.vue")
+        chunk.dynamicImports = chunk.dynamicImports.filter((id) => {
+          if (id === "layouts/dashboard.vue" || id === "layouts/docs.vue") return false
+          if (!dialogs.has(id)) return true
+          workspace.add(id)
+          return false
+        })
       }
       dashboard.dynamicImports = [...workspace]
     },
