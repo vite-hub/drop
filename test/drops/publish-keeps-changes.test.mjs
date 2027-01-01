@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { beforeEach, test } from "vite-plus/test"
 import { insertDrop, migrate, reset, sql, state, who } from "../cost/harness.mjs"
 const { updateDrop } = await import("../../server/utils/drop-update.ts")
-const { createDocDrop, findDrop, publishApp } = await import("../../server/utils/drops.ts")
+const { createDocDrop, findDrop, publishApp, toSummary } = await import("../../server/utils/drops.ts")
 
 const { put } = state.blob
 migrate()
@@ -54,6 +54,34 @@ test("a publish takes the title from its new heading when nobody renamed the doc
   const { id } = await kinds.doc.first()
   await kinds.doc.next(id)
   assert.equal(sql.prepare("SELECT title FROM drops WHERE id = ?").get(id).title, "New plan")
+})
+
+test("the link of a doc started in the app follows its heading as someone types it", async () => {
+  const { id } = await doc("", { filename: "untitled.md", title: "Untitled doc" })
+  const link = async () => toSummary(await findDrop(id)).slug
+  assert.equal(await link(), "untitled-doc")
+  await updateDrop(await findDrop(id), who, { folder: "box" })
+  for (const [text, slug] of [
+    ["# Max", "max"],
+    ["# Maxi's secretary\n\nHi", "maxi-s-secretary"],
+  ]) {
+    const { version, blobKey } = await findDrop(id)
+    const live = { documentId: `${id}/1`, digest: blobKey, editorCount: 1 }
+    await doc(text, { filename: "untitled.md", supersedes: id, base: version, live })
+    assert.equal(await link(), slug)
+  }
+})
+
+test("a board started in the app takes its link from the name it gets, even after a save", async () => {
+  const board = (extra) =>
+    createDocDrop(who, {
+      filename: "board.excalidraw",
+      bytes: new TextEncoder().encode('{"type":"excalidraw","elements":[]}'),
+      ...extra,
+    })
+  const { id } = await board({ title: "Untitled board" })
+  await board({ supersedes: id })
+  assert.equal((await updateDrop(await findDrop(id), who, { title: "Launch map" })).slug, "launch-map")
 })
 
 test("publishing an app keeps an approval made during upload", async () => {
