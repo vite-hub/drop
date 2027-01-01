@@ -286,6 +286,7 @@ function toggleChat() {
 }
 function hideComments() {
   if (popover.value?.type === "thread") popover.value = null
+  if (chatBeside.value) commentMode.value = false
   const keepDrawing = chatBeside.value && marking.value
   commentsOpen.value = false
   if (!keepDrawing) tool.value = "browse"
@@ -4357,7 +4358,7 @@ function folderKey(key: string) {
 }
 function frameShortcut(key: string, under?: ViewerTool) {
   if (isApp.value && (under ?? "browse") === "browse") return false
-  if (key === "r" || (key === "c" && under !== undefined)) {
+  if (key === "v" || key === "r" || (key === "c" && under !== undefined)) {
     viewerShortcuts[key]?.()
     return true
   }
