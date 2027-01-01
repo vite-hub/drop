@@ -1,5 +1,6 @@
 import { createMarkdownExit } from "markdown-exit"
 import { h, type VNodeChild } from "vue"
+import { plainLine, splitMarkdownLead } from "../../../shared/markdown-lead"
 import { type MentionedName, mentionText } from "./mention-text"
 
 const markdown = createMarkdownExit({ html: false, breaks: true, linkify: true }).disable("image")
@@ -10,6 +11,22 @@ markdown.validateLink = (href) => {
   } catch {
     return false
   }
+}
+
+export function inboxDropPreview(title: string, content?: string, excerpt?: string) {
+  const { body, rawHeadline, rest } = splitMarkdownLead(content ?? "")
+  const inline = rawHeadline && markdown.parseInline(rawHeadline, {})[0]?.children
+  const heading = inline && plainLine(inline.map((token) => token.content).join(""))
+  const source = heading === plainLine(title) ? rest.replace(/^(?:\r?\n)+/, "") : body
+  const preview = source || excerpt || ""
+  if (preview.length <= 3000) {
+    const tokens = markdown.parse(preview)
+    if (tokens.length === 3 && (tokens[0]?.type === "paragraph_open" || tokens[0]?.type === "heading_open")) {
+      const text = tokens[1]?.children?.map((token) => (token.tag === "br" ? " " : token.content)).join("")
+      if (text && plainLine(text) === plainLine(title)) return title
+    }
+  }
+  return preview.slice(0, 3000)
 }
 
 const tags = new Set([
@@ -38,7 +55,7 @@ const tags = new Set([
 
 type Tokens = ReturnType<typeof markdown.parse>
 
-function renderTokens(tokens: Tokens, names?: readonly MentionedName[]): VNodeChild[] {
+function renderTokens(tokens: Tokens, names?: readonly MentionedName[], baseUrl?: string): VNodeChild[] {
   const children: VNodeChild[] = []
   const stack = [children]
   for (const token of tokens) {
@@ -46,15 +63,17 @@ function renderTokens(tokens: Tokens, names?: readonly MentionedName[]): VNodeCh
     if (token.hidden) continue
     if (token.nesting === 1 && tags.has(token.tag)) {
       const nested: VNodeChild[] = []
-      const href = token.tag === "a" ? token.attrGet("href") : null
+      const raw = token.tag === "a" ? token.attrGet("href") : null
       const start = token.tag === "ol" ? token.attrGet("start") : null
-      const props = href && markdown.validateLink(href) ? { href } : start ? { start: Number(start) } : null
+      const href = raw && baseUrl ? URL.parse(raw, baseUrl)?.href : raw
+      const away = href && /^(https?:|\/\/)/i.test(href) ? { target: "_blank", rel: "noopener noreferrer" } : null
+      const props = href && markdown.validateLink(href) ? { href, ...away } : start ? { start: Number(start) } : null
       current.push(h(token.tag, props, nested))
       stack.push(nested)
     } else if (token.nesting === -1 && tags.has(token.tag)) {
       stack.pop()
     } else if (token.type === "inline" && token.children) {
-      current.push(...renderTokens(token.children, names))
+      current.push(...renderTokens(token.children, names, baseUrl))
     } else if (token.type === "softbreak" || token.type === "hardbreak") {
       current.push(h("br"))
     } else if (token.type === "code_inline") {
@@ -70,6 +89,6 @@ function renderTokens(tokens: Tokens, names?: readonly MentionedName[]): VNodeCh
   return children
 }
 
-export const QuestionMarkdown = (props: { body: string; names?: readonly MentionedName[] }) =>
-  h("div", { class: "reply-markdown" }, renderTokens(markdown.parse(props.body), props.names))
-QuestionMarkdown.props = ["body", "names"]
+export const QuestionMarkdown = (props: { body: string; names?: readonly MentionedName[]; baseUrl?: string }) =>
+  h("div", { class: "reply-markdown" }, renderTokens(markdown.parse(props.body), props.names, props.baseUrl))
+QuestionMarkdown.props = ["body", "names", "baseUrl"]

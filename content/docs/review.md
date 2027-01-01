@@ -206,6 +206,8 @@ Shares stay as set until changed by you, an admin, or an agent (public links do 
 
 Open **Inbox** from the Drops list or document toolbar for `@` mentions, comment replies, followed folder/site comments, direct messages, agent review notices, and release notices. Also available over MCP and [`drop-inbox`](/docs/agents#inbox-cli); see [The Inbox](/docs/agents#inbox).
 
+Reply, comment or answer a card's questions in the Inbox and it moves to **Done** a few seconds after you go to another item. Go back to it before then to keep it, or press :kbd[⌘Z] to restore it. A card with several questions waits until you have answered them all, unless you comment on it.
+
 Beside a card, the panel opens on **Chat**. **Details** has its folder, pin and link, who can open it, its width and lifetime, what the drop is, and **Move to Trash**; **Activity** has its versions. Right-click the document for **Share**, **Copy link**, **Marker**, **Rulers and guides** and **Zen mode**. Links, fields and selected text keep the browser's own menu.
 
 ## Who's here {#presence}
