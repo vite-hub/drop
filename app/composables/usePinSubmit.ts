@@ -16,6 +16,7 @@ export interface PinSubmitOptions {
     clear: () => void
   }
   page: () => string | undefined
+  restoreShot: (file: File) => void
   shown: () => File | null
   shotFor: (id: number | undefined) => Promise<File | null>
   ready: () => boolean
@@ -73,12 +74,14 @@ export function usePinSubmit(options: PinSubmitOptions) {
         return
       if (arrived && picked.length < MAX_COMMENT_IMAGES) picked.push(arrived)
     }
-    send(open, body, picked, tagged)
+    void send(open, body, picked, tagged)
   }
 
-  function send(open: NewComment, body: string, picked: File[], mentions: string[]) {
+  async function send(open: NewComment, body: string, picked: File[], mentions: string[]) {
+    const scope = draft.scope.value
+    const shown = options.shown()
     const deferredFiles =
-      open.shot === undefined || options.shown() || picked.length >= MAX_COMMENT_IMAGES
+      open.shot === undefined || shown || picked.length >= MAX_COMMENT_IMAGES
         ? undefined
         : options.shotFor(open.shot).then((shot) => (shot ? [shot] : []))
     const page = options.page()
@@ -87,23 +90,14 @@ export function usePinSubmit(options: PinSubmitOptions) {
     draft.mentions.value = []
     popover.value = null
     options.closed()
-    void kept(open, options.addComment(place, body, picked, mentions, deferredFiles), body, picked, mentions)
-  }
-
-  async function kept(
-    open: NewComment,
-    sending: Promise<Sent<DropComment>>,
-    body: string,
-    picked: File[],
-    mentions: string[],
-  ) {
-    const sent = await sending
+    const sent = await options.addComment(place, body, picked, mentions, deferredFiles)
     if ("value" in sent) return options.sent(sent.value.id)
-    if (popover.value || draft.body.value) return
+    if (draft.scope.value !== scope || popover.value || draft.body.value || draft.images.files.value.length) return
     draft.body.value = body
     draft.mentions.value = mentions
-    draft.images.add(picked)
     popover.value = open
+    draft.images.add(picked.filter((file) => file !== shown))
+    if (shown && picked.includes(shown)) options.restoreShot(shown)
     options.fail(sent.error)
   }
 

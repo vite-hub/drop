@@ -13,7 +13,7 @@ const {
   label?: string
   placeholder?: string
   deliver?: (body: string, files: File[], mentions: string[]) => Promise<Sent<unknown>>
-  draft?: Pick<NonNullable<ReturnType<typeof injectReviewDraft>>, "images" | "mentions">
+  draft?: Pick<NonNullable<ReturnType<typeof injectReviewDraft>>, "images" | "mentions" | "scope">
   pin?: (body: string, files: File[], mentions: string[]) => void
 }>()
 const body = defineModel<string>({ default: "" })
@@ -44,13 +44,14 @@ async function send(sent: CommentComposerSubmit) {
   }
   error.value = undefined
   if (pin) return pin(sent.body, sent.files, sent.mentions)
+  const scope = draft?.scope.value
   sending.value++
   body.value = ""
   mentions.value = []
   images.clear()
   try {
     const saved = await (deliver ?? addPageComment)(sent.body, sent.files, sent.mentions)
-    if ("value" in saved) return
+    if ("value" in saved || draft?.scope.value !== scope) return
     body.value = [sent.body, body.value].filter(Boolean).join("\n")
     mentions.value = [...new Set([...sent.mentions, ...mentions.value])]
     images.add(sent.files)
