@@ -156,7 +156,12 @@ defineExpose({ draft, draftError, focus, choose })
               role="img"
               :title="names(results[at]!.voters)"
             >
-              <ViewerChatFace v-for="(voter, n) in results[at]!.voters.slice(0, FACES)" :key="n" :speaker="voter" />
+              <ViewerChatFace
+                v-for="(voter, n) in results[at]!.voters.slice(0, FACES)"
+                :key="n"
+                small
+                :speaker="voter"
+              />
               <span v-if="results[at]!.voters.length > FACES">+{{ results[at]!.voters.length - FACES }}</span>
             </span>
             <span class="share">{{ results[at]!.share }}</span>
@@ -198,7 +203,7 @@ defineExpose({ draft, draftError, focus, choose })
     <div class="foot">
       <template v-if="early.length">
         <span :aria-label="names(early)" class="faces" role="img" :title="names(early)">
-          <ViewerChatFace v-for="(voter, n) in early.slice(0, FACES)" :key="n" :speaker="voter" />
+          <ViewerChatFace v-for="(voter, n) in early.slice(0, FACES)" :key="n" small :speaker="voter" />
           <span v-if="early.length > FACES">+{{ early.length - FACES }}</span>
         </span>
         <span class="answered">{{ early.length }} answered</span>
@@ -296,19 +301,16 @@ h4 {
   gap: 2px;
   align-items: center;
   color: var(--ui-text-muted);
-  font-size: 11px;
+  font-size: 12px;
 }
-.faces > :deep([class*="size-6"]) {
-  width: 17px;
-  height: 17px;
+.faces > :deep([class*="size-4"]) {
   background: light-dark(#fff, oklch(0.32 0 0));
-  font-size: 7px;
 }
 .detail {
   grid-column: 1 / -1;
   margin-top: 1px;
   color: var(--ui-text-muted);
-  font-size: 13px;
+  font-size: 14px;
   line-height: 18px;
 }
 .line {
@@ -342,7 +344,7 @@ h4 {
   width: 100%;
   min-height: 32px;
   margin-top: 4px;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 500;
   text-align: center;
 }

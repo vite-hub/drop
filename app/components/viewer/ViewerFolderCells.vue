@@ -45,16 +45,16 @@ const unseenLabel = (unseen: DropUnseen) =>
     <span
       v-if="linked"
       aria-label="Linked from another folder"
-      class="absolute -right-1 -bottom-1 grid size-3.5 place-items-center rounded-full bg-default text-muted ring-1 ring-default"
+      class="absolute -right-1 -bottom-1 grid size-4 place-items-center rounded-full bg-default text-muted ring-1 ring-default"
       data-linked
       title="Linked: it lives in another folder"
     >
-      <Icon name="i-mingcute-arrow-right-up-line" class="size-2.5" />
+      <Icon name="i-mingcute-link-line" class="size-3.5" />
     </span>
     <span
       v-if="item.unseen"
       :aria-label="unseenLabel(item.unseen)"
-      class="absolute -top-1 -right-1 min-w-3.5 rounded-full bg-primary px-1 text-center text-[9px] leading-3.5 font-semibold text-inverted tabular-nums ring-2 ring-(--ui-bg)"
+      class="absolute -top-1 -right-1 min-w-4 rounded-full bg-primary px-1 text-center text-2xs leading-4 font-semibold text-inverted tabular-nums ring-2 ring-(--ui-bg)"
       data-unseen
       :title="unseenLabel(item.unseen)"
       >{{ item.unseen.count }}</span

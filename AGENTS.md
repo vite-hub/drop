@@ -23,6 +23,11 @@ Reach for the shared part first (`app/components/ui`, `EmptyState`, `PageShell`)
 - **Disabled:** `opacity-50` and `cursor-not-allowed`.
 - **Rows in a `divide-y` box:** `px-4 py-3` on a page, `px-3 py-2.5` in a dialog, popover or narrow card. Links use `hover:bg-muted`.
 - **Nothing to show:** a whole empty view uses `EmptyState`, which says what to do next. An empty section gets one `text-sm text-muted` sentence and no box.
+- **Small text:** `text-sm` (14 px) for body text and controls, `text-xs` (12 px) for details, `text-2xs` (11 px) only for key hints, initials, pin numbers and `label-mono`. Nothing is smaller, so a circle of 20 px or less shows one initial. Document text keeps its own 15 px.
+- **Section headings:** `label-mono` above a list of things, `text-sm font-medium text-highlighted` above settings someone can change.
+- **Page titles:** `text-lg` or larger is always `font-semibold tracking-tight`.
+- **Icon sizes:** `size-3.5`, `size-4`, `size-5` or `size-6`. Use 3.5 beside 12 px text, 4 beside 14 px.
+- **Link and edit icons:** `arrow-right-up` goes to another site, `external-link` opens what is on screen in a new tab, `arrow-right` moves within Drop, `edit-2` renames, `pencil` edits.
 - **Spacing:** gaps of 1, 1.5, 2, 3, 4 or 6. Form fields `space-y-4`, page sections `mt-8`, page padding from `PageShell`.
 
 The landing page, `DropPreview` and `brainless` draw mock-ups at their own scale, so these rules skip them.

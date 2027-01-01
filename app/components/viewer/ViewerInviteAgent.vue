@@ -13,7 +13,7 @@ const agents = ["Claude", "Codex", "Cursor"].map((name) => knownAgent(name)!)
   <section class="flex items-center justify-between gap-4 border-t border-default p-4">
     <div>
       <h3 class="text-sm font-medium text-highlighted">Invite your agent</h3>
-      <p class="text-[13px]/4.5 text-muted">It signs in as you.</p>
+      <p class="text-sm text-muted">It signs in as you.</p>
     </div>
     <UiButton
       aria-live="polite"
@@ -30,7 +30,7 @@ const agents = ["Claude", "Codex", "Cursor"].map((name) => knownAgent(name)!)
             v-for="agent in agents"
             :key="agent.key"
             alt=""
-            class="size-4.5 max-w-none shrink-0 rounded-full bg-white ring-[1.5px] ring-(--ui-bg)"
+            class="size-4 max-w-none shrink-0 rounded-full bg-white ring-[1.5px] ring-(--ui-bg)"
             :src="agent.logo"
           />
         </span>
