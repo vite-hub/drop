@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { readFile } from "node:fs/promises"
 import { chromium } from "playwright"
 
 // DROP_URL=http://127.0.0.1:3027 node test/e2e/phone-sheet.mjs opens a doc on a phone, against a local Drop built for VPS
@@ -121,10 +122,17 @@ async function loads(page, who, path, ready, parts) {
 const guests = await browser.newContext({ isMobile: true, hasTouch: true, viewport: VIEWPORT, deviceScaleFactor: 2 })
 await guests.addInitScript(watchLoad)
 const guest = await guests.newPage()
+const requested = new Set()
+guest.on("request", (request) => requested.add(new URL(request.url()).pathname))
 await loads(guest, "signed out", `/d/${drop.id}`, guest.getByRole("button", { name: "Answer the question" }), [
   "bar",
   "pill",
 ])
+const manifest = JSON.parse(await readFile(new URL("../../.output/public/manifest.json", import.meta.url), "utf8"))
+for (const chunk of Object.values(manifest)) {
+  if (["dashboard", "docs", "SiteModal", "FolderModal", "MoveModal", "ReleaseModal"].includes(chunk.name))
+    check(!requested.has(`/${chunk.file}`), `signed out: reading a doc skips ${chunk.name}`)
+}
 await guests.close()
 
 await context.addInitScript(watchLoad)

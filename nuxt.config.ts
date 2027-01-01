@@ -473,6 +473,17 @@ export default defineNuxtConfig({
   },
 
   hooks: {
+    "build:manifest"(manifest) {
+      // Nuxt prefetches what the entry can load later on every page, so a shared link fetched the dashboard's dialogs.
+      // List them under the dashboard instead. Guests keep the one they can open.
+      const dashboard = (manifest["layouts/dashboard.vue"] ??= { file: "" })
+      for (const chunk of Object.values(manifest)) {
+        if (!chunk.isEntry || !chunk.dynamicImports) continue
+        const dialogs = chunk.dynamicImports.filter((id) => id.endsWith("Modal.vue"))
+        dashboard.dynamicImports = [...(dashboard.dynamicImports ?? []), ...dialogs]
+        chunk.dynamicImports = dialogs.filter((id) => id === "components/ConfirmModal.vue")
+      }
+    },
     "nitro:config": function (config) {
       config.errorHandler = [contentErrorHandler, ...[config.errorHandler ?? []].flat()]
     },
