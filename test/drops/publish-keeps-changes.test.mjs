@@ -69,6 +69,7 @@ test("the link of a doc started in the app follows its heading as someone types 
     const live = { documentId: `${id}/1`, digest: blobKey, editorCount: 1 }
     await doc(text, { filename: "untitled.md", supersedes: id, base: version, live })
     assert.equal(await link(), slug)
+    if (slug === "max") await updateDrop(await findDrop(id), who, { folder: null })
   }
 })
 

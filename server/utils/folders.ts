@@ -2,7 +2,7 @@ import { and, desc, eq, isNull } from "drizzle-orm"
 import { type H3Event, HTTPError } from "vite-hub/server"
 import { db } from "vite-hub/database"
 import { arrangeFolder, placeInFolder, type Position } from "#shared/folder-order"
-import { isUntitled, newLink, slugify } from "#shared/links"
+import { newLink, slugify } from "#shared/links"
 import { MAX_DEPTH } from "#shared/nodes"
 import { isPublic, type Share } from "#shared/share"
 import { drops } from "../databases/default/index"
@@ -176,10 +176,7 @@ export async function moveNode(drop: DropRow, target: DropRow | null) {
   if ((target?.id ?? null) === drop.parentId) return
   const now = Date.now()
   const own = drop.raw ?? drop
-  const slug =
-    !own.slug && isUntitled(own.title)
-      ? null
-      : await uniqueSlug(target?.id ?? null, own.slug ?? slugify(own.title), own.id)
+  const slug = own.slug === null ? null : await uniqueSlug(target?.id ?? null, own.slug, own.id)
   const life = target ? {} : { lifetime: drop.lifetime, keepReason: drop.keepReason, lastAccessedAt: now }
   const move = db
     .update(drops)
