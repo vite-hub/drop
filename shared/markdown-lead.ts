@@ -12,9 +12,10 @@ export const plainLine = (text: string) => text.replace(/\s+/g, " ").trim()
 export function splitMarkdownLead(source: string) {
   const { body } = splitFrontmatter(source.replace(/^\uFEFF/, ""))
   const heading = /^(?:[ \t]*(?:\r\n?|\n))* {0,3}#(?=[ \t\r\n]|$)([^\r\n]*)(?:\r\n?|\n|$)/.exec(body)
+  const rawHeadline = heading?.[1]?.replace(/[ \t]+#+[ \t]*$/, "").trim()
   return {
-    rawHeadline: heading?.[1]?.trim(),
-    headline: heading && plainLine(markdownBodyText(heading[1]!.replace(/[ \t]+#+[ \t]*$/, ""))),
+    rawHeadline,
+    headline: heading && plainLine(markdownBodyText(rawHeadline!)),
     body,
     rest: heading ? body.slice(heading[0].length) : body,
   }

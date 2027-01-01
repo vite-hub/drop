@@ -30,16 +30,21 @@ export function useInboxWindow(rows: Ref<InboxItem[]>, selected: Ref<string | un
     const owner = account()
     const version = Number(v) || undefined
     const reads: AdjacentQuery[] = []
-    function add<T>(key: string, fetch: (signal: AbortSignal) => Promise<T>, show?: (data: T) => void) {
+    function add<T>(
+      key: string,
+      fetch: (signal: AbortSignal) => Promise<T>,
+      show?: (data: T, active: () => boolean) => unknown,
+    ) {
       reads.push({
         key,
         async load(signal) {
           const current = prefetchedSession()
           if (!current() || !owner || account() !== owner || signal.aborted) return
           const data = await prepareInboxRead(key, () => fetch(signal))
-          if (!data || !current() || signal.aborted || account() !== owner) return
+          const valid = () => current() && !signal.aborted && account() === owner
+          if (!data || !valid()) return
           // SAFETY: the foreground and speculative readers share a key and response type.
-          show?.(data as T)
+          await show?.(data as T, valid)
         },
       })
     }
@@ -62,8 +67,10 @@ export function useInboxWindow(rows: Ref<InboxItem[]>, selected: Ref<string | un
       add(
         prefetchedDropKey(keys.drop(drop, version)),
         (signal) => readDropDetail(drop, version, undefined, "low", signal),
-        (detail) => {
-          if (detail.kind !== "markdown" || detail.contentOrigin) return
+        async (detail, valid) => {
+          if (import.meta.server || detail.kind !== "markdown" || detail.contentOrigin) return
+          const { inboxDropPreview } = await import("~/components/viewer/question-markdown")
+          if (!valid()) return
           excerpts.set(item.id, [inboxDropPreview(item.drop?.title || item.subject, detail.content, detail.excerpt)])
           near.set(item.id, detail)
           if (near.size > 6) {

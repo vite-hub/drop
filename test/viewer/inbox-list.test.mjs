@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { test, vi } from "vite-plus/test"
+import { inboxDropPreview } from "../../app/components/viewer/question-markdown.ts"
 import { inboxSnoozeOptions } from "../../app/utils/inbox-snooze.ts"
 import {
   conversationNeedsRefresh,
@@ -7,7 +8,6 @@ import {
   inboxDayLabel,
   inboxDropTarget,
   inboxGroups,
-  inboxDropPreview,
   inboxPreview,
   inboxPreviewBodies,
   inboxQuery,
@@ -330,6 +330,8 @@ test("drop previews keep Markdown after frontmatter and a repeated title", () =>
   assert.equal(inboxDropPreview("Plan", `# **Plan**\n\n${body}`), body)
   assert.equal(inboxDropPreview("plan_v2", `# plan_v2\n\n${body}`), body)
   assert.equal(inboxDropPreview("Plan", `# Plan #\r\n\r\n${body}`), body)
+  assert.equal(inboxDropPreview("Plan", "# 1. Plan\nText"), "# 1. Plan\nText")
+  assert.equal(inboxDropPreview("plan_v2", `# **plan_v2**\n\n${body}`), body)
   assert.equal(inboxDropPreview("Plan", "# Details\nText"), "# Details\nText")
   assert.equal(inboxDropPreview("Plan", undefined, "Summary"), "Summary")
   assert.equal(inboxDropPreview("Plan", "a".repeat(3001)).length, 3000)

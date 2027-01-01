@@ -1,5 +1,6 @@
 import { createMarkdownExit } from "markdown-exit"
 import { h, type VNodeChild } from "vue"
+import { plainLine, splitMarkdownLead } from "../../../shared/markdown-lead"
 import { type MentionedName, mentionText } from "./mention-text"
 
 const markdown = createMarkdownExit({ html: false, breaks: true, linkify: true }).disable("image")
@@ -10,6 +11,14 @@ markdown.validateLink = (href) => {
   } catch {
     return false
   }
+}
+
+export function inboxDropPreview(title: string, content?: string, excerpt?: string) {
+  const { body, rawHeadline, rest } = splitMarkdownLead(content ?? "")
+  const inline = rawHeadline && markdown.parseInline(rawHeadline, {})[0]?.children
+  const heading = inline && plainLine(inline.map((token) => token.content).join(""))
+  const source = heading === title ? rest.replace(/^(?:\r?\n)+/, "") : body
+  return (source || excerpt || "").slice(0, 3000)
 }
 
 const tags = new Set([
