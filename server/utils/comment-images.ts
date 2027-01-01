@@ -129,6 +129,7 @@ export function imageDrop(
         .replace(/^-|-$/g, "") || "image",
     share: "private",
     publicUntil: null,
+    followsTitle: false,
     teamFolder: false,
     shareReview: null,
     quarantinedAt: null,

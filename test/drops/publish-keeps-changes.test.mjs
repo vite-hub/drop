@@ -69,7 +69,10 @@ test("the link of a doc started in the app follows its heading as someone types 
     const live = { documentId: `${id}/1`, digest: blobKey, editorCount: 1 }
     await doc(text, { filename: "untitled.md", supersedes: id, base: version, live })
     assert.equal(await link(), slug)
-    if (slug === "max") await updateDrop(await findDrop(id), who, { folder: null })
+    if (slug === "max") {
+      await doc(text, { supersedes: id })
+      await updateDrop(await findDrop(id), who, { folder: null })
+    }
   }
 })
 
@@ -96,4 +99,18 @@ test("publishing an app keeps an approval made during upload", async () => {
   const saved = await kinds.app.next(id)
   assert.equal(sql.prepare("SELECT share_review FROM drops WHERE id = ?").get(id).share_review, null)
   assert.equal(saved.shareReview, null)
+})
+
+test("a title-derived link stays unique after moving, renaming and publishing", async () => {
+  insertDrop("legacy", { parent_id: "box", title: "Notes", slug: null })
+  const { id } = await doc("", { title: "Untitled doc" })
+  const change = async (body) => (await updateDrop(await findDrop(id), who, body)).slug
+  await change({ title: "Notes" })
+  assert.equal(await change({ folder: "box" }), "notes-2")
+  assert.equal(await change({ title: "Plan" }), "plan")
+  assert.equal(await change({ title: "Notes" }), "notes-2")
+  await doc("# Notes", { supersedes: id, title: "Notes" })
+  assert.equal((await findDrop(id)).slug, "notes-2")
+  assert.equal(await change({ slug: "chosen" }), "chosen")
+  assert.equal(await change({ title: "Other" }), "chosen")
 })

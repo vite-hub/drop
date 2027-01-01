@@ -1,6 +1,6 @@
-import { and, desc, eq, inArray, isNull, ne, type SQL, sql } from "drizzle-orm"
+import { and, desc, eq, inArray, isNull, ne, or, type SQL, sql } from "drizzle-orm"
 import { chunkParameters, db } from "vite-hub/database"
-import { MAX_SLUG } from "#shared/links"
+import { MAX_SLUG, slugify } from "#shared/links"
 import { MAX_DEPTH } from "#shared/nodes"
 import { LINK_EDITABLE, type Share, SHARE_RANK } from "#shared/share"
 import { drops } from "../databases/default/index"
@@ -180,20 +180,23 @@ export async function uniqueSlug(parentId: string | null, slug: string, id?: str
       return `${slug.slice(0, MAX_SLUG - suffix.length).replace(/-+$/, "")}${suffix}`
     })
     const siblings = await db
-      .select({ slug: drops.slug })
+      .select({ slug: drops.slug, title: drops.title })
       .from(drops)
       .where(
         and(
           eq(drops.parentId, parentId),
           isNull(drops.trashedAt),
           id ? ne(drops.id, id) : undefined,
-          inArray(
-            drops.slug,
-            start === 1 ? candidates : sql`(SELECT value FROM json_each(${JSON.stringify(candidates)}))`,
+          or(
+            isNull(drops.slug),
+            inArray(
+              drops.slug,
+              start === 1 ? candidates : sql`(SELECT value FROM json_each(${JSON.stringify(candidates)}))`,
+            ),
           ),
         ),
       )
-    const taken = new Set(siblings.map((row) => row.slug))
+    const taken = new Set(siblings.map((row) => row.slug ?? slugify(row.title)))
     const available = candidates.find((candidate) => !taken.has(candidate))
     if (available) return available
     start += batchSize

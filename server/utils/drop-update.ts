@@ -122,7 +122,12 @@ export async function updateDrop(found: DropRow, who: Identity, { agent, ...body
       : {}
   if (body.lifetime !== undefined)
     await requireKeepSlot(moved.ownerId, { lifetime: body.lifetime }, moved.lifetime === "keep", !moved.parentId)
-  const slug = body.slug !== undefined ? { slug: await uniqueSlug(moved.parentId, slugify(body.slug), own.id) } : {}
+  const slug =
+    body.slug !== undefined
+      ? { slug: await uniqueSlug(moved.parentId, slugify(body.slug), own.id), followsTitle: false }
+      : body.title !== undefined && (own.followsTitle || own.slug === null)
+        ? { slug: await uniqueSlug(moved.parentId, slugify(body.title), own.id), followsTitle: true }
+        : {}
   const change = { ...share, ...life, ...slug, ...title }
   let drop = found
   if (restoring) {

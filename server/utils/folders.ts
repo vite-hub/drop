@@ -131,6 +131,7 @@ export async function createFolder(
       slug,
       share,
       publicUntil: null,
+      followsTitle: false,
       teamFolder: team,
       teamId,
       shareReview: isPublic(share) ? await shareReviewFor(ownerId, event) : null,
@@ -176,11 +177,21 @@ export async function moveNode(drop: DropRow, target: DropRow | null) {
   if ((target?.id ?? null) === drop.parentId) return
   const now = Date.now()
   const own = drop.raw ?? drop
-  const slug = own.slug === null ? null : await uniqueSlug(target?.id ?? null, own.slug, own.id)
+  const slug = await uniqueSlug(
+    target?.id ?? null,
+    own.followsTitle || own.slug === null ? slugify(own.title) : own.slug,
+    own.id,
+  )
   const life = target ? {} : { lifetime: drop.lifetime, keepReason: drop.keepReason, lastAccessedAt: now }
   const move = db
     .update(drops)
-    .set({ parentId: target?.id ?? null, slug, placedAt: await nextPlacedAt(target?.id, now), ...life })
+    .set({
+      parentId: target?.id ?? null,
+      slug,
+      followsTitle: own.followsTitle || own.slug === null,
+      placedAt: await nextPlacedAt(target?.id, now),
+      ...life,
+    })
     .where(eq(drops.id, drop.id))
   await db.batch([move, ...(target ? [touchFolder(target.id, now)] : [])])
 }

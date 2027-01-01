@@ -534,6 +534,7 @@ const reviewDropColumns = {
   kind: drops.kind,
   title: drops.title,
   slug: drops.slug,
+  followsTitle: drops.followsTitle,
   blobKey: drops.blobKey,
   share: drops.share,
   teamFolder: drops.teamFolder,
