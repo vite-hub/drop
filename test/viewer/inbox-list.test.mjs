@@ -332,6 +332,7 @@ test("swipe previews omit a title-only task before and after loading its Markdow
   assert.deepEqual(inboxSwipeBodies(task, ["Plan\nDetails"]), ["Plan\nDetails"])
   assert.deepEqual(inboxSwipeBodies(task, [inboxDropPreview("Plan", "# **Plan**")]), [])
   assert.deepEqual(inboxSwipeBodies(task, [inboxDropPreview("Plan", "**Plan**")]), [])
+  assert.deepEqual(inboxSwipeBodies(task, [inboxDropPreview("Plan", "## Plan")]), [])
   const expanded = "**Plan**\n\nDetails"
   assert.equal(inboxDropPreview("Plan", expanded), expanded)
   assert.deepEqual(inboxSwipeBodies(task, ["Details"]), ["Details"])

@@ -21,7 +21,7 @@ export function inboxDropPreview(title: string, content?: string, excerpt?: stri
   const preview = source || excerpt || ""
   if (preview.length <= 3000) {
     const tokens = markdown.parse(preview)
-    if (tokens.length === 3 && tokens[0]?.type === "paragraph_open") {
+    if (tokens.length === 3 && (tokens[0]?.type === "paragraph_open" || tokens[0]?.type === "heading_open")) {
       const text = tokens[1]?.children?.map((token) => (token.tag === "br" ? " " : token.content)).join("")
       if (text && plainLine(text) === plainLine(title)) return title
     }
