@@ -1,11 +1,6 @@
-import { splitFrontmatter } from "#shared/frontmatter"
+import { markdownBodyText, splitMarkdownLead } from "#shared/markdown-lead"
 
-export const markdownBodyText = (body: string) =>
-  body
-    .replace(/<!--[\s\S]*?-->/g, " ")
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/^\s{0,3}(?:#{1,6}|>+|[-*+]|\d+[.)]|`{3,}\w*|~{3,}\w*)\s?/gm, "")
-    .replace(/[*_~`|]+/g, " ")
+export { markdownBodyText, plainLine } from "#shared/markdown-lead"
 
 export const EXCERPT_LENGTH = 200
 
@@ -23,13 +18,7 @@ export const clip = (text: string, length: number) => {
 
 export const excerptOf = (text: string) => clip(text, EXCERPT_LENGTH) || undefined
 
-export const plainLine = (text: string) => text.replace(/\s+/g, " ").trim()
-
 export function markdownLead(source: string) {
-  const { body } = splitFrontmatter(source.replace(/^\uFEFF/, ""))
-  const heading = /^(?:[ \t]*(?:\r\n?|\n))* {0,3}#(?=[ \t\r\n]|$)([^\r\n]*)(?:\r\n?|\n|$)/.exec(body)
-  return {
-    headline: heading && plainLine(markdownBodyText(heading[1]!.replace(/[ \t]+#+[ \t]*$/, ""))),
-    rest: markdownBodyText(heading ? body.slice(heading[0].length) : body),
-  }
+  const { headline, rest } = splitMarkdownLead(source)
+  return { headline, rest: markdownBodyText(rest) }
 }

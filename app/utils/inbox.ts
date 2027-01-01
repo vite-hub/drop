@@ -1,6 +1,6 @@
 import type { InboxSwipe } from "~/composables/useInboxSwipe"
-import { splitFrontmatter } from "../../shared/frontmatter"
 import { inboxSummary, inboxVersion, type InboxItem } from "../../shared/inbox"
+import { splitMarkdownLead } from "../../shared/markdown-lead"
 
 export type InboxGroup = {
   key: string
@@ -22,9 +22,8 @@ const VERBS: Record<InboxItem["kind"], string> = {
 export const inboxVerb = (item: InboxItem) => VERBS[item.kind]
 
 export function inboxDropPreview(title: string, content?: string, excerpt?: string) {
-  const { body } = splitFrontmatter(content ?? "")
-  const heading = /^#([ \t][^\r\n]*)(?:\r?\n)*/.exec(body)
-  const source = heading && heading[1]?.trim() === title ? body.slice(heading[0].length) : body
+  const { body, headline, rawHeadline, rest } = splitMarkdownLead(content ?? "")
+  const source = headline === title || rawHeadline === title ? rest.replace(/^(?:\r?\n)+/, "") : body
   return (source || excerpt || "").slice(0, 3000)
 }
 

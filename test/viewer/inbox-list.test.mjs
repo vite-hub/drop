@@ -327,6 +327,9 @@ test("swipe previews keep the last three Markdown bodies separate within the exc
 test("drop previews keep Markdown after frontmatter and a repeated title", () => {
   const body = "- **First**\n- [Second](https://example.com)"
   assert.equal(inboxDropPreview("Plan", `---\ntitle: Plan\n---\n# Plan\n\n${body}`, "First Second"), body)
+  assert.equal(inboxDropPreview("Plan", `# **Plan**\n\n${body}`), body)
+  assert.equal(inboxDropPreview("plan_v2", `# plan_v2\n\n${body}`), body)
+  assert.equal(inboxDropPreview("Plan", `# Plan #\r\n\r\n${body}`), body)
   assert.equal(inboxDropPreview("Plan", "# Details\nText"), "# Details\nText")
   assert.equal(inboxDropPreview("Plan", undefined, "Summary"), "Summary")
   assert.equal(inboxDropPreview("Plan", "a".repeat(3001)).length, 3000)
