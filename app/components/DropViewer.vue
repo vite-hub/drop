@@ -183,7 +183,7 @@ const panelTab = ref<PanelTab>("comments")
 const inboxPanel = computed(() => inInbox.value && chatAvailable.value && !trashed.value)
 const chatOpened = ref(false)
 onMounted(() => {
-  if (!chatAvailable.value) return
+  if (!import.meta.client || !chatAvailable.value) return
   void import("~/components/viewer/ViewerChat.vue").catch((error: unknown) => reportClientError("chat-preload", error))
 })
 const listShown = computed(() => commentsOpen.value && panelTab.value === "comments")
@@ -5431,58 +5431,60 @@ watch(
       />
     </template>
     <template #chat>
-      <LazyViewerChat
-        v-if="chatOpened"
-        v-show="!phone || chatShown || !reviewTab"
-        :key="drop.id"
-        ref="chatRef"
-        v-model:shown="shownQuestion"
-        :asked-at="decisionsAskedAt"
-        :asker="droppedBy"
-        :busy="deciding"
-        :comments="comments"
-        :decisions="decisions ?? []"
-        :draft-scope="draftScope"
-        :owner="drop.isOwner"
-        :picks="currentPicks"
-        :readonly="!canDecide"
-        :variants="variants?.variants"
-        :version="drop.version"
-        @answer="decide"
-        @draft-change="trackPageDraft"
-        @edit="editAnswerMessage"
-        :pick="pickNote"
-        :pin="chatPick ? submit : undefined"
-        @open-comment="showPlace"
-        @resolve="resolveQuestionThread"
-        @unpick="popover = null"
-      >
-        <template v-if="pickModes.length" #tray>
-          <ViewerChatTray
-            :finishing="annotations.finishing.value"
-            :marks="annotations.marks.value"
-            :mode="pickMode"
-            :moves="annotations.moves"
-            :pen="pen"
-            :tools="pickModes"
-            @color="colorMark"
-            @done="attachPick"
-            @mode="pickWith"
-            @redo="stepMove('redo')"
-            @reset="resetDesign"
-            @undo="marking ? undoMark() : stepMove('undo')"
-          />
-        </template>
-        <template #agent-mentions="{ activity }">
-          <LazyViewerAgentMentions
-            v-if="me && chatShown"
-            :key="me.id"
-            :user-id="me.id"
-            :drop-id="drop.id"
-            :activity="activity"
-          />
-        </template>
-      </LazyViewerChat>
+      <ClientOnly>
+        <LazyViewerChat
+          v-if="chatOpened"
+          v-show="!phone || chatShown || !reviewTab"
+          :key="drop.id"
+          ref="chatRef"
+          v-model:shown="shownQuestion"
+          :asked-at="decisionsAskedAt"
+          :asker="droppedBy"
+          :busy="deciding"
+          :comments="comments"
+          :decisions="decisions ?? []"
+          :draft-scope="draftScope"
+          :owner="drop.isOwner"
+          :picks="currentPicks"
+          :readonly="!canDecide"
+          :variants="variants?.variants"
+          :version="drop.version"
+          @answer="decide"
+          @draft-change="trackPageDraft"
+          @edit="editAnswerMessage"
+          :pick="pickNote"
+          :pin="chatPick ? submit : undefined"
+          @open-comment="showPlace"
+          @resolve="resolveQuestionThread"
+          @unpick="popover = null"
+        >
+          <template v-if="pickModes.length" #tray>
+            <ViewerChatTray
+              :finishing="annotations.finishing.value"
+              :marks="annotations.marks.value"
+              :mode="pickMode"
+              :moves="annotations.moves"
+              :pen="pen"
+              :tools="pickModes"
+              @color="colorMark"
+              @done="attachPick"
+              @mode="pickWith"
+              @redo="stepMove('redo')"
+              @reset="resetDesign"
+              @undo="marking ? undoMark() : stepMove('undo')"
+            />
+          </template>
+          <template #agent-mentions="{ activity }">
+            <LazyViewerAgentMentions
+              v-if="me && chatShown"
+              :key="me.id"
+              :user-id="me.id"
+              :drop-id="drop.id"
+              :activity="activity"
+            />
+          </template>
+        </LazyViewerChat>
+      </ClientOnly>
     </template>
   </ViewerReviewLayout>
 
