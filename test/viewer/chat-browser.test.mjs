@@ -619,6 +619,26 @@ test("a link to an old message stays on it when more arrives, in the chat and in
   assert.equal(await page.evaluate(() => window.read.flat().includes("r5")), false)
 }, 30_000)
 
+test("opening chat reads the visible part of a backlog and leaves the rest for scrolling", async () => {
+  const page = await open("threads")
+  const frame = page.locator(".frame")
+  await settle(page)
+  await frame.evaluate((element) => (element.style.display = "none"))
+  await settle(page)
+  await page.evaluate(() => {
+    window.chat.mention("flat")
+    for (const id of ["a", "b", "c", "d", "last"]) window.chat.receive(id)
+  })
+  await settle(page)
+  await frame.evaluate((element) => (element.style.display = ""))
+  await page.waitForFunction(() => window.read.flat().includes("flat"))
+  await settle(page)
+  assert.equal(await inSight(page, "last"), false)
+  assert.equal(await page.evaluate(() => window.read.flat().includes("last")), false)
+  await page.getByRole("button", { name: "Scroll to the newest message" }).click()
+  await page.waitForFunction(() => window.read.flat().includes("last"))
+}, 30_000)
+
 test("a link at the end of chat leaves offscreen replies unread", async () => {
   const page = await open("threads")
   const frame = page.locator(".frame")
@@ -645,6 +665,9 @@ test("a link at the end of chat leaves offscreen replies unread", async () => {
   await page.waitForFunction(() => window.read.flat().includes("later"))
   await settle(page)
   assert.equal(await inSight(page, "later"), true)
+  await page.evaluate(() => window.chat.mention("nice"))
+  await settle(page)
+  assert.equal(await page.evaluate(() => window.read.flat().includes("nice")), false)
   assert.equal(await page.evaluate(() => window.read.flat().includes("flat")), false)
 }, 30_000)
 

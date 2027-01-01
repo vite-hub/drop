@@ -299,7 +299,7 @@ const logVisible = useElementVisibility(log)
 const flashed = ref<string>()
 const endFlash = useTimeoutFn(() => (flashed.value = undefined), 2200, { immediate: false })
 let targeting: symbol | undefined
-let skippedUnread = false
+let linkedChat = false
 async function show(id: string) {
   const navigation = Symbol()
   targeting = navigation
@@ -320,9 +320,9 @@ async function show(id: string) {
   if (view !== scroll()) return
   if (thread.value) readOnScroll()
   else {
-    if (reading.value && view?.nearEnd()) readVisibleMessages()
+    if (reading.value && view?.nearEnd()) readOnScroll()
     else if (item && isNew(item)) markRead([item])
-    skippedUnread = unreadHere.value.length > 0
+    linkedChat = true
   }
   flashed.value = id
   endFlash.start()
@@ -353,21 +353,21 @@ function markRead(list: ChatItem[]) {
   emit("read", messages)
 }
 function readOnScroll() {
-  if ((!thread.value && !skippedUnread) || targeting || !reading.value || !unreadHere.value.length) return
-  readVisibleMessages()
-}
-function readVisibleMessages() {
+  if (targeting || !reading.value || !unreadHere.value.length) return
   const visible = scroll()?.visibleMessages()
   const seen = unreadHere.value.filter((item) => visible?.has(item.id))
   if (seen.length) markRead(seen)
 }
+watch(logVisible, (visible) => {
+  if (!visible && !thread.value && !targeting) linkedChat = false
+})
 let enteredAt = 0
 async function showNew() {
   const first = unreadHere.value[0]?.id
   firstNew.value = first
   if (!first) return
   const view = thread.value
-  if (!view) markRead(unreadHere.value)
+  if (!view) enteredAt = 0
   await nextTick()
   if (view !== thread.value || targeting) return
   await scroll()?.reveal(first, "nearest")
@@ -381,7 +381,7 @@ watch(
       firstNew.value = unreadHere.value[0]?.id ?? firstNew.value
       return
     }
-    if (!view && skippedUnread) {
+    if (!view && linkedChat) {
       void nextTick(readOnScroll)
       return
     }
@@ -392,15 +392,14 @@ watch(
 )
 watch([unreadHere, () => scroll()?.atEnd], ([, atEnd]) => {
   if (targeting || !reading.value) return
-  if (!thread.value && !unreadHere.value.length) skippedUnread = false
   if (!unreadHere.value.length) return
-  if (thread.value || skippedUnread) {
+  if (thread.value || linkedChat) {
     void nextTick(readOnScroll)
     return
   }
   if (!atEnd || !scroll()?.nearEnd()) firstNew.value = unreadHere.value[0]!.id
   else if (unreadHere.value[0]!.at < enteredAt) void showNew()
-  else markRead(unreadHere.value)
+  else void nextTick(readOnScroll)
 })
 
 const PULL = 48
