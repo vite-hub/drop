@@ -41,20 +41,46 @@ const build = new Function(
   const annotations = { beginFocus() {} }, reviewDock = ref(null), pageTab = ref(null)
   const hasComments = ref(true), editing = ref(false), shareOpen = ref(false), detailsPop = ref(null)
   const canMarkArea = ref(true), canUseCommentMode = ref(false), trashed = ref(false), commentMode = ref(false)
-  const docked = ref(false), chatBeside = ref(false), marking = ref(false), dropShot = () => {}
+  const docked = ref(false), chatBeside = computed(() => commentsOpen.value && panelTab.value === "chat")
+  const marking = computed(() => tool.value === "mark"), dropShot = () => {}, restoreToolFocus = () => {}
+  ${source.match(/watch\(commentMode, \(on\) => \{[\s\S]*?\n\}\)/)[0]}
   ${hide}
   ${close}
   ${show}
   ${toggleArea}
   ${select}
   ${shown}
-  return { commentsOpen, reviewOpen, popover, showSent, overlays, shownWhileHidden, closeComments, showComments, selection, commentOnSelection, toggleCommentArea }
+  return { showPanel, commentMode, tool, commentsOpen, reviewOpen, popover, showSent, overlays, shownWhileHidden, closeComments, showComments, selection, commentOnSelection, toggleCommentArea }
 `,
 )
 const setup = () =>
   effectScope().run(() =>
     build(ref, reactive, computed, shallowRef, watch, nextTick, onScopeDispose, createCommentVisibility),
   )
+
+test("switching tabs and closing the panel keeps the drawing active when Chat reopens", () => {
+  const state = setup()
+  state.showPanel("chat")
+  state.tool.value = "mark"
+  state.showPanel("details")
+  assert.equal(state.tool.value, "mark")
+  state.closeComments()
+  state.showPanel("chat")
+  assert.equal(state.tool.value, "mark")
+})
+
+test("leaving desktop Chat exits Box without closing the selected tab", async () => {
+  const state = setup()
+  state.showPanel("chat")
+  state.commentMode.value = true
+  await nextTick()
+  state.showPanel("activity")
+  await nextTick()
+  assert.equal(state.commentMode.value, false)
+  assert.equal(state.commentsOpen.value, true)
+  state.closeComments()
+  assert.equal(state.commentMode.value, false)
+})
 
 test("the live-site area shortcut reports success only when it opens comments", () => {
   const state = setup()

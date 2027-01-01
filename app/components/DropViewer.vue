@@ -248,7 +248,8 @@ function showPanel(tab: PanelTab) {
   reviewOpen.value = false
   pageTab.value?.close("never")
   shareOpen.value = false
-  if (tab !== "chat" || !marking.value) tool.value = "browse"
+  if (tab !== "chat" && chatBeside.value) commentMode.value = false
+  if (!marking.value) tool.value = "browse"
   panelTab.value = tab
   if (tab === "chat") chatOpened.value = true
   commentsOpen.value = true
@@ -287,9 +288,8 @@ function toggleChat() {
 function hideComments() {
   if (popover.value?.type === "thread") popover.value = null
   if (chatBeside.value) commentMode.value = false
-  const keepDrawing = chatBeside.value && marking.value
   commentsOpen.value = false
-  if (!keepDrawing) tool.value = "browse"
+  if (!marking.value) tool.value = "browse"
   annotations.beginFocus()
   selection.value = null
 }
@@ -328,7 +328,7 @@ watch(commentMode, (on) => {
     if (commentsOpen.value && !chatBeside.value) hideComments()
     shareOpen.value = false
     tool.value = "browse"
-  } else if (commentsOpen.value && panelTab.value !== "chat") closeComments()
+  }
 })
 const PICK_KEYS: Partial<Record<string, PickMode>> = { b: "draw", m: "design" }
 const pickMode = computed<PickMode | undefined>(() =>
