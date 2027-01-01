@@ -477,9 +477,12 @@ export async function createDocDrop(
         titleFromSource(text ?? "", kind, filename, previous?.title)
       ).slice(0, 160)
       const named = (input.slug && slugify(input.slug)) || previous?.slug || slugify(title)
-      // With no saved slug the link follows the title, so a doc started in the app gets its heading while someone types it.
-      const unnamed = !input.slug && !previous?.slug && (input.live || isUntitled(title))
-      const slug = unnamed ? null : named === previous?.slug ? named : await uniqueSlug(parentId, named, previous?.id)
+      const followsTitle = !input.slug && !previous?.slug && (input.live || isUntitled(title))
+      const slug = followsTitle
+        ? null
+        : named === previous?.slug
+          ? named
+          : await uniqueSlug(parentId, named, previous?.id)
       if (input.nameFromSlug) filename = `${slug || "doc"}${extension}`
       const agent = who.actorKind === "agent" || input.taskFolderId ? input.agent : null
       const row: DropRow = {
