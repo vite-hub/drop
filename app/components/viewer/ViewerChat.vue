@@ -384,7 +384,7 @@ watch(
   [thread, reading, pageVisible],
   ([view], [previous, , page]) => {
     if (targeting || !reading.value) return
-    if (!view && linkedChat && page === "hidden") {
+    if ((view || linkedChat) && page === "hidden") {
       void nextTick(readOnScroll)
       return
     }

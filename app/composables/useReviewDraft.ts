@@ -2,32 +2,6 @@ import type { Ref } from "vue"
 import { promiseTimeout } from "@vueuse/core"
 import type { CommentUser } from "vite-hub/comments/client"
 
-function readDraft(key: string) {
-  try {
-    return localStorage.getItem(key) ?? ""
-  } catch {
-    return ""
-  }
-}
-function saveDraft(key: string, text: string) {
-  try {
-    if (text) localStorage.setItem(key, text)
-    else localStorage.removeItem(key)
-  } catch {}
-}
-
-function restoreDraft(key: string, previous?: string, thread?: string) {
-  const current = readDraft(key)
-  if (current || !previous) return current
-  const oldKey = `drop-review-draft:v2:${previous}${thread ? ":thread:" + thread : ""}`
-  const text = readDraft(oldKey)
-  if (text) {
-    saveDraft(key, text)
-    if (readDraft(key) === text) saveDraft(oldKey, "")
-  }
-  return text
-}
-
 export const [provideReviewDraft, injectReviewDraft] = createInjectionState(
   (drop?: () => string, legacyDrop?: () => string | undefined) => {
     const body = ref("")
@@ -56,6 +30,32 @@ export const [provideReviewDraft, injectReviewDraft] = createInjectionState(
     function persist(textRef: Ref<string>, reset: () => void, thread?: string) {
       if (!session) return
       onMounted(() => {
+        function readDraft(key: string) {
+          try {
+            return localStorage.getItem(key) ?? ""
+          } catch {
+            return ""
+          }
+        }
+        function saveDraft(key: string, text: string) {
+          try {
+            if (text) localStorage.setItem(key, text)
+            else localStorage.removeItem(key)
+          } catch {}
+        }
+
+        function restoreDraft(key: string, previous?: string, thread?: string) {
+          const current = readDraft(key)
+          if (current || !previous) return current
+          const oldKey = `drop-review-draft:v2:${previous}${thread ? ":thread:" + thread : ""}`
+          const text = readDraft(oldKey)
+          if (text) {
+            saveDraft(key, text)
+            if (readDraft(key) === text) saveDraft(oldKey, "")
+          }
+          return text
+        }
+
         let key: string | undefined
         let ready = false
         watch(
