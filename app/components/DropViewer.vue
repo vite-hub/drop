@@ -979,10 +979,10 @@ async function showMessage(thread: string, target = thread) {
   if (!chat || !chatShown.value) return
   await chat.show(target)
 }
-const answersInChat = (id: string) => {
+const answersInChat = (id: string, linked = false) => {
   const comment = comments.value.find((item) => item.id === id)
   return (
-    (inboxPanel.value || (commentsOpen.value && panelTab.value === "chat")) &&
+    ((linked && inboxPanel.value) || (commentsOpen.value && panelTab.value === "chat")) &&
     !phone.value &&
     !editing.value &&
     !lightbox.value &&
@@ -3007,7 +3007,7 @@ async function openLinkedComment() {
   void focusComment(comment, {
     keepFocus: inInbox.value,
     linkedReply: reply,
-    toChat: questionsInChat.value && !phone.value && comment.kind === "page",
+    toChat: answersInChat(comment.id, true) || (questionsInChat.value && !phone.value && comment.kind === "page"),
   })
 }
 onMounted(openLinkedComment)
