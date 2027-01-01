@@ -416,8 +416,7 @@ export function useViewerAnnotations(options: {
       const file = image ? new File([image], `screenshot.${type.split("/")[1]}`, { type }) : null
       captures.get(shot)?.settle(file)
       if (file && popover.value?.type === "new" && popover.value.shot === shot) {
-        options.shot?.(file)
-        shotTaken = true
+        attachShot(file)
       }
     }
     if (message.type === "marker")
@@ -503,7 +502,9 @@ export function useViewerAnnotations(options: {
       y,
       ...(shot === undefined ? {} : { shot }),
     }
-    if (!file) return
+    if (file) attachShot(file)
+  }
+  function attachShot(file: File) {
     options.shot?.(file)
     shotTaken = true
   }
@@ -558,6 +559,7 @@ export function useViewerAnnotations(options: {
     commentOn,
     pickImage,
     shotFor,
+    attachShot,
     onCancelShot: cancelShot.on,
   }
 }

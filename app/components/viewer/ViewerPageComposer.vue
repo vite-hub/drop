@@ -15,7 +15,7 @@ const {
   placeholder?: string
   deliver?: (body: string, files: File[], mentions: string[]) => Promise<Sent<unknown>>
   threadId?: string
-  draft?: Pick<NonNullable<ReturnType<typeof injectReviewDraft>>, "images" | "mentions">
+  draft?: Pick<NonNullable<ReturnType<typeof injectReviewDraft>>, "images" | "mentions" | "scope">
   pin?: (body: string, files: File[], mentions: string[]) => void
 }>()
 const body = defineModel<string>({ default: "" })
@@ -39,7 +39,9 @@ watch(
 onBeforeUnmount(() => emit("draftChange", draftId, false))
 watch(missing, () => (error.value = undefined))
 
-if (threadId) injectReviewDraft()!.persist(body, clear, threadId)
+const threadDraft = threadId ? injectReviewDraft() : undefined
+threadDraft?.persist(body, clear, threadId)
+const draftScope = draft?.scope ?? threadDraft?.scope
 
 function take(): CommentComposerSubmit {
   const taken = { body: body.value, files: [...files.value], mentions: [...mentions.value] }
@@ -65,11 +67,12 @@ async function send(sent: CommentComposerSubmit) {
   error.value = undefined
   emit("sent")
   if (pin) return pin(sent.body, sent.files, sent.mentions)
+  const scope = draftScope?.value
   sending.value++
   clear()
   try {
     const saved = await (deliver ?? addPageComment)(sent.body, sent.files, sent.mentions)
-    if ("value" in saved) return
+    if ("value" in saved || draftScope?.value !== scope) return
     restore(sent)
     error.value = saved.error ?? "Couldn't send. Try again."
   } finally {

@@ -2779,6 +2779,7 @@ const { submit } = usePinSubmit({
   draft: reviewDraft,
   page: () => (isApp.value ? page.value : undefined),
   shown: () => autoShot,
+  restoreShot: annotations.attachShot,
   shotFor: (id) => annotations.shotFor(id),
   ready: () => !editing.value && Boolean(outbox.ready()),
   async prepare() {
