@@ -385,6 +385,7 @@ watch(
   ([view], [previous, , page]) => {
     if (targeting || !reading.value) return
     if ((view || linkedChat) && page === "hidden") {
+      if (!view) firstNew.value = unreadHere.value[0]?.id ?? firstNew.value
       void nextTick(readOnScroll)
       return
     }
