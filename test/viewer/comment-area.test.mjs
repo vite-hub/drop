@@ -446,9 +446,10 @@ test("text, mentions and attached images survive plain/area composer replacement
   app.unmount()
   reply.value = ""
 
+  const page = ref("shared-drop")
   const reload = renderer.createApp({
     setup() {
-      draft = provideReviewDraft(() => "shared-drop")
+      draft = provideReviewDraft(() => page.value)
       draft.persist(reply, () => {}, "thread")
       return () => h("div")
     },
@@ -456,6 +457,13 @@ test("text, mentions and attached images survive plain/area composer replacement
   reload.mount(node())
   assert.equal(draft.body.value, "Ada's own draft")
   assert.equal(reply.value, "Thread draft")
+  page.value = "another-page"
+  assert.equal(reply.value, "")
+  assert.equal(draft.body.value, "")
+  draft.body.value = "Another page"
+  page.value = "shared-drop"
+  assert.equal(reply.value, "Thread draft")
+  assert.equal(draft.body.value, "Ada's own draft")
   author.value = null
   assert.equal(reply.value, "")
   assert.equal(draft.body.value, "")
