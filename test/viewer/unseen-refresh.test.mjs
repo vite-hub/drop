@@ -34,7 +34,7 @@ const build = new Function(
     const chatShown = ref(true), chatRef = ref({ show: async () => {} })
     const showChat = async () => {}
     ${showMessage}
-    return { chatRef, showMessage, activityScope, commentsRef, reviewLayout, commentsOpen, lightbox, popover, unseen, refreshComments }
+    return { markSeen, chatRef, showMessage, activityScope, commentsRef, reviewLayout, commentsOpen, lightbox, popover, unseen, refreshComments }
     `,
     {},
   ).outputText,
@@ -49,11 +49,12 @@ test("opening a pin or linked reply in Chat leaves hidden replies unread", async
       version: 1,
       replies: [{ id: "reply" }, { id: "hidden" }],
     })
-    const show = vi.fn()
+    const show = vi.fn((target) => view.markSeen([target === "pin" ? "root" : target]))
     view.chatRef.value.show = show
     await view.showMessage("pin", "reply")
     assert.deepEqual(show.mock.calls, [["reply"]])
-    assert.deepEqual(fetch.mock.calls[0][1].body.messages, ["root", "reply"])
+    assert.deepEqual(fetch.mock.calls[0][1].body.messages, ["reply"])
+    assert.equal(fetch.mock.calls.filter(([, options]) => options.method === "PUT").length, 1)
     fetch.mockClear()
     await view.showMessage("pin")
     assert.deepEqual(fetch.mock.calls[0][1].body.messages, ["root"])

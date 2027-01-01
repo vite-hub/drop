@@ -63,7 +63,7 @@ const entry = `
     const files = Vue.ref([])
     return { files, problem: Vue.ref(), clear: () => (files.value = []), add: (more) => (files.value = [...files.value, ...more]) }
   }
-  const draft = { persist: () => {}, body: Vue.ref(""), mentions: Vue.ref([]), images: window.useImagePicks() }
+  const draft = { scope: Vue.ref("a"), persist: () => {}, body: Vue.ref(""), mentions: Vue.ref([]), images: window.useImagePicks() }
   window.injectReviewDraft = () => draft
   window.injectDropComments = () => ({
     user: { id: "me", name: "Me" }, people: Vue.ref([]), users: async () => [],
@@ -314,6 +314,19 @@ test("Reply quotes the message, Escape cancels it, and the reply names that mess
     { body: "On the whole drop" },
     { comment: "first", body: "Thanks", message: "fixed" },
   ])
+}, 30_000)
+
+test("switching pages clears the quote before sending a restored draft", async () => {
+  const page = await open()
+  await page.getByRole("button", { name: "Reply to: Fixed, it keeps one line." }).press("Enter")
+  await page.getByRole("button", { name: "Cancel the reply" }).waitFor()
+  await page.evaluate(() => {
+    const draft = window.injectReviewDraft()
+    draft.scope.value = "b"
+    draft.body.value = "Page B"
+  })
+  await field(page).press("Enter")
+  assert.deepEqual(await sent(page), [{ body: "Page B" }])
 }, 30_000)
 
 test("a reply to a question is an answer in your own words", async () => {

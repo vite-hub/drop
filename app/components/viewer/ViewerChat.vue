@@ -217,6 +217,13 @@ watch(
 const replying = computed(() => rows.value.find(({ item, reply }) => reply && item.id === replyId.value))
 const answering = computed(() => replying.value && answerIndex(replying.value))
 const draft = injectReviewDraft()!
+watch(
+  draft.scope,
+  () => {
+    replyId.value = undefined
+  },
+  { flush: "sync" },
+)
 const written = draft.body
 const text = computed({
   get: () => (answering.value === undefined ? written.value : draftOf(answering.value)),

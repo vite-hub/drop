@@ -977,7 +977,6 @@ async function showMessage(thread: string, target = thread) {
   const chat = chatRef.value
   if (!chat || !chatShown.value) return
   await chat.show(target)
-  if (me.value && chatShown.value && chatRef.value === chat) markSeen(messagesToMark(thread, target))
 }
 const answersInChat = (id: string) => {
   const comment = comments.value.find((item) => item.id === id)
@@ -3549,7 +3548,7 @@ const seenList = computed(() => {
   if (!selected && commentsRef.value?.showsDrop === false) return null
   return messagesToMark(selected)
 })
-function messagesToMark(selected: string | null, target?: string) {
+function messagesToMark(selected: string | null) {
   return publishedComments.value.flatMap((comment) => {
     if (selected ? comment.id !== selected : activityScope.value && !activityScope.value.includes(comment.id)) return []
     if (!selected && comment.resolved !== (commentsStatus.value === "resolved")) return []
@@ -3558,7 +3557,6 @@ function messagesToMark(selected: string | null, target?: string) {
       ...(comment.mine && !comment.agent ? [] : [comment.messageId]),
       ...(selected
         ? comment.replies.flatMap((reply) => {
-            if (target !== undefined && target !== reply.id) return []
             return reply.mine && !reply.agent ? [] : [reply.id]
           })
         : []),
