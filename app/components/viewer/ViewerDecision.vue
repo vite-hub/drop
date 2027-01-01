@@ -637,7 +637,7 @@ function nextOpen(from: number) {
       </DefineLabel>
       <DefineTab>
         <ReuseLabel />
-        <Icon v-if="!several && answeredCount" class="size-3 shrink-0" name="i-mingcute-check-line" />
+        <Icon v-if="!several && answeredCount" class="size-3.5 shrink-0" name="i-mingcute-check-line" />
         <Icon class="size-3.5 shrink-0 rotate-180" name="i-mingcute-down-line" />
       </DefineTab>
       <button
@@ -658,7 +658,7 @@ function nextOpen(from: number) {
         />
         <div class="card flex min-h-0 flex-col" :inert="Boolean(morphing)">
           <div class="head items-center">
-            <h2 v-if="several" class="min-w-0 flex-1 truncate text-[13px] text-muted">
+            <h2 v-if="several" class="min-w-0 flex-1 truncate text-sm text-muted">
               <ReuseLabel :strong="true" />
             </h2>
             <h2 v-else class="min-w-0 flex-1 py-[7px] text-[15px]/5 font-medium text-pretty text-highlighted">
@@ -722,7 +722,7 @@ function nextOpen(from: number) {
                         <span v-if="choiceLabel(index)" class="ra-choice">{{ choiceLabel(index) }}</span>
                         <span v-if="picks[index]!.text" class="ra-text">“{{ picks[index]!.text }}”</span>
                         <span v-if="picks[index]!.images?.length" class="ra-images items-center">
-                          <Icon class="size-3" name="i-mingcute-pic-line" />{{ picks[index]!.images!.length }}
+                          <Icon class="size-3.5" name="i-mingcute-pic-line" />{{ picks[index]!.images!.length }}
                         </span>
                         <span v-if="results[index]" class="ra-count">{{ answeredBy(results[index]!.total) }}</span>
                       </span>
@@ -828,7 +828,7 @@ function nextOpen(from: number) {
                                 <img
                                   v-if="message.agent?.image"
                                   alt=""
-                                  class="size-3 rounded-sm"
+                                  class="size-3.5 rounded-sm"
                                   :src="message.agent.image"
                                 />
                                 <span
@@ -901,8 +901,8 @@ function nextOpen(from: number) {
                                   "
                                 >
                                   <Icon
-                                    class="size-3"
-                                    :name="message.body ? 'i-mingcute-edit-2-line' : 'i-mingcute-close-line'"
+                                    class="size-3.5"
+                                    :name="message.body ? 'i-mingcute-pencil-line' : 'i-mingcute-close-line'"
                                   />
                                 </button>
                               </div>
@@ -911,7 +911,7 @@ function nextOpen(from: number) {
                         </div>
                         <p v-if="threadOf(index).length && resolutionOf(index)" class="resolution">
                           <span class="who">
-                            <Icon class="size-3" name="i-mingcute-check-line" />
+                            <Icon class="size-3.5" name="i-mingcute-check-line" />
                             <span
                               >Resolved<template v-if="resolutionOf(index)!.by">
                                 by {{ resolutionOf(index)!.by }}</template
@@ -945,7 +945,7 @@ function nextOpen(from: number) {
                                 type="button"
                                 @click="dropImage(index, image.id)"
                               >
-                                <Icon class="size-2.5" name="i-mingcute-close-line" />
+                                <Icon class="size-3.5" name="i-mingcute-close-line" />
                               </button>
                             </span>
                           </div>
@@ -1022,7 +1022,7 @@ function nextOpen(from: number) {
         <div
           v-if="morphing && several"
           aria-hidden="true"
-          class="rider pointer-events-none absolute top-0 left-0 origin-top-left text-[13px] text-muted"
+          class="rider pointer-events-none absolute top-0 left-0 origin-top-left text-sm text-muted"
         >
           <ReuseLabel :rider="true" :strong="true" />
         </div>
@@ -1333,7 +1333,7 @@ function nextOpen(from: number) {
 .count {
   flex: none;
   min-width: 36px;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 20px;
   font-weight: 500;
   text-align: right;
@@ -1364,7 +1364,7 @@ function nextOpen(from: number) {
   padding: 0 3px;
   border-radius: 8px;
   background: var(--ui-bg-elevated);
-  font-size: 9px;
+  font-size: 11px;
   line-height: 1;
   font-weight: 500;
   color: var(--ui-text-muted);
@@ -1426,7 +1426,7 @@ function nextOpen(from: number) {
   display: block;
   margin-top: 4px;
   color: var(--ui-text-toned);
-  font-size: 13px;
+  font-size: 14px;
 }
 .rec {
   display: inline-block;
@@ -1434,7 +1434,7 @@ function nextOpen(from: number) {
   padding: 0 6px;
   border-radius: 999px;
   background: var(--ui-bg-elevated);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 18px;
   color: var(--ui-text-toned);
   vertical-align: 1px;
@@ -1567,7 +1567,7 @@ function nextOpen(from: number) {
   min-height: 32px;
   max-height: 3lh;
   flex-basis: 0;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 20px;
 }
 .composer :deep([data-slot="prompt-input-group"]) {
@@ -1681,7 +1681,7 @@ function nextOpen(from: number) {
 .earlier {
   padding: 2px 4px;
   border-radius: 4px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--ui-text-muted);
   outline: none;
 }
@@ -1713,7 +1713,7 @@ function nextOpen(from: number) {
   align-items: center;
   gap: 4px;
   padding: 0 4px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--ui-text-dimmed);
 }
 .bubble {
@@ -1721,7 +1721,7 @@ function nextOpen(from: number) {
   padding: 5px 10px;
   border-radius: 12px;
   background: var(--ui-bg-elevated);
-  font-size: 13px;
+  font-size: 14px;
   line-height: 20px;
   color: var(--ui-text-highlighted);
   overflow-wrap: anywhere;

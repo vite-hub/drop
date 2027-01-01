@@ -9,7 +9,11 @@ const ErrorFallback = defineComponent({
     return () =>
       h("div", { class: "grid min-h-dvh place-items-center px-6 text-center" }, [
         h("div", { class: "space-y-4" }, [
-          h("h1", { class: "text-xl font-semibold" }, offline ? "You're offline" : "Could not open this page."),
+          h(
+            "h1",
+            { class: "text-xl font-semibold tracking-tight" },
+            offline ? "You're offline" : "Could not open this page.",
+          ),
           h("div", { class: "flex justify-center gap-3" }, [
             h("button", { type: "button", class: "underline", onClick: reload }, "Try again"),
             h("a", { href: "/", class: "underline" }, "Home"),

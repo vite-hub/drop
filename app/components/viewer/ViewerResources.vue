@@ -53,10 +53,7 @@ const chip = `${rings} grid size-5 place-items-center rounded-full bg-white inse
             </span>
             <span
               v-if="more"
-              :class="[
-                rings,
-                'h-5 min-w-5 rounded-full bg-elevated px-1 text-[0.6875rem] font-medium text-muted tabular-nums',
-              ]"
+              :class="[rings, 'h-5 min-w-5 rounded-full bg-elevated px-1 text-2xs font-medium text-muted tabular-nums']"
               class="grid place-items-center"
               >+{{ more }}</span
             >
@@ -66,7 +63,7 @@ const chip = `${rings} grid size-5 place-items-center rounded-full bg-white inse
     </template>
     <template #content="{ close }">
       <nav aria-label="Related links" class="p-1">
-        <p class="px-2 pt-1.5 pb-1 text-xs font-medium text-muted">Related links</p>
+        <p class="px-2 pt-1.5 pb-1 label-mono">Related links</p>
         <ul>
           <li v-for="row in rows" :key="row.key">
             <NuxtLink

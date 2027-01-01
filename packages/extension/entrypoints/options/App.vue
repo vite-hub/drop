@@ -132,7 +132,7 @@ async function removeSite(origin: string) {
       </section>
 
       <section class="flex flex-col gap-3 border-t border-default pt-6" aria-labelledby="rules-heading">
-        <h2 id="rules-heading" class="label-mono">Where comments go</h2>
+        <h2 id="rules-heading" class="text-sm font-medium text-highlighted">Where comments go</h2>
         <p v-if="state.drops.length === 1" class="text-muted">
           Add another Drop to choose where comments go for a site or page.
         </p>
@@ -192,7 +192,7 @@ async function removeSite(origin: string) {
       </section>
 
       <section class="flex flex-col gap-2 border-t border-default pt-6" aria-labelledby="hand-heading">
-        <h2 id="hand-heading" class="label-mono">Show the Drop hand</h2>
+        <h2 id="hand-heading" class="text-sm font-medium text-highlighted">Show the Drop hand</h2>
         <HandChoice v-model:choice="hand" :current="state.hand" :denied="handDenied" />
         <div v-if="hand !== state.hand">
           <UiButton label="Save" :loading="busy === 'hand.set'" @click="saveHand" />

@@ -131,7 +131,7 @@ function openHere(event: SubmitEvent) {
         </div>
       </section>
       <section v-else class="space-y-3">
-        <h2 class="text-lg font-medium text-highlighted">Choose a preview</h2>
+        <h2 class="text-lg font-semibold tracking-tight text-highlighted">Choose a preview</h2>
         <p class="text-sm text-pretty text-muted">
           Paste a build URL that matches <span class="font-mono text-default">{{ drop.siteUrl }}</span>.
         </p>
@@ -169,7 +169,7 @@ function openHere(event: SubmitEvent) {
           {{ addressError }}
         </p>
         <div v-if="previews.length" class="space-y-2 pt-2">
-          <h3 class="text-sm font-medium text-highlighted">Previews with comments</h3>
+          <h3 class="label-mono">Previews with comments</h3>
           <div class="flex flex-wrap gap-2">
             <UiButton
               v-for="url in previews"
