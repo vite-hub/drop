@@ -9,7 +9,7 @@ export function useInboxWindow(rows: Ref<InboxItem[]>, selected: Ref<string | un
   const online = useOnline()
   const visible = useDocumentVisibility()
   const near = shallowReactive(new Map<string, DropDetail>())
-  const excerpts = shallowReactive(new Map<string, string>())
+  const excerpts = shallowReactive(new Map<string, string[]>())
   const active = computed(() => rows.value.findIndex((row) => row.id === selected.value))
   const adjacent = computed(() => [rows.value[active.value - 1], rows.value[active.value + 1]])
   const neighbours = computed(() =>
@@ -56,15 +56,7 @@ export function useInboxWindow(rows: Ref<InboxItem[]>, selected: Ref<string | un
                 rememberInbox(owner, keys.conversation(conversation), response, response._data)
             },
           }),
-        (page) =>
-          excerpts.set(
-            item.id,
-            page.items
-              .slice(-3)
-              .map((row) => row.body)
-              .join("\n\n")
-              .slice(0, 3000),
-          ),
+        (page) => excerpts.set(item.id, inboxPreviewBodies(page.items)),
       )
     } else if (drop) {
       add(
@@ -72,7 +64,7 @@ export function useInboxWindow(rows: Ref<InboxItem[]>, selected: Ref<string | un
         (signal) => readDropDetail(drop, version, undefined, "low", signal),
         (detail) => {
           if (detail.kind !== "markdown" || detail.contentOrigin) return
-          excerpts.set(item.id, (detail.excerpt ?? detail.content ?? "").slice(0, 3000))
+          excerpts.set(item.id, [(detail.excerpt ?? detail.content ?? "").slice(0, 3000)])
           near.set(item.id, detail)
           if (near.size > 6) {
             for (const id of near.keys()) {

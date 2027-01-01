@@ -8,6 +8,7 @@ import {
   inboxDropTarget,
   inboxGroups,
   inboxPreview,
+  inboxPreviewBodies,
   inboxQuery,
   inboxRowUpdates,
   inboxSource,
@@ -313,4 +314,11 @@ test("snooze options use elapsed hours and local calendar mornings across the we
   assert.ok(!late.some(({ label }) => label === "Tonight"))
   assert.equal(late.find(({ label }) => label === "Saturday").at, new Date(2026, 3, 4, 8).getTime())
   assert.equal(inboxSnoozeOptions(new Date(2026, 2, 30, 7)).at(-1).at, new Date(2026, 3, 6, 8).getTime())
+})
+
+test("swipe previews keep the last three Markdown bodies separate within the excerpt limit", () => {
+  const bodies = ["older", "```js", "**reply**", "x".repeat(3000)]
+  const preview = inboxPreviewBodies(bodies.map((body) => item({ body })))
+  assert.deepEqual(preview.slice(0, 2), bodies.slice(1, 3))
+  assert.equal(preview.join("\n\n").length, 3000)
 })

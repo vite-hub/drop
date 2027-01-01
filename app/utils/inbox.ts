@@ -20,6 +20,17 @@ const VERBS: Record<InboxItem["kind"], string> = {
 
 export const inboxVerb = (item: InboxItem) => VERBS[item.kind]
 
+export function inboxPreviewBodies(items: InboxItem[]) {
+  const bodies: string[] = []
+  let remaining = 3000
+  for (const { body } of items.slice(-3)) {
+    if (remaining <= 0) break
+    bodies.push(body.slice(0, remaining))
+    remaining -= body.length + "\n\n".length
+  }
+  return bodies
+}
+
 export function inboxPreview(item: InboxItem) {
   const title = item.conversationId ? item.subject : (item.drop?.title ?? item.subject)
   const heading = title.replace(/\s+/g, " ").trim()
