@@ -362,7 +362,8 @@ function useAutoDone() {
   watch(delivery.entries, (entries, previous) => {
     const remaining = new Set(entries.map((entry) => entry.id))
     for (const entry of previous) {
-      if (entry.error && entry.account === delivery.account() && !remaining.has(entry.id)) void timer.settled(entry.id)
+      if (entry.input.kind === "decision" && entry.account === delivery.account() && !remaining.has(entry.id))
+        void timer.settled(entry.id)
     }
   })
   const onAnswer = computed(() => {
