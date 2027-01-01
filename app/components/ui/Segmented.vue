@@ -34,7 +34,7 @@ function change(value: string | null, { reason }: { reason: string }) {
       :value="item.value"
       :disabled="item.disabled"
       class="relative cursor-pointer text-center font-medium whitespace-nowrap text-muted transition-colors before:absolute before:inset-x-0 before:-inset-y-0.5 hover:text-highlighted disabled:cursor-not-allowed disabled:opacity-50 aria-checked:text-highlighted pointer-coarse:h-11"
-      :class="compact ? 'h-6.5 rounded-sm px-1.5 text-xs' : 'h-7.5 rounded-[7px] px-1 text-[13px]'"
+      :class="compact ? 'h-6.5 rounded-sm px-1.5 text-xs' : 'h-7.5 rounded-[7px] px-1 text-sm'"
     >
       {{ item.label }}
     </SegmentedControlItem>

@@ -162,7 +162,7 @@ async function edit() {
 
 const menu = computed<DropdownMenuItem[][]>(() => [
   [
-    ...(manages.value ? [{ label: "Edit", icon: "i-mingcute-edit-2-line", onSelect: () => void edit() }] : []),
+    ...(manages.value ? [{ label: "Edit", icon: "i-mingcute-pencil-line", onSelect: () => void edit() }] : []),
     {
       label: "Deliveries",
       icon: "i-mingcute-history-line",

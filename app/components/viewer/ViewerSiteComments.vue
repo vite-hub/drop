@@ -131,7 +131,7 @@ function pageLabel(url: URL) {
             <span class="flex min-w-0 flex-1 items-center gap-1 font-mono text-xs text-muted max-sm:basis-full">
               <span class="max-sm:hidden">·</span>
               <RelativeTime class="shrink-0" format="short" :at="comment.createdAt" />
-              <span v-if="comment.page" class="ml-auto truncate text-[11px] text-dimmed" :title="comment.page">
+              <span v-if="comment.page" class="ml-auto truncate text-xs text-dimmed" :title="comment.page">
                 {{ url ? pageLabel(url) : comment.page }}
               </span>
             </span>

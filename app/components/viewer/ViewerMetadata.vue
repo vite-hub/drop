@@ -70,7 +70,7 @@ dt {
   gap: 0.5rem;
   height: 1.25rem;
   color: var(--ui-text-muted);
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
 }
 dd {
   display: flex;

@@ -45,4 +45,4 @@ export const REPLY_FACES = String.raw`function faceTint(name) {
 export const replyFacesCss = (scope: string, size: number, ring: string, text: number) =>
   `${scope} .chip{display:grid;place-items:center;width:${size}px;height:${size}px;margin-left:-3px;overflow:hidden;border-radius:50%;color:#fff;font:600 ${text}px/1 ui-sans-serif,system-ui,sans-serif;box-shadow:0 0 0 1.5px ${ring}}` +
   `${scope} .chip:first-child{margin-left:0}${scope} .chip[data-busy]{position:relative;overflow:visible}${scope} .chip img{width:100%;height:100%;object-fit:cover;border-radius:50%}` +
-  `${scope} .more{margin-left:4px;font:600 10px/1 ui-sans-serif,system-ui,sans-serif}`
+  `${scope} .more{margin-left:4px;font:600 11px/1 ui-sans-serif,system-ui,sans-serif}`

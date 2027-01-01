@@ -48,7 +48,7 @@ const CARD_RING =
 <template>
   <section v-if="visible && !drops.length" aria-labelledby="get-started" class="mx-auto max-w-2xl pt-4 pb-12 sm:pt-12">
     <header class="flex items-center gap-3">
-      <h2 id="get-started" class="text-lg font-semibold text-highlighted">Get started</h2>
+      <h2 id="get-started" class="text-lg font-semibold tracking-tight text-highlighted">Get started</h2>
       <span class="text-sm text-muted tabular-nums">{{ finished }} of {{ required.length }} done</span>
       <UiButton class="ml-auto" label="Hide" size="xs" variant="ghost" @click="hidden = true" />
     </header>

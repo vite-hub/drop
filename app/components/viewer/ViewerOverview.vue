@@ -105,7 +105,7 @@ async function save() {
       class="p-4 text-sm"
     >
       <div class="flex items-center justify-between gap-3">
-        <h3 class="text-xs font-medium text-muted">Description</h3>
+        <h3 class="text-sm font-medium text-highlighted">Description</h3>
         <UiButton
           v-if="describable && !editing"
           class="-my-1"
@@ -141,7 +141,7 @@ async function save() {
     </section>
 
     <section v-if="views && !factsInDoc" aria-labelledby="details-views" class="@container space-y-2.5 p-4">
-      <h3 id="details-views" class="text-xs font-medium text-muted">Views</h3>
+      <h3 id="details-views" class="label-mono">Views</h3>
       <dl class="grid grid-cols-2 gap-x-2 gap-y-3 @[22rem]:grid-cols-4">
         <UiTooltip :text="views.tip">
           <div class="flex flex-col-reverse">
