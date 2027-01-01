@@ -13,7 +13,6 @@ const hintId = useId()
 const permsId = useId()
 const [DefineLinkNote, LinkNote] = createReusableTemplate()
 const describedBy = computed(() => (explainLink.value && !label ? `${permsId} ${hintId}` : hintId))
-// Under the compact control each option explains itself in a tooltip, so the line shows only where nothing hovers.
 const inTooltip = computed(() =>
   Boolean(label && drop.isOwner && !drop.sharedFrom && !drop.shareReview && !noPublic.value),
 )

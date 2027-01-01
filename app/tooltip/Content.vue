@@ -1,10 +1,16 @@
 <script setup lang="ts">
 import { TooltipRoot, TooltipContent, TooltipTrigger, TooltipPortal, type TooltipContentProps } from "reka-ui"
 defineOptions({ inheritAttrs: false })
-defineProps<{ text?: string; disabled?: boolean; kbds?: string[]; content?: TooltipContentProps }>()
+defineProps<{
+  text?: string
+  disabled?: boolean
+  kbds?: string[]
+  content?: TooltipContentProps
+  disableHoverableContent?: boolean
+}>()
 </script>
 <template>
-  <TooltipRoot :disabled="disabled"
+  <TooltipRoot :disable-hoverable-content="disableHoverableContent" :disabled="disabled"
     ><TooltipTrigger as-child v-bind="$attrs"><slot /></TooltipTrigger>
     <TooltipPortal
       ><TooltipContent

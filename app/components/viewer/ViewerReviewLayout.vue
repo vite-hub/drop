@@ -209,26 +209,26 @@ defineExpose({
         : $event.startsWith('thread:')
           ? emit('thread', $event.slice(7))
           : $event === 'preview'
-          ? emit('preview')
-          : $event === 'review'
-            ? emit('review')
-            : $event === 'ticket'
-              ? emit('ticket')
-              : $event === 'diff'
-                ? emit('diff')
-                : $event === 'timeline'
-                  ? emit('timeline')
-                  : $event === 'chat'
-                    ? emit('chat')
-                    : $event === 'actions'
-                      ? emit('actions')
-                      : $event === 'activity'
-                        ? emit('activity')
-                        : $event === 'details'
-                          ? emit('details')
-                          : $event === 'shortcuts'
-                            ? emit('shortcuts')
-                            : emit('comments')
+            ? emit('preview')
+            : $event === 'review'
+              ? emit('review')
+              : $event === 'ticket'
+                ? emit('ticket')
+                : $event === 'diff'
+                  ? emit('diff')
+                  : $event === 'timeline'
+                    ? emit('timeline')
+                    : $event === 'chat'
+                      ? emit('chat')
+                      : $event === 'actions'
+                        ? emit('actions')
+                        : $event === 'activity'
+                          ? emit('activity')
+                          : $event === 'details'
+                            ? emit('details')
+                            : $event === 'shortcuts'
+                              ? emit('shortcuts')
+                              : emit('comments')
     "
     @update:panel-open="$event ? emit('launcher') : emit('close')"
   >
@@ -265,9 +265,12 @@ defineExpose({
             class="rounded-full bg-info px-1.5 text-[11px]/[17px] font-semibold text-inverted tabular-nums"
             >{{ thread.unread }} new</span
           >
-          <span v-else :aria-label="thread.replies === 1 ? '1 reply' : `${thread.replies} replies`" class="text-muted tabular-nums">{{
-            thread.replies
-          }}</span>
+          <span
+            v-else
+            :aria-label="thread.replies === 1 ? '1 reply' : `${thread.replies} replies`"
+            class="text-muted tabular-nums"
+            >{{ thread.replies }}</span
+          >
         </button>
       </section>
     </template>
@@ -290,7 +293,7 @@ defineExpose({
       />
     </template>
     <template v-if="chat" #surface-chat><slot name="chat" /></template>
-    <template v-for="thread in threadSurfaces" :key="thread.id" #[`surface-${thread.id}`]>
+    <template v-for="thread in threadSurfaces" #[`surface-${thread.id}`]>
       <slot name="thread" :id="thread.id.slice(7)" />
     </template>
     <template v-if="details" #surface-activity><slot name="activity" :placed="placed('activity')" /></template>

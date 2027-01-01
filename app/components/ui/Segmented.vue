@@ -28,7 +28,13 @@ function change(value: string | null, { reason }: { reason: string }) {
       class="absolute top-(--segmented-control-indicator-top) left-(--segmented-control-indicator-left) -z-10 h-(--segmented-control-indicator-height) w-(--segmented-control-indicator-width) bg-default shadow-xs transition-[top,left,width] duration-150 ease-out motion-reduce:transition-none"
       :class="compact ? 'rounded-sm dark:bg-accented' : 'rounded-[7px] ring ring-default dark:bg-elevated'"
     />
-    <UiTooltip v-for="item in items" :key="item.value" :disabled="!item.hint" :text="item.hint">
+    <UiTooltip
+      v-for="item in items"
+      :key="item.value"
+      disable-hoverable-content
+      :disabled="!item.hint"
+      :text="item.hint"
+    >
       <SegmentedControlItem
         :value="item.value"
         :disabled="item.disabled"
