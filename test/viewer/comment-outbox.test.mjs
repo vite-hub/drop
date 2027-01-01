@@ -1006,7 +1006,10 @@ const openThread = new Function(
   "comments",
   "popover",
   "threadPlace",
-  `${viewer.match(/const threadComment = computed\([\s\S]*?\n(?=const awaitingSpot)/)[0]}; return threadComment`,
+  "panelTab",
+  "startedThreads",
+  `${viewer.match(/const threadTab = .*/)[0]}
+  ${viewer.match(/const threadComment = computed\([\s\S]*?\n(?=const awaitingSpot)/)[0]}; return threadComment`,
 )
 test("clicking a pending marker keeps its thread open once Drop takes the comment", async () => {
   const { state } = open()
@@ -1021,8 +1024,10 @@ test("clicking a pending marker keeps its thread open once Drop takes the commen
   ).value
   receive({ type: "marker", id: opened, clientX: 0, clientY: 0 }, { left: 0, top: 0, scale: 1 })
   threadPlace.value = { id: opened, rail: false, rect: { left: 0, top: 0, right: 28, bottom: 28 } }
+  const panelTab = ref("comments")
+  const startedThreads = ref(new Map())
   const { value: threadComment } = scoped(() =>
-    openThread(computed, watch, outboxUtils.landedId, comments, popover, threadPlace),
+    openThread(computed, watch, outboxUtils.landedId, comments, popover, threadPlace, panelTab, startedThreads),
   )
   assert.equal(threadComment.value?.body, "Hello")
   await vi.waitFor(() => assert.ok(land))
@@ -1039,8 +1044,10 @@ test("an open thread follows delivery in another tab across an empty refresh", a
   const comments = ref([comment("pending", "Hello", "request")])
   const popover = ref({ type: "thread", id: "pending", requestId: "request" })
   const threadPlace = ref({ id: "pending" })
+  const panelTab = ref("comments")
+  const startedThreads = ref(new Map())
   const { value: threadComment } = scoped(() =>
-    openThread(computed, watch, outboxUtils.landedId, comments, popover, threadPlace),
+    openThread(computed, watch, outboxUtils.landedId, comments, popover, threadPlace, panelTab, startedThreads),
   )
   comments.value = []
   await nextTick()
@@ -1048,6 +1055,21 @@ test("an open thread follows delivery in another tab across an empty refresh", a
   await nextTick()
   assert.equal(threadComment.value?.id, "saved")
   assert.equal(threadPlace.value.id, "saved")
+})
+
+test("a thread's tab follows its comment's delivery, and gives way to Chat once the comment is gone", async () => {
+  const comments = ref([comment("pending", "Hello", "request")])
+  const panelTab = ref("thread:pending")
+  const startedThreads = ref(new Map([["pending", "request"]]))
+  scoped(() =>
+    openThread(computed, watch, outboxUtils.landedId, comments, ref(null), ref(null), panelTab, startedThreads),
+  )
+  comments.value = [comment("saved", "Hello", "request")]
+  await nextTick()
+  assert.equal(panelTab.value, "thread:saved")
+  comments.value = []
+  await nextTick()
+  assert.equal(panelTab.value, "chat")
 })
 
 test("a queued selection and its server copy expose the same text anchor and keep the latest activity", async () => {

@@ -262,7 +262,7 @@ defineExpose({
           <span v-if="thread.done" class="sr-only">Done</span>
           <span
             v-if="thread.unread"
-            class="rounded-full bg-info px-1.5 text-[11px]/[17px] font-semibold text-inverted tabular-nums"
+            class="rounded-full bg-info px-1.5 text-xs/[17px] font-semibold text-inverted tabular-nums"
             >{{ thread.unread }} new</span
           >
           <span
