@@ -19,7 +19,6 @@ for (const name of [
   "ViewerReviewDock",
   "ViewerDecision",
   "ViewerPageComposer",
-  "ViewerPinComposer",
   "ViewerCommentThread",
 ]) {
   const { descriptor } = parse(readFileSync(`${root}app/components/viewer/${name}.vue`, "utf8"))
@@ -50,7 +49,6 @@ const entry = `
   import Dock from "ViewerReviewDock"
   import Decision from "ViewerDecision"
   import PageComposer from "ViewerPageComposer"
-  import PinComposer from "ViewerPinComposer"
   import CommentThread from "ViewerCommentThread"
   import { useKeyboardOpen } from "${root}app/composables/useKeyboardOpen.ts"
   import { usePasteSend } from "${root}app/composables/usePasteSend.ts"
@@ -209,7 +207,6 @@ const entry = `
       }
       const card = child => Vue.h("div", { "data-card": "", style: "position: fixed; left: 40px; top: 120px; width: 320px; border: 1px solid #ddd; border-radius: 12px; background: white" }, child)
       if (which === "page") return () => card(Vue.h(PageComposer))
-      if (which === "pin") return () => card(Vue.h(PinComposer, { onSubmit: submit }))
       // A thread fills the dock or its card, so the card keeps its height and the messages scroll above the box.
       if (which === "reply" && params.has("outbox"))
         return () => Vue.h("div", { "data-card": "", style: "position: fixed; left: 40px; top: 120px; width: 320px; display: flex; flex-direction: column; border: 1px solid #ddd; border-radius: 12px; background: white" }, Vue.h(CommentThread, { comment: shown.value }))
@@ -262,7 +259,6 @@ const boxes = {
     around: "[data-decision]",
   },
   page: { field: "[data-page-composer] textarea", composer: "[data-page-composer]", around: "[data-card]" },
-  pin: { field: "[data-pin-composer] textarea", composer: '[data-slot="comment-composer"]', around: "[data-card]" },
   thread: {
     field: "[data-comment-editor] textarea",
     composer: '[data-slot="comment-composer"]',
@@ -358,10 +354,6 @@ test("editing a question keeps mentions across a rename and removes deleted ment
 async function pasteAndWatch(page, box) {
   const { field, composer, around } = boxes[box]
   await page.locator(field).focus()
-  if (box === "pin") {
-    const { x, y, height } = await page.locator(field).boundingBox()
-    await page.mouse.click(x - 2, y + height / 2)
-  }
   await page.evaluate((text) => navigator.clipboard.writeText(text), DICTATED)
   await page.evaluate(
     ({ composer, around, field }) => {

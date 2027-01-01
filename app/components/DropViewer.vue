@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { ComponentPublicInstance } from "vue"
 import type { DraftRecord } from "vite-hub/sync/vue"
 import type { InboxAction, InboxNav, InboxStep, InboxUndo } from "~/utils/inbox"
 import type { FrameMessage } from "#shared/frame-messages"
@@ -7,6 +8,7 @@ import type { DocWidth } from "#shared/doc-width"
 import type ViewerChat from "~/components/viewer/ViewerChat.vue"
 import type ViewerDecision from "~/components/viewer/ViewerDecision.vue"
 import type ViewerMoreMenu from "~/components/viewer/ViewerMoreMenu.vue"
+import type ViewerPageComposer from "~/components/viewer/ViewerPageComposer.vue"
 import type ViewerPageTab from "~/components/viewer/ViewerPageTab.vue"
 import type { PdfPage } from "~/components/viewer/ViewerPdf.client.vue"
 import type ViewerReviewDock from "~/components/viewer/ViewerReviewDock.vue"
@@ -20,6 +22,7 @@ import { expiryLabel } from "#shared/expiry"
 import { dropPath } from "#shared/links"
 import { isPdf, videoType } from "#shared/plans"
 import { questionSeal } from "#shared/poll-results"
+import { changeLines } from "#shared/move-changes"
 import { highlightedScreenshot } from "#shared/review-image"
 import { clock, startTime } from "#shared/video-time"
 import type { DocHeader, DocHeaderFact, DocHeaderFolder, DocHeaderKindIcon, DocHeaderWho } from "#shared/doc-header"
@@ -120,6 +123,10 @@ const [DefineActivity, ReuseActivity] = createReusableTemplate()
 const [DefineCommentTarget, ReuseCommentTarget] = createReusableTemplate()
 const [DefineList, ReuseList] = createReusableTemplate<{ shown: boolean }>()
 const [DefineComposer, ReuseComposer] = createReusableTemplate()
+const [DefineChatTray, ReuseChatTray] = createReusableTemplate<{
+  news?: { count: number; threads: number; open: () => void }
+  thread?: string
+}>()
 const { width: windowWidth, height: windowHeight } = useWindowSize()
 
 const isApp = computed(() => drop.value.kind === "app")
@@ -180,7 +187,7 @@ onMounted(() => {
 })
 const commentsOpen = ref(false)
 const chatAvailable = computed(() => hasComments.value && drop.value.canComment)
-type PanelTab = "comments" | "chat" | "actions" | "activity" | "details" | "shortcuts" | "launcher"
+type PanelTab = `thread:${string}` | "comments" | "chat" | "actions" | "activity" | "details" | "shortcuts" | "launcher"
 const panelTab = ref<PanelTab>("comments")
 const inboxPanel = computed(() => inInbox.value && chatAvailable.value && !trashed.value)
 const chatOpened = ref(false)
@@ -190,7 +197,10 @@ onMounted(() => {
 })
 const listShown = computed(() => commentsOpen.value && panelTab.value === "comments")
 const mountDockList = computed((previous?: boolean) => previous || listShown.value)
-const chatShown = computed(() => reviewTab.value === "chat")
+const threadTab = computed(() => (panelTab.value.startsWith("thread:") ? panelTab.value.slice(7) : undefined))
+const inChat = (tab: PanelTab) => tab === "chat" || tab.startsWith("thread:")
+const threadShown = computed(() => (reviewTab.value === panelTab.value ? threadTab.value : undefined))
+const chatShown = computed(() => reviewTab.value === "chat" || Boolean(threadShown.value))
 const unseen = ref(drop.value.unseen?.count ?? 0)
 let unseenRequest = 0
 const unreadMessages = ref(new Set(drop.value.unseen?.messages))
@@ -218,6 +228,23 @@ const commentsRef = useTemplateRef<{
   focusComment: (id: string) => void
 }>("commentsRef")
 const chatRef = useTemplateRef<InstanceType<typeof ViewerChat>>("chatRef")
+const threadChats = shallowReactive(new Map<string, InstanceType<typeof ViewerChat>>())
+function holdThread(id: string, chat: Element | ComponentPublicInstance | null) {
+  // SAFETY: only ViewerChat's ref in this template calls this.
+  if (chat) threadChats.set(id, chat as InstanceType<typeof ViewerChat>)
+  else threadChats.delete(id)
+}
+const startedThreads = ref(new Map<string, string | undefined>())
+const threads = computed<ChatThread[]>((before) => {
+  const listed = new Map(
+    chatThreads(comments.value, unreadMessages.value).flatMap((thread) =>
+      thread.replies || startedThreads.value.has(thread.id) ? [[thread.id, thread]] : [],
+    ),
+  )
+  const kept = (before ?? []).flatMap(({ id }) => listed.get(id) ?? [])
+  for (const { id } of kept) listed.delete(id)
+  return [...kept, ...listed.values()]
+})
 const reviewDock = useTemplateRef<InstanceType<typeof ViewerReviewDock>>("reviewDock")
 const moreMenu = useTemplateRef<InstanceType<typeof ViewerMoreMenu>>("moreMenu")
 function restoreToolFocus(invoker?: HTMLElement) {
@@ -250,10 +277,10 @@ function showPanel(tab: PanelTab) {
   reviewOpen.value = false
   pageTab.value?.close("never")
   shareOpen.value = false
-  if (tab !== "chat" && chatBeside.value) commentMode.value = false
+  if (!inChat(tab) && chatBeside.value) commentMode.value = false
   if (!marking.value) tool.value = "browse"
   panelTab.value = tab
-  if (tab === "chat") chatOpened.value = true
+  if (inChat(tab)) chatOpened.value = true
   commentsOpen.value = true
   detailsPop.value = false
 }
@@ -262,14 +289,78 @@ function showComments() {
 }
 async function showChat(focus = true) {
   if (!(await finishTyping())) return
-  if (!chatPick.value) popover.value = null
+  if (!chatPick.value || threadTab.value) popover.value = null
   lightbox.value = null
   commentMode.value = false
   await nextTick()
   showPanel("chat")
-  const chat = await until(chatRef).toBeTruthy()
+  await until(chatRef).toBeTruthy()
+  if (focus) await focusChat()
+}
+async function showThread(id: string, focus = false) {
+  if (!(await finishTyping())) return
+  if (!chatPick.value || threadTab.value !== id) popover.value = null
+  lightbox.value = null
+  commentMode.value = false
+  startedThreads.value.set(id, comments.value.find((comment) => comment.id === id)?.requestId)
+  await nextTick()
+  showPanel(`thread:${id}`)
+  await until(() => threadChats.has(id)).toBe(true)
+  if (focus) await focusChat()
+}
+async function focusChat() {
   await whenHeld()
-  if (focus && !coarse.value) chat.focus()
+  if (!coarse.value) (threadTab.value ? threadChats.get(threadTab.value) : chatRef.value)?.focus()
+}
+async function openChatThread(id: string, take?: InstanceType<typeof ViewerPageComposer>["take"]) {
+  const written = take?.(threadChats.get(id)?.fileCount)
+  if (take && !written) return
+  const started = !comments.value.find((comment) => comment.id === id)?.replies.length
+  await showThread(id)
+  if (written) threadChats.get(id)?.restore(written)
+  if (started || written || !coarse.value) threadChats.get(id)?.focus()
+}
+async function finishThread(id: string, done: boolean) {
+  await state.resolveComment(id, done)
+  if (!done || !comments.value.find((comment) => comment.id === id)?.resolved) return
+  reviewLayout.value?.closeTab(`thread:${id}`)
+  void showChat(false)
+  notify.say("Thread marked as done", {
+    action: { label: "Undo", onClick: () => void state.resolveComment(id, false).then(() => showThread(id)) },
+  })
+}
+async function sendToThread(thread: string, body: string, files: File[], mentions: string[]) {
+  const sent = await state.addReply(thread, body, files, mentions, thread)
+  const closed = comments.value.find((comment) => comment.id === thread && comment.resolved)
+  if ("value" in sent && closed && canResolve(closed.authorId)) await state.resolveComment(thread, false)
+  return sent
+}
+const canCloseThread = (id: string) => {
+  const comment = comments.value.find((item) => item.id === id)
+  return comment && !comment.delivery && comment.replies.length + Number(comment.kind !== "page") && canResolve(comment.authorId)
+    ? { done: comment.resolved }
+    : undefined
+}
+async function replyInThread(thread: string, body: string, files: File[], mentions: string[]) {
+  const open = popover.value
+  if (open?.type !== "new" || threadTab.value !== thread) return sendToThread(thread, body, files, mentions)
+  const { pending, shot } = open
+  const taken = files.find((file) => file === autoShot)
+  const late = taken ? null : annotations.shotFor(shot)
+  popover.value = null
+  send({ type: "clear-selection" })
+  const picture = taken ?? (await late)
+  const marked = picture && ((await markedScreenshot(picture, pending)) ?? picture)
+  const pictures = marked ? [new File([marked], "screenshot.webp", { type: marked.type })] : []
+  const sending = sendToThread(
+    thread,
+    [pending.quote?.replace(/^/gm, "> "), body, changeLines(pending, "").trim()].filter(Boolean).join("\n\n"),
+    [...pictures, ...files.filter((file) => file !== taken)],
+    mentions,
+  )
+  const sent = await (pending.changes ? annotations.sendMoves(sending) : sending)
+  if (!("value" in sent) && !taken && !popover.value) popover.value = open
+  return sent
 }
 async function openSidebar(tab: PanelTab) {
   if (!(await finishTyping())) return
@@ -295,9 +386,11 @@ function hideComments() {
 }
 function closeComments() {
   hideComments()
+  const fromChat = inChat(panelTab.value)
+  if (fromChat) panelTab.value = "chat"
   void nextTick(() => {
     if (docked.value) document.querySelector<HTMLElement>("[data-phone-lip]")?.focus({ preventScroll: true })
-    else if (hasComments.value && panelTab.value !== "chat") reviewDock.value?.focusTrigger()
+    else if (hasComments.value && !fromChat) reviewDock.value?.focusTrigger()
     else restoreToolFocus()
   })
 }
@@ -319,9 +412,12 @@ const usage = useUiUsage({
 async function toggleCommentMode() {
   if (!hasComments.value || trashed.value) return
   if (!(await finishTyping())) return
-  if (canUseCommentMode.value) return pickWith("box")
-  if (chatAvailable.value) toggleChat()
-  else toggleComments()
+  if (!chatAvailable.value) return canUseCommentMode.value ? pickWith("box") : toggleComments()
+  if (!canUseCommentMode.value) return threadShown.value ? focusChat() : showChat()
+  await pickWith("box")
+  if (!commentMode.value || phone.value) return
+  await until(() => Boolean(threadTab.value ? threadChats.has(threadTab.value) : chatRef.value)).toBe(true)
+  await focusChat()
 }
 watch(commentMode, (on) => {
   if (on) {
@@ -343,7 +439,6 @@ async function pickWith(mode: PickMode) {
   if (!(await finishTyping())) return
   if (pickMode.value === mode) return mode === "design" ? stopPicking() : attachPick()
   if (!phone.value && !chatBeside.value) showPanel("chat")
-  chatRef.value?.leaveThread()
   commentMode.value = mode === "box"
   if (mode === "draw") annotations.mark("pen")
   else if (mode === "design") annotations.move()
@@ -445,6 +540,7 @@ const annotationsEnabled = computed(() => !route.query.changes && !trashed.value
 const variants = shallowRef<ViewerVariants | null>(null)
 const prototypeCanvas = computed(() => Boolean(variants.value?.canvas))
 const autoShot = shallowRef<File | null>(null)
+const shotImages = shallowRef(reviewDraft.images)
 const annotations = useViewerAnnotations({
   drop,
   comments,
@@ -468,11 +564,11 @@ const annotations = useViewerAnnotations({
     },
   }),
   shot: (file) => {
-    const { images } = reviewDraft
-    const before = images.picks.value.find((pick) => pick.file === autoShot.value)
-    if (before) images.remove(before)
+    const before = shotImages.value.picks.value.find((pick) => pick.file === autoShot.value)
+    if (before) shotImages.value.remove(before)
     autoShot.value = file
-    if (autoShot.value) images.add([autoShot.value])
+    shotImages.value = (threadTab.value && threadChats.get(threadTab.value)?.images) || reviewDraft.images
+    if (autoShot.value) shotImages.value.add([autoShot.value])
   },
   onMoveOver: () =>
     notify.say(
@@ -623,9 +719,10 @@ useEventListener(
     const field = event.target
     if (!(field instanceof HTMLTextAreaElement) || !field.closest("[data-slot='comment-composer']")) return
     const open = popover.value
+    const thread = open?.type === "thread" ? open.id : threadShown.value
     if (!field.value.trim()) return stopTyping()
-    if (open?.type === "thread") {
-      const comment = comments.value.find((item) => item.id === open.id)
+    if (thread) {
+      const comment = comments.value.find((item) => item.id === thread)
       if (comment) presence.type({ thread: comment.n })
     } else if (open?.type === "new" && open.pending.selector) {
       const { selector, ox, oy } = open.pending
@@ -951,9 +1048,7 @@ const chatPick = computed(
     popover.value.pending.suggestion === undefined &&
     chatAvailable.value &&
     !site &&
-    !trashed.value &&
-    !editing.value &&
-    !lightbox.value,
+    !trashed.value,
 )
 watch(page, () => {
   if (isApp.value && chatPick.value) popover.value = null
@@ -963,10 +1058,10 @@ const pickNote = computed(() => {
   const { kind, quote, changes, label } = popover.value.pending
   if (kind === "text") return { quote }
   if (changes) return { label: changes.length === 1 ? "1 change" : `${changes.length} changes` }
-  return reviewDraft.images.picks.value.some((pick) => pick.file === autoShot.value) ? undefined : { label }
+  return shotImages.value.picks.value.some((pick) => pick.file === autoShot.value) ? {} : { label }
 })
 watch(
-  () => reviewDraft.images.picks.value.map((pick) => pick.file),
+  () => shotImages.value.picks.value.map((pick) => pick.file),
   (files, before) => {
     if (!autoShot.value || files.includes(autoShot.value)) return
     const index = before.indexOf(autoShot.value)
@@ -975,18 +1070,24 @@ watch(
     else if (chatPick.value && files.length < before.length) popover.value = null
   },
 )
-async function showMessage(thread: string, target = thread) {
-  await showChat(false)
-  const chat = chatRef.value
-  if (!chat || !chatShown.value) return
-  await chat.show(target)
+async function showMessage(id: string) {
+  const thread = comments.value.find(
+    (comment) => comment.id === id || comment.replies.some((reply) => reply.id === id),
+  )
+  if (!thread) return
+  const inThread = chatItems({ comments: [thread], decisions: [], askedAt: 0, asker: { name: "" }, owner: false }).some(
+    (item) => item.id === id && item.kind === "message" && (item.thread || item.threaded),
+  )
+  if (inThread) await showThread(thread.id)
+  else await showChat(false)
+  await (inThread ? threadChats.get(thread.id) : chatRef.value)?.show(id)
 }
-const answersInChat = (id: string, linked = false) => {
+const opensInChat = (id: string) => {
   const comment = comments.value.find((item) => item.id === id)
   return (
-    ((linked && inboxPanel.value) || (commentsOpen.value && panelTab.value === "chat")) &&
-    !phone.value &&
-    !editing.value &&
+    chatAvailable.value &&
+    !site &&
+    !trashed.value &&
     !lightbox.value &&
     comment &&
     comment.at === null &&
@@ -997,8 +1098,8 @@ const answersInChat = (id: string, linked = false) => {
 watch(popover, (value, before) => {
   if (chatPick.value) {
     commentMode.value = false
-    void showChat()
-  } else if (value?.type === "thread" && answersInChat(value.id)) {
+    void (threadTab.value ? showThread(threadTab.value, true) : showChat())
+  } else if (value?.type === "thread" && opensInChat(value.id)) {
     popover.value = null
     void showMessage(value.id)
   } else if (!before && value) startComment()
@@ -1042,11 +1143,6 @@ function hasUnsentDraft() {
   return (
     popover.value?.type === "new" && Boolean(reviewDraft.body.value.trim() || reviewDraft.images.picks.value.length)
   )
-}
-function dropPinDraft() {
-  reviewDraft.body.value = ""
-  reviewDraft.images.clear()
-  popover.value = null
 }
 const THREAD_WIDTH = 340
 const pinRef = useTemplateRef<HTMLElement>("pinRef")
@@ -1092,7 +1188,6 @@ const floatShown = computed(
     floating.value &&
     (popover.value?.type !== "new" || popover.value.pending.kind !== "text" || editing.value || !!draftPlace.value),
 )
-const compactFloat = computed(() => popover.value?.type === "new" && popover.value.pending.suggestion === undefined)
 const FLOAT_WIDTH = 288
 const floatStyle = computed(() => {
   const place = draftPlace.value
@@ -1106,10 +1201,9 @@ const floatStyle = computed(() => {
   }
 })
 const floatRef = useTemplateRef<HTMLElement>("floatRef")
-async function dismissPopover(discardDraft = false) {
+async function dismissPopover() {
   const focusWasInside = floatRef.value?.contains(document.activeElement)
-  if (discardDraft) dropPinDraft()
-  else popover.value = null
+  popover.value = null
   if (!focusWasInside) return
   await nextTick()
   if (document.activeElement === document.body) restoreToolFocus()
@@ -1655,10 +1749,9 @@ onKeyStroke("Escape", (event) => {
   }
   if (!inLayer(event) && leaveZen()) return
   closeChanges()
-  if (chatPick.value && commentsOpen.value && panelTab.value !== "chat") return closeComments()
+  if (chatPick.value && commentsOpen.value && !inChat(panelTab.value)) return closeComments()
   if (popover.value) void dismissPopover()
   else if (pickMode.value && chatBeside.value) stopPicking()
-  else if (chatShown.value && chatRef.value?.inThread) return chatRef.value.escape(event)
   else if (reviewOpen.value) void closeReview()
   else if (commentsOpen.value) return closeComments()
   else if (commentMode.value) commentMode.value = false
@@ -2911,7 +3004,7 @@ function navigateSite(url?: URL, initial?: boolean) {
 
 async function focusComment(
   comment: DropComment,
-  { keepFocus: preserveFocus = false, inline = false, linkedReply = "", toChat = false } = {},
+  { keepFocus: preserveFocus = false, inline = false, linkedReply = "" } = {},
 ) {
   if (editing.value && (comment.kind === "image" || comment.kind === "area") && !(await leaveText())) return
   if (site) {
@@ -2921,9 +3014,9 @@ async function focusComment(
       site.select(target, comment)
     }
   }
-  if (!inline && (toChat || answersInChat(comment.id))) {
+  if (!inline && opensInChat(comment.id)) {
     const reply = comment.replies.find(({ id }) => id === linkedReply)
-    void showMessage(comment.id, reply?.id)
+    void showMessage(reply?.id ?? comment.id)
   } else if (!inline) {
     popover.value = {
       type: "thread",
@@ -2978,7 +3071,7 @@ async function focusComment(
     return
   }
   await nextTick()
-  if (inline || answersInChat(comment.id)) {
+  if (inline || opensInChat(comment.id)) {
     located.value = comment.id
     endLocation.start()
     visibility.flash(comment.id)
@@ -3016,7 +3109,6 @@ async function openLinkedComment() {
   void focusComment(comment, {
     keepFocus: inInbox.value,
     linkedReply: reply,
-    toChat: answersInChat(comment.id, true) || (questionsInChat.value && !phone.value && comment.kind === "page"),
   })
 }
 onMounted(openLinkedComment)
@@ -3581,6 +3673,7 @@ watch(seenList, (messages, previous) => {
 function markSeen(messages: string[]) {
   if (!messages.length) return
   const { id, version } = drop.value
+  unreadMessages.value = new Set([...unreadMessages.value].filter((message) => !messages.includes(message)))
   void $fetch(`/api/drops/${id}/seen`, { method: "PUT", body: { messages } })
     .then(() => {
       const current = state.drop.data.value
@@ -3616,7 +3709,7 @@ provideGitHubComments({
   },
   subject: () => commentSubject(drop.value),
 })
-provideDropComments({
+const { canResolve } = provideDropComments({
   prepareComment: () => (editing.value ? saveForComment() : undefined),
   fields: siteFields,
   source: () => panelComments.value,
@@ -3629,6 +3722,12 @@ const threadComment = computed(() => {
   return open?.type === "thread" ? comments.value.find((comment) => comment.id === open.id) : undefined
 })
 watch(comments, (listed) => {
+  const shown = threadTab.value
+  if (shown && !listed.some((comment) => comment.id === shown)) {
+    const landed = landedId(shown, startedThreads.value.get(shown), listed)
+    if (landed) startedThreads.value.set(landed, undefined)
+    panelTab.value = landed ? `thread:${landed}` : "chat"
+  }
   const open = popover.value
   if (open?.type !== "thread") return
   const id = landedId(open.id, open.requestId, listed)
@@ -4220,6 +4319,7 @@ function decisionKey(key: string) {
   const number = /^[1-9]$/.test(key) ? Number(key) : 0
   if (!shown || !number || number > shown.options.length || !canDecide.value) return false
   const index = decisions.value!.indexOf(shown)
+  if (threadShown.value) return false
   if (chatShown.value && chatRef.value) return chatRef.value.choose(index, number - 1)
   void decide(index, toggleOption(shown, currentPicks.value[index] ?? null, number - 1))
   return true
@@ -4272,7 +4372,7 @@ watch(
 )
 function answerQuestion(event?: MouseEvent) {
   commentMode.value = false
-  if (questionsInChat.value && chatRef.value?.inThread && shownDecision.value)
+  if (questionsInChat.value && threadShown.value && shownDecision.value)
     return showQuestion(decisions.value!.indexOf(shownDecision.value))
   if (questionsInChat.value) return void showChat(false)
   if (!event) restoreToolFocus()
@@ -4370,7 +4470,7 @@ watchEffect(() => {
   send({ type: "question-state", version: drop.value.version, items, writable: canDecide.value && !deciding.value })
 })
 function focusOption(key: string) {
-  if (chatShown.value && chatRef.value?.inThread) return false
+  if (threadShown.value) return false
   const shown = shownDecision.value
   const number = Number(key)
   if (!shown || number > shown.options.length || !canDecide.value) return false
@@ -4382,7 +4482,7 @@ function folderKey(key: string) {
   return inFolder.press(key, marking.value)
 }
 function frameShortcut(key: string, under?: ViewerTool) {
-  if (key === "Escape" && commentsOpen.value && panelTab.value !== "chat" && (marking.value || chatPick.value)) {
+  if (key === "Escape" && commentsOpen.value && !inChat(panelTab.value) && (marking.value || chatPick.value)) {
     closeComments()
     return true
   }
@@ -4450,6 +4550,7 @@ watch(
     reviewOpen.value = diffOpened.value = false
     reviewView.value = "review"
     panelTab.value = "comments"
+    startedThreads.value.clear()
     commentsStatus.value = "open"
     moreOpen.value = detailsPop.value = shareOpen.value = editNoteOpen.value = peek.value = false
     shareInvoker.value = undefined
@@ -4463,6 +4564,7 @@ watch(
     pageErrors.value = drop.value.errors ?? []
     pageDrafts.clear()
     autoShot.value = null
+    shotImages.value = reviewDraft.images
     listBefore = pushedChanges = false
   },
   { flush: "sync" },
@@ -4569,6 +4671,26 @@ watch(
       @suggest="(text) => popover?.type === 'new' && (popover.pending.suggestion = text)"
     />
   </DefineComposer>
+  <DefineChatTray v-slot="{ news, thread }">
+    <ViewerChatTray
+      v-if="pickModes.length || news?.count || (thread && canCloseThread(thread))"
+      :finishing="annotations.finishing.value"
+      :marks="annotations.marks.value"
+      :mode="pickMode"
+      :moves="annotations.moves"
+      :news="news"
+      :pen="pen"
+      :thread="thread ? canCloseThread(thread) : undefined"
+      :tools="pickModes"
+      @color="colorMark"
+      @done="attachPick"
+      @finish="(done) => thread && finishThread(thread, done)"
+      @mode="pickWith"
+      @redo="stepMove('redo')"
+      @reset="resetDesign"
+      @undo="marking ? undoMark() : stepMove('undo')"
+    />
+  </DefineChatTray>
 
   <ViewerReviewLayout
     ref="reviewLayout"
@@ -4590,7 +4712,9 @@ watch(
     @diff="showReview('diff')"
     @timeline="showReview('timeline')"
     @comments="showComments"
+    :threads="threads"
     @chat="showChat(false)"
+    @thread="showThread"
     @launcher="showPanel('launcher')"
     @actions="showPanel('actions')"
     @activity="showPanel('activity')"
@@ -5486,6 +5610,7 @@ watch(
           :owner="drop.isOwner"
           :picks="currentPicks"
           :readonly="!canDecide"
+          :reply-in="replyInThread"
           :peeking="phone && !chatShown"
           :unread="unreadMessages"
           :variants="variants?.variants"
@@ -5493,34 +5618,19 @@ watch(
           @answer="decide"
           @draft-change="trackPageDraft"
           @edit="editAnswerMessage"
-          :pick="pickNote"
-          :pin="chatPick ? submit : undefined"
+          :pick="threadTab ? undefined : pickNote"
+          :pin="chatPick && !threadTab ? submit : undefined"
           @open-comment="showPlace"
           @read="markSeen"
           @resolve="resolveQuestionThread"
           @unpick="popover = null"
+          @open-thread="openChatThread"
+          @show="showMessage"
         >
-          <template #tray="{ news }">
-            <ViewerChatTray
-              v-if="pickModes.length || news.count"
-              :finishing="annotations.finishing.value"
-              :marks="annotations.marks.value"
-              :mode="pickMode"
-              :moves="annotations.moves"
-              :news="news"
-              :pen="pen"
-              :tools="pickModes"
-              @color="colorMark"
-              @done="attachPick"
-              @mode="pickWith"
-              @redo="stepMove('redo')"
-              @reset="resetDesign"
-              @undo="marking ? undoMark() : stepMove('undo')"
-            />
-          </template>
+          <template #tray="{ news }"><ReuseChatTray :news="news" /></template>
           <template #agent-mentions="{ activity }">
             <LazyViewerAgentMentions
-              v-if="me && chatShown"
+              v-if="me && reviewTab === 'chat'"
               :key="me.id"
               :user-id="me.id"
               :drop-id="drop.id"
@@ -5529,6 +5639,43 @@ watch(
           </template>
         </LazyViewerChat>
       </ClientOnly>
+    </template>
+    <template #thread="{ id }">
+      <LazyViewerChat
+        v-if="chatOpened"
+        :key="`${drop.id}:${id}`"
+        :ref="(chat) => holdThread(id, chat)"
+        :asked-at="decisionsAskedAt"
+        :asker="droppedBy"
+        :comments="comments"
+        :decisions="[]"
+        :owner="drop.isOwner"
+        :pick="threadTab === id ? pickNote : undefined"
+        :picks="[]"
+        :peeking="phone && threadShown !== id"
+        :readonly="!canDecide"
+        :reply-in="replyInThread"
+        :thread="id"
+        :unread="unreadMessages"
+        :variants="variants?.variants"
+        :version="drop.version"
+        @draft-change="trackPageDraft"
+        @open-comment="showPlace"
+        @read="markSeen"
+        @show="showMessage"
+        @unpick="popover = null"
+      >
+        <template #tray><ReuseChatTray :thread="id" /></template>
+        <template #agent-mentions="{ activity }">
+          <LazyViewerAgentMentions
+            v-if="me && threadShown === id"
+            :key="me.id"
+            :user-id="me.id"
+            :drop-id="drop.id"
+            :activity="activity"
+          />
+        </template>
+      </LazyViewerChat>
     </template>
   </ViewerReviewLayout>
 
@@ -5545,22 +5692,11 @@ watch(
       v-if="floatShown"
       ref="floatRef"
       aria-label="New comment"
-      class="fixed z-40 flex origin-top-left flex-col bg-default motion-safe:[animation:pop-in_150ms_var(--ease-out)]"
-      :class="
-        compactFloat
-          ? 'overflow-visible rounded-[6px_18px_18px_18px] surface-comment'
-          : 'max-h-[min(24rem,60dvh)] overflow-y-auto overscroll-contain rounded-lg border border-default shadow-lg'
-      "
+      class="fixed z-40 flex max-h-[min(24rem,60dvh)] origin-top-left flex-col overflow-y-auto overscroll-contain rounded-lg border border-default bg-default shadow-lg motion-safe:[animation:pop-in_150ms_var(--ease-out)]"
       :style="floatStyle"
     >
       <ReuseCommentTarget />
-      <LazyViewerMoveChanges
-        v-if="popover?.type === 'new' && popover.pending.changes"
-        class="px-3 pt-2.5"
-        :changes="popover.pending.changes"
-      />
-      <LazyViewerPinComposer v-if="compactFloat" ref="popoverRef" @cancel="dismissPopover(true)" @submit="submit" />
-      <ReuseComposer v-else />
+      <ReuseComposer />
     </section>
     <Transition
       enter-active-class="motion-safe:transition-[opacity,scale] motion-safe:duration-180 motion-safe:ease-[cubic-bezier(.23,1,.32,1)]"

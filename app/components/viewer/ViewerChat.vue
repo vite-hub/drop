@@ -18,12 +18,15 @@ import type { DropComment, DropDetail, DropPick } from "#shared/types"
 import type { Sent } from "~/composables/useDrop"
 import { MentionText } from "~/components/viewer/mention-text"
 
+type ThreadDraft = InstanceType<typeof ViewerPageComposer>["take"]
+
 const QuestionMarkdown = defineAsyncComponent(() =>
   import("~/components/viewer/question-markdown").then((module) => module.QuestionMarkdown),
 )
 
 const props = defineProps<{
   comments: DropComment[]
+  thread?: string
   decisions: NonNullable<DropDetail["decisions"]>
   picks: (DropPick | null)[]
   askedAt: number
@@ -36,6 +39,7 @@ const props = defineProps<{
   variants?: { id: string; label: string }[]
   pick?: { quote?: string; label?: string }
   pin?: (body: string, files: File[], mentions: string[]) => void
+  replyIn: (thread: string, body: string, files: File[], mentions: string[]) => Promise<Sent<unknown>>
   unread?: ReadonlySet<string>
   peeking?: boolean
 }>()
@@ -47,7 +51,10 @@ const emit = defineEmits<{
   resolve: [index: number, resolved: boolean]
   unpick: []
   read: [messages: string[]]
+  openThread: [id: string, take?: ThreadDraft]
+  show: [id: string]
 }>()
+const picking = computed(() => Boolean(props.pick))
 const shown = defineModel<number>("shown", { default: 0 })
 
 const items = computed(() =>
@@ -94,13 +101,15 @@ const isNew = (item: ChatItem) => Boolean(props.unread?.has(messageIdOf(item))) 
 const threadReplies = computed(() =>
   Map.groupBy(items.value, (item) => (item.kind === "message" ? item.thread : undefined)),
 )
+const done = computed(() => new Set(props.comments.flatMap((comment) => (comment.resolved ? [comment.id] : []))))
 function repliesOf(id: string) {
-  const list = threadReplies.value.get(id)
-  if (!list) return undefined
+  const list = threadReplies.value.get(id) ?? []
+  if (!list.length && !done.value.has(id)) return undefined
   return {
     count: list.length,
     unread: list.filter(isNew).length,
-    at: list.at(-1)!.at,
+    done: done.value.has(id),
+    at: list.at(-1)?.at,
     faces: [...new Map(list.map(({ from }) => [from.name, from])).values()].slice(0, 3),
   }
 }
@@ -108,7 +117,8 @@ const inView = (item: ChatItem, view: string | undefined) => {
   const threadOf = item.kind === "message" ? item.thread : undefined
   return threadOf === view || (view !== undefined && item.id === view)
 }
-const rowsOf = (view?: string) => {
+const rows = computed(() => {
+  const view = props.thread
   const list = items.value.filter((item) => inView(item, view))
   return list.map((item, index) => {
     const before = list[index - 1]
@@ -130,7 +140,7 @@ const rowsOf = (view?: string) => {
       day: !before || !sameDay(before, item) ? dayLabel(item.at) : undefined,
       first: !sameRun(before, item),
       last: !sameRun(item, list[index + 1]) || Boolean(chips),
-      replies: !view && message?.threaded ? repliesOf(item.id) : undefined,
+      replies: !view && !message?.thread ? repliesOf(item.id) : undefined,
       starts:
         !view && message?.reply && "comment" in message.reply && (!message.quotes || message.threaded)
           ? message.reply.comment
@@ -141,52 +151,21 @@ const rowsOf = (view?: string) => {
           : undefined,
     }
   })
-}
-const rows = computed(() => rowsOf())
+})
 const ids = computed(() => items.value.map((item) => item.id))
 
-const thread = ref<string>()
-const views = computed(() => [
-  { id: undefined, rows: rows.value },
-  ...(thread.value ? [{ id: thread.value, rows: rowsOf(thread.value) }] : []),
-])
-const opened = ref<string[]>([])
-watch(
-  () => thread.value !== undefined && !byId.value.has(thread.value),
-  (gone) => gone && (thread.value = undefined),
-)
-let chatWasAtEnd = true
-function enterThread(id: string) {
-  if (!thread.value) chatWasAtEnd = scroll()?.nearEnd() ?? true
-  if (props.pin) emit("unpick")
-  if (!opened.value.includes(id)) opened.value.push(id)
-  thread.value = id
+let heldPlace = false
+function openThread(id: string, take?: ThreadDraft) {
+  heldPlace = !(scroll()?.nearEnd() ?? true)
+  if (picking.value) emit("unpick")
+  emit("openThread", id, take)
 }
-async function openThread(id: string) {
-  const start = !repliesOf(id)
-  enterThread(id)
-  await nextTick()
-  if (start || window.matchMedia("(pointer: fine)").matches) focus()
-}
-async function moveToThread(id: string) {
-  const written = composer.value!.take(threadComposers.get(id)?.fileCount)
-  if (!written) return
-  replyId.value = undefined
-  await openThread(id)
-  threadComposer()?.restore(written)
-}
-function leaveThread() {
-  thread.value = undefined
-}
-async function backToChat() {
-  leaveThread()
-  await nextTick()
-  if (window.matchMedia("(pointer: fine)").matches) focus()
-}
-function escape(event: KeyboardEvent) {
-  if (event.defaultPrevented || event.isComposing || !thread.value) return
-  event.preventDefault()
-  void backToChat()
+function moveToThread(id: string) {
+  openThread(id, (held) => {
+    const written = composer.value!.take(held)
+    if (written) replyId.value = undefined
+    return written
+  })
 }
 
 const polls = shallowReactive(new Map<number, InstanceType<typeof ViewerPoll>>())
@@ -197,23 +176,12 @@ function holdPoll(index: number, poll: Element | ComponentPublicInstance | null)
 }
 
 const composer = useTemplateRef<InstanceType<typeof ViewerPageComposer>>("composer")
-const threadComposers = new Map<string, InstanceType<typeof ViewerPageComposer>>()
-function holdComposer(id: string, held: Element | ComponentPublicInstance | null) {
-  // SAFETY: only ViewerPageComposer's ref in this template calls this.
-  if (held) threadComposers.set(id, held as InstanceType<typeof ViewerPageComposer>)
-  else threadComposers.delete(id)
-}
-const threadComposer = () => (thread.value ? threadComposers.get(thread.value) : undefined)
-function focus() {
-  ;(threadComposer() ?? composer.value)?.focus()
-}
+const focus = () => composer.value?.focus()
 const replyId = ref<string>()
 watch(
-  () => Boolean(props.pin),
+  picking,
   (picked) => {
-    if (!picked) return
-    replyId.value = undefined
-    thread.value = undefined
+    if (picked) replyId.value = undefined
   },
 )
 const replying = computed(() => rows.value.find(({ item, reply }) => reply && item.id === replyId.value))
@@ -235,7 +203,8 @@ const text = computed({
   },
 })
 const placeholder = computed(() => {
-  if (props.pin) return "Say something about it…"
+  if (picking.value) return "Say something about it…"
+  if (props.thread) return "Reply in the thread…"
   if (!replying.value) return "Write a message…"
   return (answering.value !== undefined && props.decisions[answering.value]?.note) || "Write your reply…"
 })
@@ -247,16 +216,16 @@ function setDraft(index: number, value: string) {
 function replyTo(id: string) {
   const item = byId.value.get(id)
   if (item?.kind === "message" && item.threaded && item.reply && "comment" in item.reply)
-    return void openThread(item.reply.comment)
-  if (props.pin) emit("unpick")
+    return openThread(item.reply.comment)
+  if (picking.value) emit("unpick")
   replyId.value = id
   composer.value?.focus()
 }
 function cancelReply(event: Event) {
-  if (event.defaultPrevented || thread.value || (!replying.value && !props.pin)) return
+  if (event.defaultPrevented || (!replying.value && !picking.value)) return
   event.preventDefault()
   event.stopPropagation()
-  if (props.pin) emit("unpick")
+  if (picking.value) emit("unpick")
   replyId.value = undefined
   composer.value?.focus()
 }
@@ -282,19 +251,21 @@ async function send(
 async function deliver(body: string, files?: File[], mentions?: string[]) {
   const row = replying.value!
   const target = row.item.kind === "message" && row.item.threaded ? row.starts : undefined
-  if (target) await openThread(target)
-  const sent = await send(target ? { comment: target, message: target } : row.reply!, body, files, mentions)
-  if (target && !("value" in sent) && thread.value === target) leaveThread()
-  if ("value" in sent && replyId.value === row.item.id) replyId.value = undefined
+  const sent = await (target
+    ? props.replyIn(target, body, files ?? [], mentions ?? [])
+    : send(row.reply!, body, files, mentions))
+  if (!("value" in sent)) return sent
+  if (replyId.value === row.item.id) replyId.value = undefined
+  if (target) openThread(target)
   return sent
 }
-const sendInThread = (id: string) => (body: string, files: File[], mentions: string[]) =>
-  addReply(id, body, files, mentions, id)
+const sendInThread = (body: string, files: File[], mentions: string[]) =>
+  props.replyIn(props.thread!, body, files, mentions)
 async function sendQuick(target: ChatReplyTarget, emoji: string, threadId?: string) {
-  if (threadId) await openThread(threadId)
-  scroll()?.scrollToEnd()
-  const sent = await send(threadId ? { comment: threadId, message: threadId } : target, emoji)
+  if (!threadId) scroll()?.scrollToEnd()
+  const sent = await (threadId ? props.replyIn(threadId, emoji, [], []) : send(target, emoji))
   if (!("value" in sent)) notify.alert("Couldn't send your reply", sent.error)
+  else if (threadId) openThread(threadId)
 }
 
 const editing = ref<string>()
@@ -318,9 +289,6 @@ async function show(id: string) {
   targeting = navigation
   flashed.value = undefined
   const item = byId.value.get(id)
-  const inThread = item?.kind === "message" ? item.thread : undefined
-  if (inThread) enterThread(inThread)
-  else if (id !== thread.value) thread.value = undefined
   await until(logVisible).toBe(true)
   await nextTick()
   if (targeting !== navigation) return
@@ -330,8 +298,7 @@ async function show(id: string) {
   await view?.reveal(id, "center")
   if (targeting !== navigation) return
   targeting = undefined
-  if (view !== scroll()) return
-  if (thread.value) readOnScroll()
+  if (props.thread) readOnScroll()
   else {
     if (reading.value && view?.nearEnd()) readOnScroll()
     else if (reading.value && item && isNew(item) && view?.visibleMessages().has(id)) markRead([item])
@@ -340,6 +307,7 @@ async function show(id: string) {
   flashed.value = id
   endFlash.start()
 }
+const jump = (item: ChatItem) => (inView(item, props.thread) ? void show(item.id) : emit("show", item.id))
 async function open(index: number, option?: number, reply?: string) {
   const decision = props.decisions[index]
   if (!decision) return
@@ -348,15 +316,14 @@ async function open(index: number, option?: number, reply?: string) {
   if (option !== undefined) polls.get(index)?.focus(option)
 }
 
-const scrolls = useTemplateRef<InstanceType<typeof ViewerChatScroll>[]>("scrolls")
-const scroll = () => scrolls.value?.at(thread.value ? -1 : 0)
+const scroller = useTemplateRef<InstanceType<typeof ViewerChatScroll>>("scroller")
+const scroll = () => scroller.value
 const pageVisible = useDocumentVisibility()
 const reading = computed(() => logVisible.value && pageVisible.value === "visible" && !props.peeking)
 const unreadItems = computed(() => items.value.filter(isNew))
-const unreadHere = computed(() => unreadItems.value.filter((item) => inView(item, thread.value)))
-const elsewhere = computed(() => unreadItems.value.filter((item) => !inView(item, thread.value)))
+const unreadHere = computed(() => unreadItems.value.filter((item) => inView(item, props.thread)))
 const newest = computed(() => {
-  const inThreads = elsewhere.value.flatMap((item) => (item.kind === "message" && item.thread ? [item.thread] : []))
+  const inThreads = unreadItems.value.flatMap((item) => (item.kind === "message" && item.thread ? [item.thread] : []))
   return { count: inThreads.length, threads: new Set(inThreads).size, open: () => openThread(inThreads[0]!) }
 })
 const firstNew = ref<string>()
@@ -372,38 +339,39 @@ function readOnScroll() {
   if (seen.length) markRead(seen)
 }
 watch(logVisible, (visible) => {
-  if (!visible && !thread.value && !targeting) linkedChat = false
+  if (!visible && !targeting) linkedChat = false
 })
 let enteredAt = 0
 async function showNew() {
   const first = unreadHere.value[0]?.id
   firstNew.value = first
   if (!first) return
-  const view = thread.value
-  if (!view) enteredAt = 0
+  enteredAt = 0
   await nextTick()
-  if (view !== thread.value || targeting) return
+  if (targeting) return
   await scroll()?.reveal(first, "nearest")
   readOnScroll()
 }
 watch(
-  [thread, reading, pageVisible],
-  ([view], [previous, , page]) => {
+  [reading, pageVisible],
+  (_, [, page]) => {
     if (targeting || !reading.value) return
-    if ((view || linkedChat) && page === "hidden") {
-      if (!view) firstNew.value = unreadHere.value[0]?.id ?? firstNew.value
+    const held = heldPlace
+    heldPlace = false
+    if ((props.thread || linkedChat) && page === "hidden") {
+      if (!props.thread) firstNew.value = unreadHere.value[0]?.id ?? firstNew.value
       void nextTick(readOnScroll)
       return
     }
-    if (previous && !view ? !chatWasAtEnd : page === "hidden" && !scroll()?.atEnd) {
+    if (held || (page === "hidden" && !scroll()?.atEnd)) {
       firstNew.value = unreadHere.value[0]?.id ?? firstNew.value
       return
     }
-    if (!view && linkedChat) {
+    if (linkedChat) {
       void nextTick(readOnScroll)
       return
     }
-    if (!view) enteredAt = Date.now()
+    enteredAt = Date.now()
     void showNew()
   },
   { flush: "sync" },
@@ -411,7 +379,7 @@ watch(
 watch([unreadHere, () => scroll()?.atEnd], ([, atEnd]) => {
   if (targeting || !reading.value) return
   if (!unreadHere.value.length) return
-  if (thread.value || linkedChat) {
+  if (props.thread || linkedChat) {
     if (!atEnd || !scroll()?.nearEnd()) firstNew.value = unreadHere.value[0]!.id
     void nextTick(readOnScroll)
     return
@@ -445,15 +413,14 @@ function letGo() {
 }
 
 defineExpose({
-  inThread: computed(() => Boolean(thread.value)),
   choose(index: number, option: number) {
-    if (thread.value) return false
     polls.get(index)?.choose(option)
     return true
   },
   focus,
-  escape,
-  leaveThread,
+  images: computed(() => composer.value?.images),
+  fileCount: computed(() => composer.value?.fileCount),
+  restore: (taken: NonNullable<ReturnType<ThreadDraft>>) => composer.value?.restore(taken),
   fail: (reason?: string) => composer.value?.fail(reason),
   show,
   composing: computed(() => Boolean(editing.value)),
@@ -464,33 +431,13 @@ defineExpose({
 </script>
 
 <template>
-  <div ref="log" class="chat flex min-h-0 flex-1 flex-col" @keydown.esc="escape" @scroll.capture="readOnScroll">
-    <header v-if="thread" class="thread-head">
-      <button
-        :aria-label="elsewhere.length ? `Back to the chat, ${elsewhere.length} new` : 'Back to the chat'"
-        title="Back to the chat"
-        type="button"
-        @click="backToChat"
-      >
-        <Icon name="i-mingcute-arrow-left-line" />
-        <i v-if="elsewhere.length" class="dot" />
-      </button>
-      <h3>Thread</h3>
-    </header>
-    <div
-      v-for="view in views"
-      v-show="view.id === thread"
-      :key="view.id ?? ''"
-      class="flex min-h-0 flex-1 flex-col"
-      :data-view="view.id ?? ''"
-    >
+  <div ref="log" class="chat flex min-h-0 flex-1 flex-col" @scroll.capture="readOnScroll">
       <MessageScroller class="min-h-0 flex-1">
-        <ViewerChatScroll ref="scrolls">
+        <ViewerChatScroll ref="scroller">
           <MessageScrollerContent
-            :aria-label="view.id ? 'Thread' : 'Chat'"
-            class="gap-0! overflow-x-clip px-3 pb-4"
-            :class="view.id ? 'pt-0' : 'pt-3'"
-            :items="view.rows.map(({ item }) => item.id)"
+            :aria-label="thread ? 'Thread' : 'Chat'"
+            class="gap-0! overflow-x-clip px-3 pt-3 pb-4"
+            :items="rows.map(({ item }) => item.id)"
             role="log"
           >
             <p v-if="!items.length" class="m-auto max-w-xs p-6 text-center text-sm text-balance text-muted">
@@ -512,9 +459,9 @@ defineExpose({
                 replies,
                 starts,
                 reply,
-              } in view.rows"
+              } in rows"
               :key="item.id"
-              :class="{ 'first:mt-auto': !view.id }"
+              :class="{ 'first:mt-auto': !thread }"
               :message-id="item.id"
             >
               <p v-if="day" class="mt-3.5 text-center text-xs text-muted">{{ day }}</p>
@@ -614,7 +561,7 @@ defineExpose({
                           :changes="message.ref.comment.changes"
                         />
                       </button>
-                      <ViewerChatQuote v-if="quote" class="quoted" :item="quote" jumps @click="show(quote.id)" />
+                      <ViewerChatQuote v-if="quote" class="quoted" :item="quote" jumps @click="jump(quote)" />
                       <ViewerChatEdit
                         v-if="message.edit && editing === item.id && answerIndex(message) !== undefined"
                         :busy="busy"
@@ -706,12 +653,15 @@ defineExpose({
                   type="button"
                   @click="openThread(item.id)"
                 >
-                  <span aria-hidden="true" class="faces">
+                  <span v-if="replies.faces.length" aria-hidden="true" class="faces">
                     <ViewerChatFace v-for="face in replies.faces" :key="face.name" :speaker="face" />
                   </span>
-                  {{ replies.count }} {{ replies.count === 1 ? "reply" : "replies" }}
-                  <span v-if="replies.unread" class="badge">{{ replies.unread }} new</span>
-                  <time v-else :datetime="new Date(replies.at).toISOString()" :title="messageTimeTitle(replies.at)">{{
+                  <template v-if="replies.count">
+                    {{ replies.count }} {{ replies.count === 1 ? "reply" : "replies" }}
+                  </template>
+                  <span v-if="replies.done" class="done"><Icon name="i-mingcute-check-line" />Done</span>
+                  <span v-else-if="replies.unread" class="badge">{{ replies.unread }} new</span>
+                  <time v-else-if="replies.at" :datetime="new Date(replies.at).toISOString()" :title="messageTimeTitle(replies.at)">{{
                     messageTime(replies.at, Date.now())
                   }}</time>
                 </button>
@@ -723,21 +673,20 @@ defineExpose({
           <Icon name="i-mingcute-down-line" />
         </MessageScrollerButton>
       </MessageScroller>
-    </div>
     <slot name="agent-mentions" :activity="ids" />
-    <slot v-if="!thread" name="tray" :news="newest" />
+    <slot name="tray" :news="newest" />
     <div
       class="relative mx-3 mb-3 shrink-0 rounded-[22px] border border-default bg-default focus-within:border-accented"
       @keydown.esc="cancelReply"
     >
-      <div v-if="pick" class="picked">
+      <div v-if="pick?.quote || pick?.label" class="picked">
         <Icon v-if="pick.quote" name="i-mingcute-quote-left-line" />
-        <span>{{ pick.quote ?? pick.label }}</span>
+        <span>{{ pick.quote || pick.label }}</span>
         <button aria-label="Remove what you picked" title="Remove" type="button" @click="emit('unpick')">
           <Icon name="i-mingcute-close-line" />
         </button>
       </div>
-      <div v-if="replying && !thread" class="replying">
+      <div v-if="replying" class="replying">
         <ViewerChatQuote class="flex-1" :item="replying.item" />
         <button
           v-if="replying.starts"
@@ -753,14 +702,24 @@ defineExpose({
         </button>
       </div>
       <p
-        v-if="!thread && answering !== undefined && polls.get(answering)?.draftError"
+        v-if="answering !== undefined && polls.get(answering)?.draftError"
         class="px-3 pt-1.5 text-xs text-error"
         role="alert"
       >
         Couldn't save this draft. Copy it before leaving.
       </p>
       <ViewerPageComposer
-        v-show="!thread"
+        v-if="thread"
+        ref="composer"
+        :thread-id="thread"
+        :deliver="sendInThread"
+        label="Reply in the thread"
+        :placeholder="placeholder"
+        @sent="scroll()?.scrollToEnd()"
+        @draft-change="(id, pending) => emit('draftChange', id, pending)"
+      />
+      <ViewerPageComposer
+        v-else
         ref="composer"
         v-model="text"
         :deliver="replying ? deliver : undefined"
@@ -770,18 +729,6 @@ defineExpose({
         :placeholder="placeholder"
         @sent="scroll()?.scrollToEnd()"
         @draft-change="(id, pending) => emit('draftChange', id, pending)"
-      />
-      <ViewerPageComposer
-        v-for="id in opened"
-        v-show="id === thread"
-        :key="id"
-        :ref="(held) => holdComposer(id, held)"
-        :thread-id="id"
-        :deliver="sendInThread(id)"
-        label="Reply in the thread"
-        placeholder="Reply in the thread…"
-        @sent="scroll()?.scrollToEnd()"
-        @draft-change="(draftId, pending) => emit('draftChange', draftId, pending)"
       />
     </div>
   </div>
@@ -1000,36 +947,6 @@ time {
     display: none !important;
   }
 }
-.thread-head {
-  display: flex;
-  gap: 4px;
-  align-items: center;
-  height: 36px;
-  padding: 0 10px 0 8px;
-  font-size: 13px;
-  font-weight: 600;
-}
-.thread-head button {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 8px;
-  font-size: 16px;
-}
-.thread-head button:hover {
-  background: var(--ui-bg-elevated);
-}
-.dot {
-  position: absolute;
-  top: 3px;
-  right: 3px;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--ui-info);
-}
 .thread-line {
   position: relative;
   display: flex;
@@ -1075,6 +992,12 @@ time {
 }
 .faces > :deep(:first-child) {
   margin-inline-start: 0;
+}
+.done {
+  display: flex;
+  gap: 3px;
+  align-items: center;
+  color: var(--ui-text-muted);
 }
 .badge {
   padding: 0 6px;
@@ -1222,11 +1145,6 @@ time {
   }
   .thread-line::after {
     inset: -9px 0;
-  }
-  .thread-head button::after {
-    content: "";
-    position: absolute;
-    inset: -8px;
   }
 }
 .message[data-flash] {

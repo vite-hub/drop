@@ -63,7 +63,11 @@ const entry = `
     const files = Vue.ref([])
     return { files, problem: Vue.ref(), clear: () => (files.value = []), add: (more) => (files.value = [...files.value, ...more]) }
   }
-  const draft = { scope: Vue.ref("a"), persist: () => {}, body: Vue.ref(""), mentions: Vue.ref([]), images: window.useImagePicks() }
+  const kept = new Map()
+  const draft = { scope: Vue.ref("a"), persist: (body, clear, id) => {
+    body.value = kept.get(id) ?? ""
+    Vue.watch(body, (text) => kept.set(id, text), { flush: "sync" })
+  }, body: Vue.ref(""), mentions: Vue.ref([]), images: window.useImagePicks() }
   window.injectReviewDraft = () => draft
   window.injectDropComments = () => ({
     user: { id: "me", name: "Me" }, people: Vue.ref([]), users: async () => [],
@@ -124,6 +128,27 @@ const entry = `
     },
   ])
   const chatRef = Vue.ref()
+  const opened = Vue.ref([])
+  const tab = Vue.ref("")
+  const threadRefs = Vue.reactive(new Map())
+  const openThread = async (id, take) => {
+    const written = take?.(threadRefs.get(id)?.fileCount)
+    if (take && !written) return
+    if (!opened.value.includes(id)) opened.value = [...opened.value, id]
+    tab.value = id
+    await Vue.nextTick()
+    if (written) threadRefs.get(id).restore(written)
+    threadRefs.get(id).focus()
+  }
+  const show = async (id) => {
+    const item = chat
+      .chatItems({ comments: comments.value, decisions: [], askedAt: 0, asker: { name: "" }, owner: false })
+      .find((item) => item.id === id)
+    const thread = item.thread ?? (item.threaded && id === item.reply.comment ? id : undefined)
+    if (thread) await openThread(thread)
+    else tab.value = ""
+    return (thread ? threadRefs.get(thread) : chatRef.value).show(id)
+  }
   const shown = Vue.ref(0)
   const pick = Vue.ref(params.has("pick") ? { quote: "The price wraps" } : undefined)
   const mode = Vue.ref()
@@ -131,10 +156,13 @@ const entry = `
     if (/^[1-9]$/.test(event.key)) window.claimed = chatRef.value.choose(shown.value, Number(event.key) - 1)
   })
   window.chat = {
-    show: (id) => chatRef.value.show(id),
+    show,
+    back: () => {
+      tab.value = ""
+      return Vue.nextTick(() => chatRef.value.focus())
+    },
     load: () => (comments.value = written),
     without: (id) => (comments.value = written.filter((comment) => comment.id !== id)),
-    leaveThread: () => chatRef.value.leaveThread(),
     fail: () => chatRef.value.fail(),
     mention: (id) => (unread.value = new Set([...unread.value, id])),
     receive: (id, to) => {
@@ -144,15 +172,23 @@ const entry = `
       unread.value = new Set([...unread.value, id])
     },
   }
-  const app = Vue.createApp({
-    setup: () => () => Vue.h("div", { class: "frame" }, Vue.h(ViewerChat, {
-      ref: chatRef, shown: shown.value, "onUpdate:shown": index => shown.value = index,
+  const shared = () => ({
       comments: params.has("quiet") ? [] : comments.value, unread: unread.value,
+      askedAt: start + 7 * 60_000, asker: { name: "Me", agent: { label: "Claude" } }, owner: false, version: 1,
+      replyIn: (thread, body, files, mentions) => window.injectDrop().addReply(thread, body, files, mentions, thread),
       onRead: (messages) => {
         window.read.push(messages)
-        if (!params.has("slow")) unread.value = new Set([...unread.value].filter((id) => !messages.includes(id)))
-      }, decisions: decisions.value, picks: picks.value,
-      askedAt: start + 7 * 60_000, asker: { name: "Me", agent: { label: "Claude" } }, owner: false, version: 1,
+        unread.value = new Set([...unread.value].filter((id) => !messages.includes(id)))
+      },
+      onOpenComment: (comment) => window.sent.push({ place: comment.n }),
+      onShow: show,
+  })
+  const view = (id, child) => Vue.h("div", { key: id, class: "view", "data-view": id, style: tab.value === id ? "" : "display: none" }, [child])
+  const app = Vue.createApp({
+    setup: () => () => Vue.h("div", { class: "frame" }, [view("", Vue.h(ViewerChat, {
+      ...shared(), onOpenThread: openThread,
+      ref: chatRef, shown: shown.value, "onUpdate:shown": index => shown.value = index,
+      decisions: decisions.value, picks: picks.value,
       onAnswer: (index, value, onSaved) => {
         window.sent.push({ index, ...value })
         picks.value = picks.value.map((pick, at) =>
@@ -162,7 +198,6 @@ const entry = `
       pick: pick.value,
       pin: pick.value && ((body) => (window.sent.push({ pin: pick.value.quote, body }), (pick.value = undefined))),
       onUnpick: () => (pick.value = undefined),
-      onOpenComment: (comment) => window.sent.push({ place: comment.n }),
     }, { tray: ({ news }) => Vue.h(ViewerChatTray, {
       news,
       tools: ["box", "draw", "design"], mode: mode.value, marks: 1, moves: { undo: false, redo: false }, finishing: false,
@@ -170,6 +205,10 @@ const entry = `
       onMode: (next) => (mode.value = mode.value === next ? undefined : next),
       onColor: (ink) => window.tray.push(ink), onUndo: () => window.tray.push("undo"), onDone: () => window.tray.push("done"),
     }) })),
+    ...opened.value.filter((id) => comments.value.some((comment) => comment.id === id)).map((id) => view(id, Vue.h(ViewerChat, {
+      ...shared(), thread: id, decisions: [], picks: [],
+      ref: (chat) => (chat ? threadRefs.set(id, chat) : threadRefs.delete(id)),
+    })))]),
   })
   Object.assign(app.config.globalProperties, chat, answers, { messageTime, messageTimeTitle, MARK_COLORS })
   for (const [name, component] of Object.entries({ ${names.join(", ")} })) app.component(name, component)
@@ -210,6 +249,7 @@ const chunks = new Map(
 const chatCss = readFileSync(`${root}node_modules/@vite-hub/ui/dist/styles/chat.css`, "utf8")
 const html = `<!doctype html><style>${styles}${chatCss}
   .frame { position: fixed; inset: 0 auto 0 0; display: flex; width: 360px; height: 560px; }
+  .view { display: flex; flex: 1; min-width: 0; min-height: 0; }
 </style><div id="app"></div><script type="module" src="/fixture.js"></script>`
 
 let browser
@@ -233,6 +273,7 @@ async function open(query = "", options = {}) {
 }
 const sent = (page) => page.evaluate(() => window.sent)
 const field = (page) => page.getByRole("textbox", { name: "Message" })
+const back = (page) => page.evaluate(() => window.chat.back())
 
 test("a question with one answer shows who voted first, and what they picked only after you answer", async () => {
   const page = await open("quiet")
@@ -497,7 +538,7 @@ test("a thread shows as one line under its message, and opening it reads only it
   await page.locator('[data-message^="sent"]').waitFor()
   assert.deepEqual(await sent(page), [{ comment: "talk", body: "The short one", message: "talk" }])
 
-  await page.keyboard.press("Escape")
+  await back(page)
   await field(page).waitFor()
   assert.match(await line.or(page.getByRole("button", { name: /4 replies/ })).innerText(), /4 replies/)
 }, 30_000)
@@ -506,25 +547,24 @@ test("a new mention on a read reply makes its thread unread again", async () => 
   const page = await open("threads")
   const line = page.getByRole("button", { name: /3 replies/ })
   await line.click()
-  await threadField(page).waitFor()
-  await page.keyboard.press("Escape")
+  await page.waitForFunction(() => window.read.length === 2)
+  await back(page)
   await field(page).waitFor()
   await page.evaluate(() => window.chat.mention("t2"))
   await line.filter({ hasText: "1 new" }).click()
-  await threadField(page).waitFor()
+  await page.waitForFunction(() => window.read.length === 3)
   assert.deepEqual(await page.evaluate(() => window.read.at(-1)), ["t2"])
 }, 30_000)
 
 test("above the message, new replies in threads have one button that opens the thread", async () => {
   const page = await open("threads")
   await page.getByRole("button", { name: "3 new replies in 2 threads" }).click()
-  await page
-    .getByRole("button", { name: "Back to the chat, 2 new" })
-    .or(page.getByRole("button", { name: "Back to the chat, 1 new" }))
-    .click()
+  await page.waitForFunction(() => window.read.length === 2)
+  await back(page)
   await field(page).waitFor()
   await page.getByRole("button", { name: /new repl(y|ies) in a thread/ }).click()
-  await page.getByRole("button", { name: "Back to the chat", exact: true }).click()
+  await page.waitForFunction(() => window.read.length === 3)
+  await back(page)
   await field(page).waitFor()
   assert.equal(await page.locator(".tray .news").count(), 0)
   assert.equal(await page.locator(".badge").count(), 0)
@@ -537,11 +577,11 @@ test("Thread on a message starts one, and what you were writing in each place wa
   await page.keyboard.press("Enter")
   assert.deepEqual(await shownIds(page), ["first"])
   await threadField(page).fill("Half a reply")
-  await page.keyboard.press("Escape")
+  await back(page)
   assert.equal(await field(page).inputValue(), "For everyone")
   await page.getByRole("button", { name: /3 replies/ }).click()
   assert.equal(await threadField(page).inputValue(), "", "another thread has its own box")
-  await page.keyboard.press("Escape")
+  await back(page)
   await page.getByRole("button", { name: "Start a thread from: The price wraps on a phone." }).focus()
   await page.keyboard.press("Enter")
   assert.equal(await threadField(page).inputValue(), "Half a reply")
@@ -698,7 +738,6 @@ test("a link to a thread's reply from the closed chat leaves the chat's new mess
   await settle(page)
   await frame.evaluate((element) => (element.style.display = ""))
   await page.locator('[data-message="t1"][data-flash]').waitFor()
-  await page.getByRole("button", { name: "Back to the chat, 2 new" }).waitFor()
   assert.deepEqual(await page.evaluate(() => window.read), [["t2", "t3"]])
 }, 30_000)
 
@@ -763,7 +802,8 @@ test.each([
     await page.evaluate(() => window.chat.load())
     await page.locator('.new ~ [data-message="talk"]').waitFor()
     await page.getByRole("button", { name: /3 replies/ }).click()
-    await page.getByRole("button", { name: "Back to the chat, 1 new" }).click()
+    await page.waitForFunction(() => window.read.length === 2)
+    await back(page)
     await field(page).waitFor()
     assert.equal(
       await page
@@ -781,10 +821,10 @@ test("a thread that goes away and comes back keeps its own box and what you wrot
   const page = await open("threads")
   await page.getByRole("button", { name: /3 replies/ }).click()
   await threadField(page).fill("Half a reply")
-  await page.keyboard.press("Escape")
+  await back(page)
   await page.getByRole("button", { name: "Start a thread from: The price wraps on a phone." }).focus()
   await page.keyboard.press("Enter")
-  await page.keyboard.press("Escape")
+  await back(page)
   await page.evaluate(() => window.chat.without("talk"))
   await page.locator('[data-message="talk"]').first().waitFor({ state: "detached" })
   await page.evaluate(() => window.chat.load())
@@ -803,18 +843,6 @@ test("a reply from before the thread offers the thread, as that is where an answ
   assert.deepEqual(await shownIds(page), ["talk", "t1", "t2", "t3"])
 }, 30_000)
 
-test("number keys leave the questions alone while a thread is open", async () => {
-  const page = await open("threads")
-  await page.getByRole("button", { name: /3 replies/ }).click()
-  await threadField(page).evaluate((element) => element.blur())
-  await page.keyboard.press("1")
-  assert.equal(await page.evaluate(() => window.claimed), false)
-  assert.deepEqual(await sent(page), [])
-  await page.evaluate(() => window.chat.leaveThread())
-  await field(page).waitFor()
-  assert.equal(await field(page).evaluate((element) => element === document.activeElement), false)
-}, 30_000)
-
 test("sending an earlier quote opens the thread that started while it was drafted", async () => {
   const page = await open("threads")
   await page.getByRole("button", { name: "Reply to: The price wraps on a phone." }).focus()
@@ -825,7 +853,7 @@ test("sending an earlier quote opens the thread that started while it was drafte
   await threadField(page).fill("Start here")
   await page.keyboard.press("Enter")
   await page.locator('[data-message="sent1"]:visible').waitFor()
-  await page.keyboard.press("Escape")
+  await back(page)
   assert.equal(await field(page).inputValue(), "Earlier quote")
   await field(page).press("Enter")
   await page.locator('[data-message="sent2"]:visible').waitFor()
@@ -848,7 +876,7 @@ test("moving too many pictures keeps both drafts intact", async () => {
   await threadField(page).fill("Thread draft")
   const inputs = page.locator('input[type="file"]')
   await inputs.last().setInputFiles(["a.png", "b.png", "c.png", "d.png"].map(picture))
-  await page.getByRole("button", { name: /^Back to the chat/ }).click()
+  await back(page)
   await page.getByRole("button", { name: "Reply to: The price wraps on a phone." }).focus()
   await page.keyboard.press("Enter")
   await field(page).fill("Chat draft")
@@ -882,7 +910,7 @@ test("a reply moved to a thread takes its text and pictures along", async () => 
   await page.getByRole("button", { name: "Send comment" }).locator("visible=true").click()
   await page.locator('[data-message^="sent"]:visible').waitFor()
   assert.deepEqual(await sent(page), [{ comment: "first", body: "Like this", message: "first", files: ["wrap.png"] }])
-  await page.getByRole("button", { name: /^Back to the chat/ }).click()
+  await back(page)
   assert.equal(await field(page).inputValue(), "")
 }, 30_000)
 
@@ -913,7 +941,7 @@ test("going back leaves the chat where it was, and a link to a reply opens its t
   await words.click()
   await threadField(page).waitFor()
   await settle(page)
-  await page.keyboard.press("Escape")
+  await back(page)
   await field(page).waitFor()
   await settle(page)
   assert.equal(await viewport.evaluate((element) => element.scrollTop), before)

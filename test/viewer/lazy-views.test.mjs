@@ -25,7 +25,6 @@ const VIEWS = [
   "ViewerLightbox",
   "ViewerMarkTools",
   "ViewerPhoneActions",
-  "ViewerPinComposer",
   "ViewerPullDiff",
   "ViewerShare",
   "ViewerSite",

@@ -47,7 +47,8 @@ const build = new Function(
   const annotations = { beginFocus() {} }, reviewDock = ref(null), pageTab = ref(null)
   const hasComments = ref(true), editing = ref(false), shareOpen = ref(false), detailsPop = ref(null)
   const canMarkArea = ref(true), canUseCommentMode = ref(false), trashed = ref(false), commentMode = ref(false)
-  const docked = ref(false), chatShown = computed(() => commentsOpen.value && panelTab.value === "chat")
+  const inChat = (tab) => tab === 'chat' || tab.startsWith('thread:')
+  const docked = ref(false), chatShown = computed(() => commentsOpen.value && inChat(panelTab.value))
   const chatBeside = chatShown, chatRef = ref(null)
   const marking = computed(() => tool.value === "mark"), dropShot = () => {}, restoreToolFocus = () => {}
   ${source.match(/watch\(commentMode, \(on\) => \{[\s\S]*?\n\}\)/)[0]}
@@ -260,13 +261,12 @@ test("a sent pin comment leaves focus alone, so Comments' tooltip doesn't open o
   assert.deepEqual(focused, [])
 })
 
-test("Escape returns focus from either floating composer without stealing focus elsewhere", async () => {
+test("Escape returns focus from the floating composer without stealing focus elsewhere", async () => {
   const body = {},
     textarea = {},
     other = {}
   const document = { body, activeElement: textarea }
   const restore = vi.fn()
-  const cancel = source.match(/<LazyViewerPinComposer[^>]* @cancel="([^"]+)"/)[1]
   const escape = new Function(
     "ref",
     "nextTick",
@@ -281,16 +281,11 @@ test("Escape returns focus from either floating composer without stealing focus 
     const recovery = { open: ref(false) }
     const inPhoneQuestion = () => false, fromWidget = () => false, inLayer = () => false, leaveZen = () => false
     const closeChanges = () => {}, annotations = { dismiss() {} }
-    let discarded = false
-    const dropPinDraft = () => { discarded = true; popover.value = null }
     let escape
     const onKeyStroke = (key, handler) => { if (key === 'Escape') escape = handler }
     ${source.match(/async function dismissPopover\([^)]*\) \{[\s\S]*?\n\}/)?.[0] ?? ""}
     ${source.match(/onKeyStroke\("Escape", \(event\) => \{[\s\S]*?\n\}\)/)[0]}
-    return {
-      press: () => escape({}), popover, recovery, get discarded() { return discarded },
-      cancelCompact: () => ${cancel.includes("(") ? cancel : `${cancel}()`}
-    }
+    return { press: () => escape({}), popover, recovery }
     `,
   )(ref, nextTick, document, Object, restore)
 
@@ -303,7 +298,6 @@ test("Escape returns focus from either floating composer without stealing focus 
   document.activeElement = body
   await nextTick()
   assert.equal(restore.mock.calls.length, 1)
-  assert.equal(escape.discarded, false)
 
   for (const active of [textarea, other]) {
     escape.popover.value = { type: "new" }
@@ -313,15 +307,6 @@ test("Escape returns focus from either floating composer without stealing focus 
     await nextTick()
     assert.equal(restore.mock.calls.length, 1)
   }
-
-  escape.popover.value = { type: "new" }
-  document.activeElement = textarea
-  const cancelled = escape.cancelCompact()
-  assert.equal(escape.popover.value, null)
-  assert.equal(escape.discarded, true)
-  document.activeElement = body
-  await cancelled
-  assert.equal(restore.mock.calls.length, 2)
 })
 
 test("a commentable folder has no Page tab or composer", () => {

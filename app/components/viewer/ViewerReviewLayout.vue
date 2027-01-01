@@ -3,6 +3,7 @@ import { Workbench } from "vite-hub/ui"
 import "vite-hub/ui/styles/core.css"
 
 type Tab =
+  | `thread:${string}`
   | "preview"
   | "review"
   | "ticket"
@@ -27,6 +28,7 @@ const props = defineProps<{
   inbox?: boolean
   details?: boolean
   shortcuts?: boolean
+  threads: readonly ChatThread[]
 }>()
 const emit = defineEmits<{
   launcher: []
@@ -38,6 +40,7 @@ const emit = defineEmits<{
   timeline: []
   comments: []
   chat: []
+  thread: [id: string]
   actions: []
   activity: []
   details: []
@@ -70,6 +73,16 @@ const homeSurface = computed(() =>
     : undefined,
 )
 const mounted = useMounted()
+const threadSurfaces = computed(() =>
+  (props.chat && mounted.value ? props.threads : []).map((thread) => ({
+    id: `thread:${thread.id}`,
+    label: thread.title,
+    icon: () => h(Icon, { name: "i-mingcute-message-4-line" }),
+  })),
+)
+const listedThreads = computed(() =>
+  props.threads.filter((thread) => thread.replies).sort((a, b) => Number(a.done) - Number(b.done) || b.at - a.at),
+)
 const surfaces = computed(() => [
   ...(homeSurface.value ? [homeSurface.value] : []),
   ...(props.review || props.ticket || props.preview || (props.chat && mounted.value)
@@ -91,6 +104,7 @@ const surfaces = computed(() => [
                       : props.chat,
       )
     : []),
+  ...threadSurfaces.value,
 ])
 const workbench = useTemplateRef<{
   $el: HTMLElement
@@ -192,7 +206,9 @@ defineExpose({
     @update:surface="
       !$event
         ? emit('launcher')
-        : $event === 'preview'
+        : $event.startsWith('thread:')
+          ? emit('thread', $event.slice(7))
+          : $event === 'preview'
           ? emit('preview')
           : $event === 'review'
             ? emit('review')
@@ -219,7 +235,7 @@ defineExpose({
     <template v-if="!activeSurface" #launcher>
       <div class="launcher grid grid-cols-2 gap-2 p-4">
         <button
-          v-for="surface in surfaces.filter((item) => item.id !== 'home')"
+          v-for="surface in surfaces.filter((item) => item.id !== 'home' && !item.id.startsWith('thread:'))"
           :key="surface.id"
           type="button"
           class="flex flex-col items-center gap-2 rounded-xl border border-default p-4 text-sm text-toned transition-colors hover:bg-elevated hover:text-highlighted"
@@ -229,6 +245,31 @@ defineExpose({
           {{ surface.label }}
         </button>
       </div>
+      <section v-if="listedThreads.length" aria-labelledby="launcher-threads" class="px-4 pb-4">
+        <h3 id="launcher-threads" class="px-2 pb-1 text-xs font-medium text-muted">Threads</h3>
+        <button
+          v-for="thread in listedThreads"
+          :key="thread.id"
+          type="button"
+          class="flex h-9 w-full items-center gap-2 rounded-lg px-2 text-start text-sm text-toned hover:bg-elevated hover:text-highlighted pointer-coarse:h-11"
+          @click="workbench?.openSurface(`thread:${thread.id}`)"
+        >
+          <Icon
+            class="size-4 shrink-0 text-muted"
+            :name="thread.done ? 'i-mingcute-check-line' : 'i-mingcute-message-4-line'"
+          />
+          <span class="min-w-0 flex-1 truncate">{{ thread.title }}</span>
+          <span v-if="thread.done" class="sr-only">Done</span>
+          <span
+            v-if="thread.unread"
+            class="rounded-full bg-info px-1.5 text-[11px]/[17px] font-semibold text-inverted tabular-nums"
+            >{{ thread.unread }} new</span
+          >
+          <span v-else :aria-label="thread.replies === 1 ? '1 reply' : `${thread.replies} replies`" class="text-muted tabular-nums">{{
+            thread.replies
+          }}</span>
+        </button>
+      </section>
     </template>
     <slot v-if="!home" />
     <template v-if="home" #surface-home><slot /></template>
@@ -249,6 +290,9 @@ defineExpose({
       />
     </template>
     <template v-if="chat" #surface-chat><slot name="chat" /></template>
+    <template v-for="thread in threadSurfaces" :key="thread.id" #[`surface-${thread.id}`]>
+      <slot name="thread" :id="thread.id.slice(7)" />
+    </template>
     <template v-if="details" #surface-activity><slot name="activity" :placed="placed('activity')" /></template>
     <template v-if="details" #surface-details><slot name="details" :placed="placed('details')" /></template>
     <template v-if="shortcuts" #surface-shortcuts><slot name="shortcuts" :placed="placed('shortcuts')" /></template>

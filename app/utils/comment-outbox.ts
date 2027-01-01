@@ -213,7 +213,7 @@ export function dropTransport(host: DropTransportHost): CommentsTransport {
   }
 }
 
-async function markedScreenshot(screenshot: Blob, box: SiteCommentPlace) {
+export async function markedScreenshot(screenshot: Blob, box: Pick<SiteCommentPlace, "ox" | "oy" | "ow" | "oh">) {
   try {
     const marked = await highlightedScreenshot(await createImageBitmap(screenshot), box, {
       type: "image/webp",

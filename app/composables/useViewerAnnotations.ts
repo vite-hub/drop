@@ -267,7 +267,7 @@ export function useViewerAnnotations(options: {
     moveGeneration++
     Object.assign(moves, { undo: false, redo: false, rev: 0, sent: -1 })
   }
-  async function sendMoves(sending: Promise<Sent<DropComment>>) {
+  async function sendMoves<T extends Pick<DropComment, "delivery">>(sending: Promise<Sent<T>>) {
     const generation = moveGeneration
     const { rev } = moves
     const result = await sending

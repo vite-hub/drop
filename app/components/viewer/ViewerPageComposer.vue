@@ -84,6 +84,7 @@ async function send(sent: CommentComposerSubmit) {
   }
 }
 defineExpose({
+  images,
   fileCount: computed(() => files.value.length),
   take,
   restore,

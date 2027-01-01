@@ -31,10 +31,11 @@ const build = new Function(
     ${unread}
     ${refresh}
     ${acknowledge}
-    const chatShown = ref(true), chatRef = ref({ show: async () => {} })
-    const showChat = async () => {}
+    const comments = publishedComments, chatItems = () => state.items
+    const chatRef = ref({ show: async () => {} }), threadChats = new Map([["pin", { show: async () => {} }]])
+    const showChat = async () => {}, showThread = async () => {}
     ${showMessage}
-    return { markSeen, chatPick, chatRef, showMessage, activityScope, commentsRef, reviewLayout, commentsOpen, lightbox, popover, unseen, refreshComments }
+    return { markSeen, chatPick, chatRef, threadChats, showMessage, activityScope, commentsRef, reviewLayout, commentsOpen, lightbox, popover, unseen, refreshComments }
     `,
     {},
   ).outputText,
@@ -49,10 +50,17 @@ test("opening a pin or linked reply in Chat leaves hidden replies unread", async
       version: 1,
       replies: [{ id: "reply" }, { id: "hidden" }],
     })
+    state.items = [
+      { kind: "message", id: "pin" },
+      { kind: "message", id: "reply", thread: "pin" },
+    ]
     const show = vi.fn((target) => view.markSeen([target === "pin" ? "root" : target]))
-    view.chatRef.value.show = show
-    await view.showMessage("pin", "reply")
+    const inChat = vi.fn(async () => {})
+    view.chatRef.value.show = inChat
+    view.threadChats.get("pin").show = show
+    await view.showMessage("reply")
     assert.deepEqual(show.mock.calls, [["reply"]])
+    assert.equal(inChat.mock.calls.length, 0)
     assert.deepEqual(fetch.mock.calls[0][1].body.messages, ["reply"])
     assert.equal(fetch.mock.calls.filter(([, options]) => options.method === "PUT").length, 1)
     fetch.mockClear()
