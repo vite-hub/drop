@@ -1526,6 +1526,7 @@ const viewerShortcuts: Record<string, () => unknown> = {
     ),
   r: () => usage.key("r", toggleCommentArea),
   v: () => {
+    if (listShown.value) closeComments()
     stopPicking()
     if (canvasShown.value) canvasTool("move")
   },
@@ -1652,7 +1653,7 @@ onKeyStroke("Escape", (event) => {
   if (popover.value) void dismissPopover()
   else if (pickMode.value && chatBeside.value) stopPicking()
   else if (reviewOpen.value) void closeReview()
-  else if (commentsOpen.value) closeComments()
+  else if (commentsOpen.value) return closeComments()
   else if (commentMode.value) commentMode.value = false
   else if (draftNotes.value) discardDraftNotes()
   else if (draftMode.value) draftMode.value = false

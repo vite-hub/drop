@@ -44,13 +44,22 @@ const build = new Function(
   const docked = ref(false), chatBeside = computed(() => commentsOpen.value && panelTab.value === "chat")
   const marking = computed(() => tool.value === "mark"), dropShot = () => {}, restoreToolFocus = () => {}
   ${source.match(/watch\(commentMode, \(on\) => \{[\s\S]*?\n\}\)/)[0]}
+  const listShown = computed(() => commentsOpen.value && panelTab.value === "comments")
+  const canvasShown = ref(false), pickMode = computed(() => marking.value && "draw")
+  const Element = class {}, recovery = { open: ref(false) }, lightbox = ref(null)
+  const inPhoneQuestion = () => false, fromWidget = inPhoneQuestion, inLayer = inPhoneQuestion, leaveZen = inPhoneQuestion
+  const closeChanges = () => {}
+  annotations.dismiss = () => { tool.value = "browse" }
+  ${source.match(/function stopPicking\(\) \{[\s\S]*?\n\}/)[0]}
+  const browse = ${source.match(/  v: (\(\) => \{[\s\S]*?\n  \}),/)[1]}
+  const escape = ${source.match(/onKeyStroke\("Escape", (\(event\) => \{[\s\S]*?\n\})\)/)[1]}
   ${hide}
   ${close}
   ${show}
   ${toggleArea}
   ${select}
   ${shown}
-  return { showPanel, commentMode, tool, commentsOpen, reviewOpen, popover, showSent, overlays, shownWhileHidden, closeComments, showComments, selection, commentOnSelection, toggleCommentArea }
+  return { browse, escape, showPanel, commentMode, tool, commentsOpen, reviewOpen, popover, showSent, overlays, shownWhileHidden, closeComments, showComments, selection, commentOnSelection, toggleCommentArea }
 `,
 )
 const setup = () =>
@@ -58,13 +67,28 @@ const setup = () =>
     build(ref, reactive, computed, shallowRef, watch, nextTick, onScopeDispose, createCommentVisibility),
   )
 
+test("Browse closes All comments and preserves pending Chat picks", () => {
+  const state = setup()
+  state.popover.value = null
+  state.browse()
+  assert.equal(state.commentsOpen.value, false)
+  assert.equal(state.tool.value, "browse")
+  state.showPanel("chat")
+  state.popover.value = { type: "new" }
+  state.browse()
+  assert.equal(state.commentsOpen.value, true)
+  assert.equal(state.popover.value.type, "new")
+})
+
 test("switching tabs and closing the panel keeps the drawing active when Chat reopens", () => {
   const state = setup()
   state.showPanel("chat")
   state.tool.value = "mark"
   state.showPanel("details")
   assert.equal(state.tool.value, "mark")
-  state.closeComments()
+  state.popover.value = null
+  state.escape({})
+  assert.equal(state.commentsOpen.value, false)
   state.showPanel("chat")
   assert.equal(state.tool.value, "mark")
 })
