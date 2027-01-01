@@ -968,7 +968,7 @@ test("long replies appear once and distinct descriptions sit below their titles"
   )
   assert.equal(details.length, 2)
   for (const detail of details)
-    assert.deepEqual(detail, { below: true, aligned: true, title: ["15px", "600"], description: "13px" })
+    assert.deepEqual(detail, { below: true, aligned: true, title: ["15px", "600"], description: "14px" })
   await options.first().click()
   assert.deepEqual(await page.evaluate(() => window.answer.options), [0])
   assert.equal(await panel.locator(".ra-choice").textContent(), reply)

@@ -9,7 +9,7 @@ defineEmits<{ edit: [] }>()
     data-unpublished-tab
     role="status"
   >
-    <Icon aria-hidden="true" class="size-3.5 shrink-0" name="i-mingcute-edit-2-line" />
+    <Icon aria-hidden="true" class="size-3.5 shrink-0" name="i-mingcute-pencil-line" />
     <span class="min-w-0 truncate">
       <span class="font-medium text-toned">Unpublished edits</span> · Next edit publishes them
     </span>

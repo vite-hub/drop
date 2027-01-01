@@ -69,7 +69,7 @@ async function submit() {
   <form class="mx-auto flex w-full max-w-xl flex-col gap-4 px-4 py-6 sm:px-6 lg:py-10" @submit.prevent="submit">
     <p v-if="draft.error.value" role="alert" class="text-sm text-error">Couldn’t save draft. Copy it before leaving.</p>
     <fieldset v-if="draft.ready.value || draft.error.value" :disabled="!draft.ready.value || sending" class="contents">
-      <h1 class="text-lg font-semibold text-highlighted">New message</h1>
+      <h1 class="text-lg font-semibold tracking-tight text-highlighted">New message</h1>
       <UiFormField label="To" name="to" description="Their Drop account email.">
         <UiInput
           v-model="to"

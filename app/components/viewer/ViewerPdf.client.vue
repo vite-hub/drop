@@ -274,7 +274,7 @@ defineExpose({ pageAt })
             "
             @click="emit('open', comment)"
           >
-            <Icon v-if="comment.delivery" name="i-mingcute-time-line" class="size-3 align-[-2px]" />
+            <Icon v-if="comment.delivery" name="i-mingcute-time-line" class="size-3.5 align-[-2px]" />
             <template v-else>{{ comment.n }}</template>
           </button>
         </UiTooltip>
@@ -350,7 +350,7 @@ defineExpose({ pageAt })
   border-radius: 2px 11px 11px 11px;
   background: var(--primary);
   color: var(--primary-foreground);
-  font: 600 10px/22px var(--font-sans);
+  font: 600 11px/22px var(--font-sans);
   font-variant-numeric: tabular-nums;
   box-shadow:
     0 1px 4px rgb(0 0 0 / 0.25),

@@ -33,7 +33,7 @@ type Verdict = "COMMENT" | "APPROVE" | "REQUEST_CHANGES"
 const verdicts: { value: Verdict; label: string; icon: string }[] = [
   { value: "COMMENT", label: "Comment", icon: "i-mingcute-chat-1-line" },
   { value: "APPROVE", label: "Approve", icon: "i-mingcute-check-circle-line" },
-  { value: "REQUEST_CHANGES", label: "Request changes", icon: "i-mingcute-edit-line" },
+  { value: "REQUEST_CHANGES", label: "Request changes", icon: "i-mingcute-pencil-line" },
 ]
 const verdict = ref<Verdict>("COMMENT")
 watch([() => props.review.repo, () => props.review.number], () => (verdict.value = "COMMENT"))

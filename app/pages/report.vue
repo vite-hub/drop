@@ -43,7 +43,7 @@ const shortcut = () => void (sending.value || form.value?.submit())
   <div class="flex min-h-dvh flex-col">
     <SiteHeader />
     <main class="mx-auto w-full flex-1 max-w-xl space-y-5 px-6 py-12">
-      <h1 class="text-2xl font-semibold">Report a drop</h1>
+      <h1 class="text-2xl font-semibold tracking-tight">Report a drop</h1>
       <p class="text-sm text-muted">
         No sign-in needed. Reports go to the instance operator. Do not attach or copy illegal images. CSAM is removed
         immediately and reported to NCMEC or the authorities.

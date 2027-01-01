@@ -24,7 +24,7 @@ const forTeam = computed(() => me.value?.mode === "team" || Boolean(drop.team))
     </DefineLinkNote>
     <p v-if="!label && drop.isOwner && explainLink" :id="permsId" class="mb-2 text-sm text-muted"><LinkNote /></p>
     <div :class="label && 'flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5'">
-      <h3 v-if="label" class="text-xs font-medium text-muted">{{ label }}</h3>
+      <h3 v-if="label" class="text-sm font-medium text-highlighted">{{ label }}</h3>
       <slot v-if="drop.isOwner" name="options" :description="describedBy">
         <UiSegmented
           aria-label="Who can open it"
@@ -50,7 +50,7 @@ const forTeam = computed(() => me.value?.mode === "team" || Boolean(drop.team))
       <div
         :id="hintId"
         class="min-w-0 space-y-1 text-pretty text-muted"
-        :class="label ? 'text-xs' : 'text-[13px]/4.5'"
+        :class="label ? 'text-xs' : 'text-sm'"
         role="status"
       >
         <template v-if="drop.sharedFrom">

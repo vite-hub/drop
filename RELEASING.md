@@ -26,7 +26,7 @@ Do this on Fridays, or earlier when a fix shouldn't wait.
 
 1. **Find the release PR**: `gh pr list --search "head:release/v"`. With none open, nothing changed since the last release, and there is nothing to do.
 2. **Check `main`.** Its newest commit has green `ci` and `image` runs, and <https://drop.vitehub.dev/api/health> answers with that commit. Fix `main` first if not.
-3. **Write the notes** (next section), commit them to `main` as `docs: notes for X.Y.Z`, and wait for the release PR's `release notes` status.
+3. **Write the notes** (next section), commit them to `main` as `docs: notes for X.Y.Z`, and wait for the release PR's `release notes` status. The notes ship inside the Worker, so check that `ci` stays green on that commit. When it fails on `workerUpload.gzipKiB`, raise that ceiling in `perf/budget.json` by what the notes added, in a pull request.
 4. **Merge the release PR** with a squash, after marking it ready. The pull request has no CI of its own: GitHub runs no workflows for a pull request that Actions opens, which is why step 2 checks `main`.
 5. **Watch the `release` run on the tag** until `image`, `extension` and `notes` finish, then check:
    - `docker buildx imagetools inspect ghcr.io/vite-hub/drop:X.Y.Z` lists amd64 and arm64.

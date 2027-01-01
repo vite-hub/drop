@@ -340,7 +340,7 @@ const variables = {
               <Icon
                 v-if="marker.comments.length === 1 && marker.comments[0]!.delivery"
                 name="i-mingcute-time-line"
-                class="size-3 align-[-2px]"
+                class="size-3.5 align-[-2px]"
               />
               <template v-else>{{
                 marker.comments.length > 1 ? marker.comments.length : marker.comments[0]!.n
@@ -385,7 +385,7 @@ const variables = {
   border-radius: 2px 11px 11px 11px;
   background: var(--primary);
   color: var(--primary-foreground);
-  font: 600 10px/22px var(--font-sans);
+  font: 600 11px/22px var(--font-sans);
   font-variant-numeric: tabular-nums;
   box-shadow:
     0 1px 4px rgb(0 0 0 / 0.25),

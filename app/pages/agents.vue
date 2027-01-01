@@ -38,7 +38,7 @@ const description = computed(() => {
 <template>
   <PageShell id="agents" title="Agents" :description="description">
     <section class="rounded-lg border border-default p-4">
-      <h2 class="font-medium text-highlighted">Connect an agent</h2>
+      <h2 class="text-sm font-medium text-highlighted">Connect an agent</h2>
       <div class="mt-4 -mx-1 overflow-x-auto px-1">
         <UiTabs v-model="client" :items="clients" size="sm" :ui="{ ...tabsUi, root: 'w-max' }" />
       </div>

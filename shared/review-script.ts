@@ -61,7 +61,7 @@ const STYLE =
 .pop.docked { width: min(480px, 100dvw - 44px); border-radius: 18px; }
 .pop:has(textarea:focus-visible) { box-shadow: 0 0 0 1px var(--ring), 0 2px 4px rgb(0 0 0 / .06), 0 10px 24px -6px rgb(0 0 0 / .18); }
 .pop .field { border: 0; background: none; }
-.thread { width: min(340px, 100dvw - 16px); max-height: min(448px, 100dvh - 32px); border-radius: 16px; font-size: 13px; line-height: 1.5; }
+.thread { width: min(340px, 100dvw - 16px); max-height: min(448px, 100dvh - 32px); border-radius: 16px; font-size: 14px; line-height: 1.5; }
 .thread[data-corner=top-left] { border-top-left-radius: 6px; }
 .thread[data-corner=top-right] { border-top-right-radius: 6px; }
 .thread[data-corner=bottom-left] { border-bottom-left-radius: 6px; }
@@ -74,7 +74,7 @@ const STYLE =
 .item { padding: 8px 12px; }
 .item + .item { border-top: 1px solid var(--border); }
 .item .meta { gap: 6px; min-height: 20px; margin-bottom: 2px; }
-.item .avatar { width: 18px; height: 18px; font-size: 9px; }
+.item .avatar { width: 18px; height: 18px; font-size: 11px; }
 .item .meta b { font-weight: 600; }
 .item .icon { flex: none; margin: -4px -6px -4px auto; }
 @media (hover: hover) and (pointer: fine) {
@@ -86,7 +86,7 @@ const STYLE =
 .text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .text a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 .where { margin: 0 0 6px; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.avatar { display: inline-grid; place-items: center; width: 22px; height: 22px; flex: none; overflow: hidden; border-radius: 11px; background: var(--primary); color: var(--primary-fg); font: 600 10px/1 ui-sans-serif, system-ui, sans-serif; }
+.avatar { display: inline-grid; place-items: center; width: 22px; height: 22px; flex: none; overflow: hidden; border-radius: 11px; background: var(--primary); color: var(--primary-fg); font: 600 11px/1 ui-sans-serif, system-ui, sans-serif; }
 .avatar img { width: 100%; height: 100%; object-fit: cover; }
 .shots { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .shots a { display: block; border: 1px solid var(--shot-border); border-radius: 6px; overflow: hidden; background: var(--soft); cursor: zoom-in; }
@@ -179,7 +179,7 @@ textarea[readonly] { cursor: progress; opacity: .7; }
 .zoom[open] { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
 .zoom::backdrop { background: none; }
 .zoom-bg { position: absolute; inset: 0; background: color-mix(in srgb, var(--bg) 96%, transparent); }
-.zoom-head { position: relative; display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 8px 0 16px; font: 500 13px/1.4 ui-sans-serif, system-ui, sans-serif; }
+.zoom-head { position: relative; display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 8px 0 16px; font: 500 14px/1.4 ui-sans-serif, system-ui, sans-serif; }
 .zoom-head span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .zoom-stage { position: relative; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; min-height: 0; padding: 0 24px 24px; }
 .zoom-stage > img { display: block; max-width: 100%; max-height: 100%; border-radius: 6px; object-fit: contain; }
@@ -194,7 +194,7 @@ textarea[readonly] { cursor: progress; opacity: .7; }
 .file svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 28; stroke-linecap: round; }
 .capture-note { margin: 8px 12px 4px; color: var(--muted); font-size: 12px; }
 .capture-note button { padding: 0; border: 0; background: none; color: var(--fg); font: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
-.msg { margin: 6px 0 0; color: var(--error); font-size: 13px; }
+.msg { margin: 6px 0 0; color: var(--error); font-size: 14px; }
 .pop .msg { margin: 4px 12px 8px; overflow-wrap: anywhere; }
 .extra { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 6px 10px; padding: 8px 10px 10px; border-top: 1px solid var(--border); font-size: 12px; }
 .extra label, .extra .label { max-width: 112px; color: var(--muted); overflow-wrap: anywhere; }
@@ -220,7 +220,7 @@ textarea[readonly] { cursor: progress; opacity: .7; }
 .row-item > span:last-child { min-width: 0; flex: 1; }
 .row-item .meta { gap: 7px; margin-bottom: 1px; color: var(--muted); font-size: 12px; white-space: nowrap; }
 .row-item .byline { display: flex; align-items: center; gap: 6px; min-width: 0; margin-right: auto; }
-.row-item b { font-size: 13px; color: var(--fg); }
+.row-item b { font-size: 14px; color: var(--fg); }
 .row-item .repliers { display: inline-flex; align-items: center; flex: none; margin-right: -3px; }
 .row-item .count { font-weight: 500; font-variant-numeric: tabular-nums; }
 .row-item .count svg { width: 13px; height: 13px; margin-right: 2px; vertical-align: -2px; }
@@ -253,9 +253,9 @@ drop-review-pill:is([edge=left], [edge=right]) .seg .sep { width: 16px; height: 
 .seg .go { background: var(--vitehub-pill-on); color: var(--vitehub-pill-on-text); }
 .seg .go:disabled { opacity: .5; cursor: default; }
 /* Its menu, in the pill's dark glass, opens beside the pill like the cards. */
-.links { position: fixed; width: min(320px, calc(100vw - 16px)); max-height: min(420px, calc(100dvh - 96px)); overflow-y: auto; overscroll-behavior: contain; padding: 4px; border: 1px solid rgb(255 255 255 / .12); border-radius: 12px; background: rgb(17 17 17 / .96); box-shadow: 0 8px 24px rgb(0 0 0 / .25); color-scheme: dark; color: #d4d4d4; font: 500 13px/18px ui-sans-serif, system-ui, sans-serif; }
+.links { position: fixed; width: min(320px, calc(100vw - 16px)); max-height: min(420px, calc(100dvh - 96px)); overflow-y: auto; overscroll-behavior: contain; padding: 4px; border: 1px solid rgb(255 255 255 / .12); border-radius: 12px; background: rgb(17 17 17 / .96); box-shadow: 0 8px 24px rgb(0 0 0 / .25); color-scheme: dark; color: #d4d4d4; font: 500 14px/18px ui-sans-serif, system-ui, sans-serif; }
 .links p { margin: 0; padding: 6px 8px 4px; color: #a3a3a3; font-size: 12px; }
-.links p[role=status] { padding: 6px 8px; color: #d4d4d4; font-size: 13px; }
+.links p[role=status] { padding: 6px 8px; color: #d4d4d4; font-size: 14px; }
 .links ul { margin: 0; padding: 0; list-style: none; }
 .links a { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 6px 8px; border-radius: 8px; color: #d4d4d4; font-weight: 400; text-decoration: none; outline: none; }
 @media (hover: hover) { .links a:hover { background: rgb(255 255 255 / .08); color: #fafafa; } }
@@ -268,12 +268,12 @@ drop-review-pill:is([edge=left], [edge=right]) .seg .sep { width: 16px; height: 
 /* Who else is on the review now (the people button): their faces, ringed in their cursor's color. */
 .seg .people { display: flex; align-items: center; gap: 2px; }
 .seg .people [data-act=people] { gap: 0; padding: 0 6px; }
-.people .face { position: relative; display: grid; place-items: center; width: 20px; height: 20px; margin-left: 2px; overflow: visible; border-radius: 50%; background: var(--vitehub-pill-hover); color: inherit; font: 600 9px/1 ui-sans-serif, system-ui, sans-serif; box-shadow: 0 0 0 1.5px var(--face, transparent); transition: opacity 200ms ease, filter 200ms ease; }
+.people .face { position: relative; display: grid; place-items: center; width: 20px; height: 20px; margin-left: 2px; overflow: visible; border-radius: 50%; background: var(--vitehub-pill-hover); color: inherit; font: 600 11px/1 ui-sans-serif, system-ui, sans-serif; box-shadow: 0 0 0 1.5px var(--face, transparent); transition: opacity 200ms ease, filter 200ms ease; }
 .seg .people button.face { width: 20px; height: 20px; padding: 0; }
 .people .face:first-child { margin-left: 0; }
 .people .face.agent { box-shadow: none; }
 .people .face img { border-radius: 50%; width: 100%; height: 100%; object-fit: cover; }
-.people .more { margin-left: 4px; font: 500 11px/1 ui-monospace, SFMono-Regular, Menlo, monospace; }
+.people .more { margin-left: 4px; font: 500 12px/1 ui-monospace, SFMono-Regular, Menlo, monospace; }
 /* Not a mode the pill has on: pressed only says the cursors show, which the faces' rings already say. */
 .seg .people [data-act=people][aria-pressed] { background: none; color: inherit; }
 .seg .people [data-act=people]:hover { background: var(--vitehub-pill-hover); }
@@ -284,15 +284,15 @@ drop-review-pill:is([edge=left], [edge=right]) .seg .sep { width: 16px; height: 
 .folder .spot { padding: 0 6px; min-width: 5ch; color: var(--vitehub-pill-strong); font-variant-numeric: tabular-nums; }
 .folder .spot .of { margin-left: 3px; color: var(--vitehub-pill-muted); }
 .folder .spot[aria-expanded=true] { background: var(--vitehub-pill-hover); color: var(--vitehub-pill-strong); box-shadow: inset 0 0 0 1px var(--vitehub-pill-line); }
-.links .num { min-width: 2ch; color: #a3a3a3; font: 500 11px/18px ui-monospace, SFMono-Regular, Menlo, monospace; text-align: right; font-variant-numeric: tabular-nums; }
+.links .num { min-width: 2ch; color: #a3a3a3; font: 500 12px/18px ui-monospace, SFMono-Regular, Menlo, monospace; text-align: right; font-variant-numeric: tabular-nums; }
 .links a[aria-current=page] { background: rgb(255 255 255 / .08); color: #fafafa; }
 .links svg.ok { color: #22c55e; stroke-width: 26; }
 .links .new { background: var(--primary); color: var(--primary-fg); }
-.links .new { min-width: 16px; height: 16px; margin-left: auto; padding: 0 4px; border-radius: 8px; font: 500 11px/16px ui-monospace, SFMono-Regular, Menlo, monospace; text-align: center; }
+.links .new { min-width: 16px; height: 16px; margin-left: auto; padding: 0 4px; border-radius: 8px; font: 500 12px/16px ui-monospace, SFMono-Regular, Menlo, monospace; text-align: center; }
 ` +
   PRESENCE_CURSOR_STYLE +
-  replyFacesCss(".pin", 20, "var(--primary)", 9) +
-  replyFacesCss(".row-item .repliers", 16, "var(--bg)", 7)
+  replyFacesCss(".pin", 20, "var(--primary)", 11) +
+  replyFacesCss(".row-item .repliers", 16, "var(--bg)", 11)
 
 const svg = (path: string) => `<svg viewBox="0 0 256 256" aria-hidden="true">${path}</svg>`
 const ICONS = {
@@ -1007,8 +1007,8 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     const url = person.image ? URL.parse(person.image, person.agent ? drop : undefined) : null;
     return url?.protocol === "https:" ? url.href : null;
   }
-  function avatar(person, into) {
-    const fallback = document.createTextNode(initials(person.name));
+  function avatar(person, into, letters = 2) {
+    const fallback = document.createTextNode(initials(person.name).slice(0, letters));
     into.replaceChildren(fallback);
     const src = imageOf(person);
     if (!src) return into;
@@ -1048,18 +1048,18 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     into.textContent = "";
     into.style.background = into.style.color = "";
     faceStack(into, people, people.length, (person) => {
-      const chip = face(el("span", "chip"), person);
+      const chip = face(el("span", "chip"), person, 1);
       if (person.label) chip.dataset.busy = "";
       return chip;
     }, (n) => el("span", "more", "+" + n));
   }
-  function face(into, person) {
+  function face(into, person, letters) {
     into.style.background = faceTint(person.name);
     into.style.color = "#fff";
-    return avatar(person, into);
+    return avatar(person, into, letters);
   }
-  function commentAvatar(person) {
-    const node = face(el("span", "avatar"), person);
+  function commentAvatar(person, letters) {
+    const node = face(el("span", "avatar"), person, letters);
     node.setAttribute("aria-hidden", "true");
     return node;
   }
@@ -1409,7 +1409,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
 
   function entry(message, first = false) {
     const item = el("div", "item"), meta = el("div", "meta");
-    meta.append(commentAvatar(message.author), el("b", "", message.author.name));
+    meta.append(commentAvatar(message.author, 1), el("b", "", message.author.name));
     const activity = first && busyThreads.get(message.n);
     if (activity) activityBadge(meta, activity, false, true);
     else meta.appendChild(el("time", "", shortTime(message.createdAt)));
@@ -1663,7 +1663,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
         meta.appendChild(dot);
       }
       text.append(meta, el("span", item.body ? "text" : "text image", item.body || "Image"));
-      row.append(commentAvatar(item.author), text);
+      row.append(commentAvatar(item.author, 2), text);
       row.addEventListener("click", () => visit(item, true));
       listItems.appendChild(row);
       if (row.dataset.n === focused) row.focus({ preventScroll: true });
@@ -3176,7 +3176,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     peopleButton.setAttribute("aria-pressed", String(cursorsShown));
     peopleGroup.toggleAttribute("data-cursors-hidden", !cursorsShown);
     for (const person of people.slice(0, people.length > 3 ? 2 : 3)) {
-      const face = avatar(person, el(person.target ? "button" : "span", "face"));
+      const face = avatar(person, el(person.target ? "button" : "span", "face"), 1);
       face.title = describe(person);
       if (person.agent) face.classList.add("agent");
       else face.style.setProperty("--face", person.color);

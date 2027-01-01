@@ -68,7 +68,7 @@ async function connect() {
         ><DropMark class="h-5 w-7" />Drop</NuxtLink
       >
       <div class="rounded-xl border border-default bg-default p-6">
-        <h1 class="text-lg font-semibold text-highlighted">
+        <h1 class="text-lg font-semibold tracking-tight text-highlighted">
           {{ me ? "Choose an account" : "Sign in to Drop" }}
         </h1>
         <p v-if="me" class="mt-2 text-sm text-muted">
