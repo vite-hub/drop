@@ -79,7 +79,7 @@ const entry = `
   const start = new Date().setHours(9, 0, 0, 0) - 86_400_000
   const claude = { authorName: "Me", mine: true, agent: { name: "Claude" } }
   const message = (id, minute, body, extra) => ({
-    id, kind: "page", n: 0, createdAt: start + minute * 60_000, authorName: "Sam", authorImage: null, agent: null,
+    id, messageId: params.has("unread") ? "root-" + id : undefined, kind: "page", n: 0, createdAt: start + minute * 60_000, authorName: "Sam", authorImage: null, agent: null,
     mine: false, body, attachments: [], replies: [], ...extra,
   })
   const long = "A long message that fills the chat, so the first ones scroll out of sight. ".repeat(6)
@@ -104,7 +104,7 @@ const entry = `
     })] : []),
   ]
   const comments = Vue.ref(params.has("cached") ? written.slice(0, 1) : params.has("slow") ? [] : written)
-  const unread = Vue.ref(new Set(threads ? ["talk-message", "t2", "t3", "w1"] : []))
+  const unread = Vue.ref(new Set(params.has("unread") ? ["root-first", "fixed", "root-ship"] : threads ? ["talk-message", "t2", "t3", "w1"] : []))
   const sam = { name: "Sam" }
   const vote = (at, extra) => ({
     id: "v" + at, at, by: "Sam", question: "q", version: 1, choices: [{ option: 0, title: "Tabs" }], ...extra,
@@ -928,4 +928,13 @@ test("going back leaves the chat where it was, and a link to a reply opens its t
   await page.evaluate(() => window.chat.show("t1"))
   await page.locator('[data-message="t1"][data-flash]').waitFor()
   assert.deepEqual(await shownIds(page), ["talk", "t1", "t2", "t3"])
+}, 30_000)
+
+test("Chat acknowledges visible unread roots and replies as they scroll into view", async () => {
+  const page = await open("unread")
+  await page.waitForFunction(() => window.read.flat().includes("root-first") && window.read.flat().includes("fixed"))
+  assert.equal(await page.evaluate(() => window.read.flat().includes("root-ship")), false)
+  await page.locator('[data-message="ship"]').scrollIntoViewIfNeeded()
+  await page.waitForFunction(() => window.read.flat().includes("root-ship"))
+  assert.deepEqual(await page.evaluate(() => window.read.flat().sort()), ["fixed", "root-first", "root-ship"])
 }, 30_000)

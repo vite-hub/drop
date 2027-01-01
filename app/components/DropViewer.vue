@@ -338,7 +338,7 @@ const pickModes = computed<PickMode[]>(() => [
 ])
 async function pickWith(mode: PickMode) {
   if (!(await finishTyping())) return
-  if (pickMode.value === mode) return attachPick()
+  if (pickMode.value === mode) return mode === "design" ? stopPicking() : attachPick()
   if (!phone.value && !chatBeside.value) showPanel("chat")
   chatRef.value?.leaveThread()
   commentMode.value = mode === "box"
@@ -347,7 +347,7 @@ async function pickWith(mode: PickMode) {
 }
 function attachPick() {
   if (marking.value && annotations.marks.value) finishMark()
-  else if (moving.value && annotations.designUnsent.value) finishMove()
+  else if (moving.value && annotations.moves.undo) finishMove()
   else stopPicking()
 }
 function stopPicking() {
@@ -1270,7 +1270,7 @@ const {
   pulled: (message, box) => pullSheet(message, box),
   shortcut: frameShortcut,
   skipLegacyShortcut: (key, under) =>
-    key !== "c" &&
+    !(key === "c" && under === undefined) &&
     key !== "e" &&
     !(under === "mark" && key === "b") &&
     overridesPillDefault(key === "D" ? "Shift+D" : key.toUpperCase()),
@@ -4370,8 +4370,8 @@ function folderKey(key: string) {
 }
 function frameShortcut(key: string, under?: ViewerTool) {
   if (isApp.value && (under ?? "browse") === "browse") return false
-  if (key === "c" && under !== undefined) {
-    viewerShortcuts.c?.()
+  if (key === "r" || (key === "c" && under !== undefined)) {
+    viewerShortcuts[key]?.()
     return true
   }
   if (key === "Escape" && draftMode.value) {
