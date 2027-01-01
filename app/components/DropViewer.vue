@@ -936,7 +936,7 @@ const pinned = computed(() =>
 let listBefore = false
 async function toggleAllComments() {
   if (!(await finishTyping())) return
-  if (!popover.value) return toggleComments()
+  if (!popover.value || chatPick.value) return toggleComments()
   listBefore = true
   popover.value = null
   showComments()
@@ -4376,6 +4376,10 @@ function frameShortcut(key: string, under?: ViewerTool) {
   }
   if (key === "Escape" && draftMode.value) {
     draftMode.value = false
+    return true
+  }
+  if (key === "Escape" && marking.value && commentsOpen.value && panelTab.value !== "chat") {
+    closeComments()
     return true
   }
   if (/^[1-9]$/.test(key)) return focusOption(key)

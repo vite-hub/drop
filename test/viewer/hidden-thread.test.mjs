@@ -25,6 +25,12 @@ const shown = transpileModule(
   source.match(/const visibility = createCommentVisibility\([\s\S]*?\nconst showSent = .*\n/)[0],
   {},
 ).outputText
+const frameKeys = transpileModule(
+  source.match(/function frameShortcut\([\s\S]*?\n\}/)[0] +
+    "\n" +
+    annotationSource.match(/function pressed\([\s\S]*?\n  \}/)[0],
+  {},
+).outputText
 const build = new Function(
   "ref",
   "reactive",
@@ -53,13 +59,23 @@ const build = new Function(
   ${source.match(/function stopPicking\(\) \{[\s\S]*?\n\}/)[0]}
   const browse = ${source.match(/  v: (\(\) => \{[\s\S]*?\n  \}),/)[1]}
   const escape = ${source.match(/onKeyStroke\("Escape", (\(event\) => \{[\s\S]*?\n\})\)/)[1]}
+  const isApp = ref(false), draftMode = ref(false), folderKey = () => false
+  const options = { reviewOpen: listShown }, dismiss = annotations.dismiss, beginFocus = annotations.beginFocus
+  ${frameKeys}
+  function frameEscape() {
+    if (!frameShortcut("Escape", tool.value)) pressed("Escape", tool.value)
+  }
+  const finishTyping = async () => true, chatPick = computed(() => popover.value?.type === "new")
+  let listBefore = false
+  ${source.match(/async function toggleAllComments\(\) \{[\s\S]*?\n\}/)[0]}
+  ${source.match(/function toggleComments\(\) \{[\s\S]*?\n\}/)[0]}
   ${hide}
   ${close}
   ${show}
   ${toggleArea}
   ${select}
   ${shown}
-  return { browse, escape, showPanel, commentMode, tool, commentsOpen, reviewOpen, popover, showSent, overlays, shownWhileHidden, closeComments, showComments, selection, commentOnSelection, toggleCommentArea }
+  return { frameEscape, toggleAllComments, listShown, browse, escape, showPanel, commentMode, tool, commentsOpen, reviewOpen, popover, showSent, overlays, shownWhileHidden, closeComments, showComments, selection, commentOnSelection, toggleCommentArea }
 `,
 )
 const setup = () =>
@@ -78,6 +94,29 @@ test("Browse closes All comments and preserves pending Chat picks", () => {
   state.browse()
   assert.equal(state.commentsOpen.value, true)
   assert.equal(state.popover.value.type, "new")
+})
+
+test("All comments from the menu keeps the Chat attachment", async () => {
+  const state = setup()
+  state.showPanel("chat")
+  state.popover.value = { type: "new" }
+  const pick = state.popover.value
+  await state.toggleAllComments()
+  assert.equal(state.listShown.value, true)
+  assert.equal(state.popover.value, pick)
+})
+
+test("document Escape closes another tab without ending a drawing", () => {
+  for (const tab of ["details", "comments"]) {
+    const state = setup()
+    state.popover.value = null
+    state.showPanel("chat")
+    state.tool.value = "mark"
+    state.showPanel(tab)
+    state.frameEscape()
+    assert.equal(state.commentsOpen.value, false)
+    assert.equal(state.tool.value, "mark")
+  }
 })
 
 test("switching tabs and closing the panel keeps the drawing active when Chat reopens", () => {
