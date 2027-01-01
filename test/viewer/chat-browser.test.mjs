@@ -71,7 +71,7 @@ const entry = `
   const start = new Date().setHours(9, 0, 0, 0)
   const claude = { authorName: "Me", mine: true, agent: { name: "Claude" } }
   const message = (id, minute, body, extra) => ({
-    id, kind: "page", n: 0, createdAt: start + minute * 60_000, authorName: "Sam", authorImage: null, agent: null,
+    id, messageId: "root-" + id, kind: "page", n: 0, createdAt: start + minute * 60_000, authorName: "Sam", authorImage: null, agent: null,
     mine: false, body, attachments: [], replies: [], ...extra,
   })
   const long = "A long message that fills the chat, so the first ones scroll out of sight. ".repeat(6)
@@ -123,6 +123,8 @@ const entry = `
           at === index ? value && { ...answers.pickFrom(decisions.value[index], value, 1, "Me", pick), mine: true } : pick)
         onSaved?.(true)
       },
+      unread: params.has("unread") ? new Set(["root-first", "fixed", "root-ship"]) : undefined,
+      onSeen: (ids) => window.sent.push(...ids),
       pick: pick.value,
       pin: pick.value && ((body) => (window.sent.push({ pin: pick.value.quote, body }), (pick.value = undefined))),
       onUnpick: () => (pick.value = undefined),
@@ -398,4 +400,13 @@ test("the tray sits behind the message box, and Draw brings its colors, Undo and
   assert.deepEqual(await page.evaluate(() => window.tray), ["blue", "undo", "done"])
   await tray.getByRole("button", { name: "Design" }).click()
   assert.equal(await tray.getByRole("button", { name: "Blue ink" }).count(), 0)
+}, 30_000)
+
+test("Chat acknowledges visible unread roots and replies as they scroll into view", async () => {
+  const page = await open("unread")
+  await page.locator('[data-message="ship"]').scrollIntoViewIfNeeded()
+  await page.waitForFunction(() => window.sent.includes("root-ship"))
+  await page.locator('[data-message="first"]').scrollIntoViewIfNeeded()
+  await page.waitForFunction(() => window.sent.includes("root-first") && window.sent.includes("fixed"))
+  assert.deepEqual([...new Set(await sent(page))].sort(), ["fixed", "root-first", "root-ship"])
 }, 30_000)

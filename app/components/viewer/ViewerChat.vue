@@ -33,6 +33,7 @@ const props = defineProps<{
   readonly?: boolean
   variants?: { id: string; label: string }[]
   pick?: { quote?: string; label?: string }
+  unread?: ReadonlySet<string>
   pin?: (body: string, files: File[], mentions: string[]) => void
 }>()
 const emit = defineEmits<{
@@ -41,6 +42,8 @@ const emit = defineEmits<{
   answer: [index: number, value: DecisionAnswer | null, onSaved?: (saved: boolean) => void]
   edit: [index: number, id: string, body: string, mentions: string[]]
   resolve: [index: number, resolved: boolean]
+  browse: []
+  seen: [messages: string[]]
   unpick: []
 }>()
 const shown = defineModel<number>("shown", { default: 0 })
@@ -196,6 +199,38 @@ const mayResolve = (index: number) =>
 
 const log = useTemplateRef<HTMLElement>("log")
 const logVisible = useElementVisibility(log)
+// Only acknowledge unread rows that enter the scroll viewport. Root rows use
+// thread IDs for navigation, while receipts use the underlying message IDs.
+watchPostEffect((cleanup) => {
+  const unread = props.unread
+  if (!unread?.size || !log.value) return
+  const roots = new Map(props.comments.map((comment) => [comment.id, comment.messageId]))
+  const messages = new Map<Element, string>()
+  const observer = new IntersectionObserver(
+    (entries) => {
+      const seen: string[] = []
+      for (const entry of entries) {
+        const id = messages.get(entry.target)
+        if (!id || !entry.isIntersecting || !entry.intersectionRatio) continue
+        observer.unobserve(entry.target)
+        seen.push(id)
+      }
+      if (seen.length) emit("seen", seen)
+    },
+    { threshold: 0.01 },
+  )
+  for (const row of log.value.querySelectorAll<HTMLElement>("[data-message]")) {
+    const key = row.dataset.message!
+    const id = roots.get(key) ?? key
+    if (!unread.has(id)) continue
+    messages.set(row, id)
+    observer.observe(row)
+  }
+  cleanup(() => {
+    messages.clear()
+    observer.disconnect()
+  })
+})
 const flashed = ref<string>()
 const endFlash = useTimeoutFn(() => (flashed.value = undefined), 2200, { immediate: false })
 async function jump(id: string) {
@@ -253,7 +288,13 @@ defineExpose({
 </script>
 
 <template>
-  <div ref="log" class="chat flex min-h-0 flex-1 flex-col">
+  <div
+    ref="log"
+    class="chat flex min-h-0 flex-1 flex-col"
+    @wheel.passive="emit('browse')"
+    @touchmove.passive="emit('browse')"
+    @keydown="emit('browse')"
+  >
     <MessageScroller class="min-h-0 flex-1">
       <MessageScrollerViewport>
         <MessageScrollerContent aria-label="Chat" class="gap-0! overflow-x-clip px-3 pt-3 pb-4" :items="ids" role="log">

@@ -25,6 +25,7 @@ function viewer(inbox = false) {
     const live = { opening: ref(false) }, commentsOpen = ref(false), popover = ref(null)
     const notify = { say: (message) => pressed.push(message) }
     const inFolder = { press: (key) => (pressed.push(key), true) }
+    const viewerShortcuts = { r: () => pressed.push("box"), c: () => pressed.push("comment") }
     const copyLink = () => pressed.push("copy")
     const focusOption = (key) => (pressed.push("focus " + key), true)
     ${handlers}
@@ -123,4 +124,11 @@ test("each ⋯ action counts under its own usage id and shows its shortcut", asy
     "Human only": "D",
   }))
     assert.match(menu, new RegExp(`label: "${label}",(?:\\n\\s+(?!label:).*){0,4}\\n\\s+kbds: \\["${key}"\\]`), label)
+})
+
+test("framed R and unselected C use the viewer handlers", () => {
+  const { frameShortcut, pressed } = viewer()
+  assert.equal(frameShortcut("r", "browse"), true)
+  assert.equal(frameShortcut("c", "browse"), true)
+  assert.deepEqual(pressed, ["box", "comment"])
 })

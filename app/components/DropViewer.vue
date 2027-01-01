@@ -257,12 +257,14 @@ function showPanel(tab: PanelTab) {
 function showComments() {
   if (hasComments.value) showPanel("comments")
 }
-async function showChat(focus = true) {
+const linkedChat = ref(false)
+async function showChat(focus = true, linked = false) {
   if (!(await finishTyping())) return
   if (!chatPick.value) popover.value = null
   lightbox.value = null
   commentMode.value = false
   await nextTick()
+  linkedChat.value = linked
   showPanel("chat")
   const chat = await until(chatRef).toBeTruthy()
   await whenHeld()
@@ -338,7 +340,7 @@ const pickModes = computed<PickMode[]>(() => [
 ])
 async function pickWith(mode: PickMode) {
   if (!(await finishTyping())) return
-  if (pickMode.value === mode) return attachPick()
+  if (pickMode.value === mode) return mode === "design" ? stopPicking() : attachPick()
   if (!phone.value && !chatBeside.value) showPanel("chat")
   commentMode.value = mode === "box"
   if (mode === "draw") annotations.mark("pen")
@@ -972,7 +974,7 @@ watch(
   },
 )
 async function showMessage(thread: string, target = thread) {
-  await showChat(false)
+  await showChat(false, true)
   const chat = chatRef.value
   if (!chat || !chatShown.value) return
   await chat.show(target)
@@ -1269,7 +1271,7 @@ const {
   pulled: (message, box) => pullSheet(message, box),
   shortcut: frameShortcut,
   skipLegacyShortcut: (key, under) =>
-    key !== "c" &&
+    !(key === "c" && under === undefined) &&
     key !== "e" &&
     !(under === "mark" && key === "b") &&
     overridesPillDefault(key === "D" ? "Shift+D" : key.toUpperCase()),
@@ -3659,6 +3661,9 @@ const reviewTab = computed(() => {
   if (reviewOpen.value) return reviewView.value
   return dockOpen.value && (!popover.value || chatPick.value) && !siteRef.value?.pending ? panelTab.value : null
 })
+watch(chatShown, (shown) => {
+  if (!shown) linkedChat.value = false
+})
 const shortcutsOpen = useShortcutsOpen()
 const shortcutsPanel = useShortcutsPanel({
   available: () => sidePanel.value && !phone.value && !marking.value && !moving.value,
@@ -4353,8 +4358,8 @@ function folderKey(key: string) {
 }
 function frameShortcut(key: string, under?: ViewerTool) {
   if (isApp.value && (under ?? "browse") === "browse") return false
-  if (key === "c" && under !== undefined) {
-    viewerShortcuts.c?.()
+  if (key === "r" || (key === "c" && under !== undefined)) {
+    viewerShortcuts[key]?.()
     return true
   }
   if (key === "Escape" && draftMode.value) {
@@ -5459,6 +5464,9 @@ watch(
           @edit="editAnswerMessage"
           :pick="pickNote"
           :pin="chatPick ? submit : undefined"
+          :unread="me && chatShown && !linkedChat ? unreadMessages : undefined"
+          @browse="linkedChat = false"
+          @seen="markSeen"
           @open-comment="showPlace"
           @resolve="resolveQuestionThread"
           @unpick="popover = null"

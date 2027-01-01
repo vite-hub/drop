@@ -32,7 +32,7 @@ const build = new Function(
     ${refresh}
     ${acknowledge}
     const chatShown = ref(true), chatRef = ref({ show: async () => {} })
-    const showChat = async () => {}
+    const showChat = async (focus, linked) => { if (!linked) throw new Error("Expected linked Chat") }
     ${showMessage}
     return { chatRef, showMessage, activityScope, commentsRef, reviewLayout, commentsOpen, lightbox, popover, unseen, refreshComments }
     `,
