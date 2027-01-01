@@ -1656,6 +1656,7 @@ onKeyStroke("Escape", (event) => {
   }
   if (!inLayer(event) && leaveZen()) return
   closeChanges()
+  if (chatPick.value && commentsOpen.value && panelTab.value !== "chat") return closeComments()
   if (popover.value) void dismissPopover()
   else if (pickMode.value && chatBeside.value) stopPicking()
   else if (reviewOpen.value) void closeReview()
@@ -4369,6 +4370,10 @@ function folderKey(key: string) {
   return inFolder.press(key, marking.value)
 }
 function frameShortcut(key: string, under?: ViewerTool) {
+  if (key === "Escape" && marking.value && commentsOpen.value && panelTab.value !== "chat") {
+    closeComments()
+    return true
+  }
   if (isApp.value && (under ?? "browse") === "browse") return false
   if (key === "v" || key === "r" || (key === "c" && under !== undefined)) {
     viewerShortcuts[key]?.()
@@ -4376,10 +4381,6 @@ function frameShortcut(key: string, under?: ViewerTool) {
   }
   if (key === "Escape" && draftMode.value) {
     draftMode.value = false
-    return true
-  }
-  if (key === "Escape" && marking.value && commentsOpen.value && panelTab.value !== "chat") {
-    closeComments()
     return true
   }
   if (/^[1-9]$/.test(key)) return focusOption(key)

@@ -63,7 +63,8 @@ const build = new Function(
   const options = { reviewOpen: listShown }, dismiss = annotations.dismiss, beginFocus = annotations.beginFocus
   ${frameKeys}
   function frameEscape() {
-    if (!frameShortcut("Escape", tool.value)) pressed("Escape", tool.value)
+    const message = isApp.value ? { type: "key", key: "Escape" } : { type: "key", key: "Escape", tool: tool.value }
+    if (!frameShortcut(message.key, message.tool)) pressed(message.key, message.tool)
   }
   const finishTyping = async () => true, chatPick = computed(() => popover.value?.type === "new")
   let listBefore = false
@@ -75,7 +76,7 @@ const build = new Function(
   ${toggleArea}
   ${select}
   ${shown}
-  return { frameEscape, toggleAllComments, listShown, browse, escape, showPanel, commentMode, tool, commentsOpen, reviewOpen, popover, showSent, overlays, shownWhileHidden, closeComments, showComments, selection, commentOnSelection, toggleCommentArea }
+  return { isApp, frameEscape, toggleAllComments, listShown, browse, escape, showPanel, commentMode, tool, commentsOpen, reviewOpen, popover, showSent, overlays, shownWhileHidden, closeComments, showComments, selection, commentOnSelection, toggleCommentArea }
 `,
 )
 const setup = () =>
@@ -104,21 +105,27 @@ test("All comments from the menu keeps the Chat attachment", async () => {
   await state.toggleAllComments()
   assert.equal(state.listShown.value, true)
   assert.equal(state.popover.value, pick)
+  state.escape({})
+  assert.equal(state.commentsOpen.value, false)
+  state.showPanel("chat")
+  assert.equal(state.popover.value, pick)
 })
 
-test("document Escape closes another tab without ending a drawing", () => {
-  for (const tab of ["details", "comments"]) {
-    const state = setup()
-    state.popover.value = null
-    state.showPanel("chat")
-    state.tool.value = "mark"
-    state.showPanel(tab)
-    state.frameEscape()
-    assert.equal(state.commentsOpen.value, false)
-    assert.equal(state.tool.value, "mark")
-  }
-})
-
+for (const kind of ["document", "app"]) {
+  test(`${kind} Escape closes another tab without ending a drawing`, () => {
+    for (const tab of ["details", "comments"]) {
+      const state = setup()
+      state.isApp.value = kind === "app"
+      state.popover.value = null
+      state.showPanel("chat")
+      state.tool.value = "mark"
+      state.showPanel(tab)
+      state.frameEscape()
+      assert.equal(state.commentsOpen.value, false)
+      assert.equal(state.tool.value, "mark")
+    }
+  })
+}
 test("switching tabs and closing the panel keeps the drawing active when Chat reopens", () => {
   const state = setup()
   state.showPanel("chat")
@@ -255,6 +262,7 @@ test("Escape returns focus from either floating composer without stealing focus 
     `
     const popover = ref({ type: 'new' }), floatRef = ref({ contains: (element) => element === textarea })
     const textarea = document.activeElement
+    const chatPick = ref(false)
     const editing = ref(false), shareOpen = ref(false), lightbox = ref(false), detailsPop = ref(false)
     const recovery = { open: ref(false) }
     const inPhoneQuestion = () => false, fromWidget = () => false, inLayer = () => false, leaveZen = () => false
