@@ -328,6 +328,8 @@ test("swipe previews keep the last three Markdown bodies separate within the exc
 test("swipe previews omit a title-only task before and after loading its Markdown", () => {
   const task = item({ kind: "task", drop: drop("a", "Plan"), body: "Plan" })
   assert.deepEqual(inboxSwipeBodies(task), [])
+  assert.deepEqual(inboxSwipeBodies(task, [inboxDropPreview("Plan", "Plan")]), [])
+  assert.deepEqual(inboxSwipeBodies(task, ["Plan\nDetails"]), ["Plan\nDetails"])
   assert.deepEqual(inboxSwipeBodies(task, [inboxDropPreview("Plan", "# **Plan**")]), [])
   assert.deepEqual(inboxSwipeBodies(task, ["Details"]), ["Details"])
   assert.deepEqual(inboxSwipeBodies(item(), []), ["Looks good"])

@@ -32,15 +32,27 @@ export function inboxPreviewBodies(items: InboxItem[]) {
 }
 
 export function inboxSwipeBodies(item: InboxItem, excerpt?: string[]) {
-  if (excerpt?.some(Boolean)) return excerpt
+  if (excerpt?.some(Boolean)) {
+    if (
+      item.kind === "task" &&
+      excerpt.length === 1 &&
+      normalizedLine(excerpt[0]!) === normalizedLine(previewTitle(item))
+    ) {
+      return []
+    }
+    return excerpt
+  }
   const body = item.kind === "task" ? inboxPreview(item).excerpt : item.body
   return body ? [body] : []
 }
 
+const normalizedLine = (text: string) => text.replace(/\s+/g, " ").trim()
+const previewTitle = (item: InboxItem) => (item.conversationId ? item.subject : (item.drop?.title ?? item.subject))
+
 export function inboxPreview(item: InboxItem) {
-  const title = item.conversationId ? item.subject : (item.drop?.title ?? item.subject)
-  const heading = title.replace(/\s+/g, " ").trim()
-  const repeated = heading === inboxSummary(item.body).trim() || heading === item.body.replace(/\s+/g, " ").trim()
+  const title = previewTitle(item)
+  const heading = normalizedLine(title)
+  const repeated = heading === inboxSummary(item.body).trim() || heading === normalizedLine(item.body)
   return { title, excerpt: repeated ? "" : item.body }
 }
 
