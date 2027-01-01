@@ -28,7 +28,7 @@ const to = (comment: FolderComment) => {
 <template>
   <section v-if="comments.length" aria-label="Open comments in this folder" class="mt-6" data-folder-comments>
     <h2 class="mb-1.5 flex items-baseline gap-2 border-b border-default pb-1.5 text-xs text-dimmed">
-      <span>Open comments</span>
+      <span class="label-mono">Open comments</span>
       <span class="tabular-nums">{{ comments.length }}</span>
       <span class="ml-auto">They stay on each drop</span>
     </h2>

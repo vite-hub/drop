@@ -374,7 +374,7 @@ defineExpose({
                       type="button"
                       @click="editing = item.id"
                     >
-                      <Icon name="i-mingcute-edit-2-line" />
+                      <Icon name="i-mingcute-pencil-line" />
                     </button>
                     <button
                       :aria-label="`Reply to: ${chatText(item)}`"
@@ -547,7 +547,7 @@ time {
   float: right;
   margin: 6px 0 0 10px;
   color: var(--ui-text-muted);
-  font-size: 11px;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
   line-height: 14px;
 }
@@ -612,7 +612,7 @@ time {
   height: 28px;
   border-radius: 50%;
   background: var(--ui-bg-elevated);
-  font-size: 15px;
+  font-size: 16px;
   translate: -36px -50%;
 }
 .pull[data-ready] {

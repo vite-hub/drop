@@ -10,7 +10,7 @@ export const TOUR_STYLE = `
 .tour a { color: inherit; text-underline-offset: 3px; }
 .tour .preview { display: grid; grid-template-rows: minmax(0, 1fr); min-height: 64px; max-height: min(26dvh, 174px); padding: 0; border: 0; border-radius: 6px; background: none; box-shadow: var(--shot-shadow); cursor: zoom-in; }
 .tour img { display: block; width: 100%; height: 100%; object-fit: contain; border-radius: inherit; }
-.tour nav { gap: 2px; padding: 2px 4px; background: var(--bg); color: var(--fg); border: 1px solid var(--border); border-radius: 999px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.tour nav { gap: 2px; padding: 2px 4px; background: var(--bg); color: var(--fg); border: 1px solid var(--border); border-radius: 999px; font-size: 14px; font-variant-numeric: tabular-nums; }
 .tour nav .icon { width: 26px; height: 26px; color: inherit; background: transparent; }
 .tour nav .icon:enabled:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
 .tour nav svg { stroke-width: 2; }

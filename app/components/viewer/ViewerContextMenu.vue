@@ -45,7 +45,7 @@ const ownLetters = (event: KeyboardEvent) =>
           <div role="separator" class="my-1 border-t border-default" />
         </template>
         <div v-if="drop.isOwner" class="p-2">
-          <p class="mb-2 text-xs font-medium text-muted">Share</p>
+          <p class="mb-2 text-sm font-medium text-highlighted">Share</p>
           <ShareAccess :access="access" :drop="drop">
             <template #options="{ description }">
               <ContextMenuRadioGroup

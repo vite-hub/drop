@@ -9,7 +9,7 @@ const { item, jumps = false } = defineProps<{ item: ChatItem; jumps?: boolean }>
     :title="jumps ? 'Go to the message' : undefined"
     :type="jumps ? 'button' : undefined"
   >
-    <ViewerChatFace class="size-4! text-[10px]! [&_span]:text-[7px]" :speaker="item.from" />
+    <ViewerChatFace small :speaker="item.from" />
     <b class="truncate font-semibold">{{ item.mine ? "You" : item.from.name }}</b>
     <span class="text">{{ chatText(item) }}</span>
   </component>
@@ -26,7 +26,7 @@ const { item, jumps = false } = defineProps<{ item: ChatItem; jumps?: boolean }>
   border-radius: 10px;
   background: var(--ui-bg);
   box-shadow: inset 0 0 0 1px var(--ui-border);
-  font-size: 13px;
+  font-size: 14px;
   line-height: 18px;
   text-align: left;
 }

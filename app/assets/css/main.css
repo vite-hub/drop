@@ -215,7 +215,7 @@ body {
   }
   & table {
     width: 100%;
-    font-size: 0.8125rem;
+    font-size: 0.875rem;
     text-align: left;
   }
   & th {
@@ -401,7 +401,7 @@ body {
 
 /* Other people's carets come from vite-hub/ui/styles/review.css. Drop sets their name pill in its mono face. */
 .drop-doc .collaboration-carets__label {
-  font: 500 11px/1.4 var(--font-mono);
+  font: 500 12px/1.4 var(--font-mono);
   padding: 1px 5px;
 }
 

@@ -20,7 +20,7 @@ if (import.meta.client) watch(release, (entry) => entry && markRead(), { immedia
       <UiButton label="Try again" size="sm" variant="outline" @click="refresh()" />
     </div>
     <NuxtLink :to="to" class="mt-6 inline-flex items-center gap-1 text-sm text-muted hover:text-highlighted">
-      All releases <Icon name="i-mingcute-arrow-right-up-line" class="size-4" />
+      All releases <Icon name="i-mingcute-arrow-right-line" class="size-4" />
     </NuxtLink>
   </article>
 </template>
