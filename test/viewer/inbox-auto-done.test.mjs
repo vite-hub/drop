@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { afterEach, beforeEach, test, vi } from "vite-plus/test"
 import { inboxAutoDone } from "../../app/utils/inbox-auto-done.ts"
-import { inboxAnswered, inboxDoneTargets } from "../../app/utils/inbox.ts"
+import { inboxDoneTargets } from "../../app/utils/inbox.ts"
 
 const item = (id) => ({
   id,
@@ -156,12 +156,25 @@ test("closing the page sends what is counting down, and forgetting drops it", ()
   assert.equal(done.length, 1)
 })
 
-test("a vote finishes the card once every question has an answer", () => {
-  const open = { id: "Q-1", pick: null }
-  const other = { id: "Q-2", pick: null }
-  const vote = { question: "Q-1", answer: { options: [0] } }
-  assert.equal(inboxAnswered([open], vote), true)
-  assert.equal(inboxAnswered([open, other], vote), false)
-  assert.equal(inboxAnswered([open, { ...other, pick: { at: 1 } }], vote), true)
-  assert.equal(inboxAnswered([open], { question: "Q-1", answer: null }), false)
+test("only completing all questions schedules Done and clearing a pick cancels it", () => {
+  const { later, done } = setup()
+  later.answer(item("partial"), false)
+  later.answer(item("complete"), true)
+  later.answer(item("cleared"), true)
+  later.answer(item("cleared"), false)
+  for (const id of ["partial", "complete", "cleared"]) later.leave(id)
+  vi.advanceTimersByTime(3000)
+  assert.deepEqual(done, [{ id: "complete", closing: false }])
+})
+
+test("a comment still schedules Done after a partial or cleared answer", () => {
+  const { later, done } = setup()
+  const card = item("card")
+  later.act(card)
+  later.answer(card, false)
+  later.answer(card, true)
+  later.answer(card, false)
+  later.leave(card.id)
+  vi.advanceTimersByTime(3000)
+  assert.deepEqual(done, [{ id: card.id, closing: false }])
 })

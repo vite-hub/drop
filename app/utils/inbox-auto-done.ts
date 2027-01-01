@@ -7,6 +7,7 @@ export type Leaving = { run: number; paused: boolean; duration: number }
 type Entry = {
   item: InboxItem
   conversation?: InboxItem[]
+  fromAnswer?: boolean
   openedOn: string
   run: number
   left?: number
@@ -70,6 +71,16 @@ export function inboxAutoDone(options: {
       if (held === item.id) held = undefined
       entries.set(item.id, { item, openedOn, run: 0, conversation })
       if (previous?.left !== undefined) publish()
+    },
+    answer(item: InboxItem, finished: boolean) {
+      const previous = entries.get(item.id)
+      if (previous && !previous.fromAnswer) return
+      if (!finished) {
+        if (previous) this.forget([item.id])
+        return
+      }
+      this.act(item)
+      entries.get(item.id)!.fromAnswer = true
     },
     leave(openedOn: string) {
       let changed = false

@@ -13,8 +13,6 @@ const { id, version, action, nav } = defineProps<{
 }>()
 const emit = defineEmits<{ answered: [finished: boolean] }>()
 
-const openedAt = Date.now()
-const delivery = useInboxDelivery()
 const { drop, comments } = provideDrop(
   () => id,
   () => version,
@@ -23,12 +21,6 @@ if (useRoute().query.comment) await Promise.all([drop, comments])
 else await drop
 watchEffect(() => {
   if (drop.error.value) nav?.swipe.painted(id, version)
-})
-watch(delivery.entries, (entries, before) => {
-  const known = new Set(before.map((entry) => entry.id))
-  for (const { id: key, input, createdAt } of entries)
-    if (input.kind === "decision" && input.dropId === id && createdAt >= openedAt && !known.has(key))
-      emit("answered", inboxAnswered(drop.data.value?.decisions, input))
 })
 const viewerKey = useViewerKey(
   () => drop.data.value,
@@ -58,6 +50,7 @@ const standalone = computed(() => {
     :inbox-nav="nav"
     :inbox-action="resolveAction"
     :inbox-undo="undo"
+    @answered="emit('answered', $event)"
   />
   <WorkspacePanel v-else id="inbox-missing">
     <template #body>

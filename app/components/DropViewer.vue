@@ -79,6 +79,7 @@ const {
   inboxUndo?: InboxUndo
 }>()
 
+const emit = defineEmits<{ answered: [finished: boolean] }>()
 const state = injectDrop()!
 const drop = computed(() => currentDrop)
 const site = drop.value.kind === "site" ? useSitePreview(drop, state.list) : undefined
@@ -3831,6 +3832,7 @@ async function decide(
           question: made.id,
           answer: null,
         })
+        emit("answered", false)
         return onSaved?.(true)
       }
       const { pick, votes, thread, resolved } = await $fetch<SeenAnswer>(`/api/drops/${current.id}/decision`, {
@@ -3889,6 +3891,7 @@ async function decide(
             .filter((image) => image.id.startsWith("pending-"))
             .map((image) => image.url),
         )
+        emit("answered", answered.value)
         return onSaved?.(true)
       }
       const { files = [], ...fields } = value

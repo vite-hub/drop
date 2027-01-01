@@ -346,8 +346,7 @@ watch(outbox.entries, (entries, before) => {
 function answered(finished: boolean) {
   const target = inboxDropTarget(items.value, selected.value)
   if (view.value !== "messages" || !target || target.recipientName) return
-  if (finished) later.act(target)
-  else later.forget([target.id])
+  later.answer(target, finished)
 }
 
 function inboxAction(id: string, shownVersion: number | undefined, threadId?: string) {

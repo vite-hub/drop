@@ -1,6 +1,5 @@
 import type { InboxSwipe } from "~/composables/useInboxSwipe"
 import { inboxSummary, inboxVersion, type InboxItem } from "../../shared/inbox"
-import type { DropDetail } from "../../shared/types"
 
 export type InboxGroup = {
   key: string
@@ -138,13 +137,6 @@ export type InboxView = "messages" | "done"
 export function inboxDropTarget(items: InboxItem[], selected: InboxItem | undefined, threadId?: string) {
   if (!threadId) return selected?.threadId ? undefined : selected
   return selected?.threadId === threadId ? selected : items.find((item) => item.threadId === threadId)
-}
-
-export function inboxAnswered(
-  decisions: DropDetail["decisions"],
-  { question, answer }: { question: string; answer: unknown },
-) {
-  return Boolean(answer) && !decisions?.some((decision) => decision.id !== question && !decision.pick)
 }
 
 export function inboxQuery(item: InboxItem): Record<string, string> {
