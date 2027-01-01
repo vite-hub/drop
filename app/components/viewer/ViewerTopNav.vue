@@ -8,7 +8,12 @@ defineProps<{
   at: number
   to: (item: T) => string
   more?: boolean
-  list?: { to: string; items: FolderReviewItem[]; link: (item: FolderReviewItem) => string }
+  list?: {
+    to: string
+    folder: { link: string; slug: string }
+    items: FolderReviewItem[]
+    link: (item: FolderReviewItem) => string
+  }
   listLabel?: string
 }>()
 const emit = defineEmits<{ back: []; show: [index: number]; step: [by: -1 | 1]; list: [] }>()

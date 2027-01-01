@@ -77,11 +77,15 @@ Choose **Public editing** in **Share** to let signed-in people and their agents 
 
 An image in a folder opens with the folder's other images around it. Move between them with the arrows at its sides, the thumbnails in the bar at the bottom, <kbd>←</kbd> and <kbd>→</kbd>, or a swipe on a phone. Anyone who can open the folder sees them, at its share link too.
 
-On a computer, the drops in a folder appear as tabs in folder order. Click a tab or press :kbd[J] or :kbd[K] to move between drops. Click the folder name to open the folder. If you can add to the folder, **+** after the tabs creates a doc, board or site in it.
+On a computer, use the arrows beside the count under the toolbar or press :kbd[J] for the next drop and :kbd[K] for the previous one. Click the count or press <kbd>[</kbd> to list the drops in folder order. From the list, choose a drop or open the folder. If you can add to the folder, click **+** beside the count to create a doc, board or site.
+
+Under the list, **Copy folder** copies the folder's name and drops as Markdown links, and **Copy folder link** copies its share link. Copying doesn't change who can open them.
 
 Click **Canvas** to see all the drops side by side. Drag to pan, scroll to zoom, or click **Fit** to see everything again. Click a card to open that drop. This browser remembers where you were and how far you zoomed in for each folder.
 
-Zen mode hides the tabs. Unfold the toolbar from its handle to see the count and chevrons. On a phone, tap the dots below the toolbar to reveal them. When the tabs are hidden, press the count or <kbd>[</kbd> to list the drops.
+In Zen mode, press the handle to see the folder controls. On a phone, tap the dots below the toolbar to reveal them.
+
+Tabs at the top show related drops in title order or options for a canvas. Adding a drop to a folder doesn't give it a tab.
 
 In the folder's list, each task says where it stands under its name: the first unanswered question, with `+N` if more are waiting, or else the latest answer and whether it's approved. Older answers and approvals show which version they apply to.
 
@@ -158,7 +162,7 @@ Choose **Customize pill…** under **More** (⋯) to pick which actions sit on t
 
 :kbd[Esc] unpicks the measured element, closes an open comment box, then returns to Browse.
 
-**Zen mode** under **More** (⋯), or :kbd[Z], is for reading: a Markdown doc loses its outline and the box of properties above its title, a folder's tabs hide, and the toolbar folds to a small handle with Drop's mark, a count of open comments, and a dot for each person here. Press the handle to show the toolbar while you need it. Comments, editing, the Marker, and Share bring it back on their own. Press **Zen mode** or :kbd[Z] again, or :kbd[Esc] once nothing else is open, to leave. Drop remembers it in this browser, for every drop.
+**Zen mode** under **More** (⋯), or :kbd[Z], is for reading: a Markdown doc loses its outline and the box of properties above its title, and the toolbar folds to a small handle with Drop's mark, a count of open comments, and a dot for each person here. Press the handle to show the toolbar while you need it. Comments, editing, the Marker, and Share bring it back on their own. Press **Zen mode** or :kbd[Z] again, or :kbd[Esc] once nothing else is open, to leave. Drop remembers it in this browser, for every drop.
 
 **Export as PDF**, in a Markdown doc's header or the :kbd[⌘K] palette, opens your browser's print dialog for the doc alone, in light colors and without comment pins. It first loads the images, videos, embedded drops, and PDF pages further down the page, so the PDF has them. Your browser's own Print (:kbd[⌘P]) can't wait for them and prints only what has loaded.
 

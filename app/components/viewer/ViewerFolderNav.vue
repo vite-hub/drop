@@ -1,10 +1,16 @@
 <script setup lang="ts" generic="T extends { id: string; title: string }">
+import { dropPath } from "#shared/links"
 import type { FolderReviewItem } from "#shared/types"
 
 const props = withDefaults(
   defineProps<{
     folder: string
-    list?: { to: string; items: FolderReviewItem[]; link: (item: FolderReviewItem) => string }
+    list?: {
+      to: string
+      folder: { link: string; slug: string }
+      items: FolderReviewItem[]
+      link: (item: FolderReviewItem) => string
+    }
     items: T[]
     at: number
     to: (item: T) => string
@@ -56,6 +62,31 @@ const meta = (item: FolderReviewItem) => item.where?.title ?? KIND_LABELS[item.k
 const here = computed(() => props.at >= 0 && props.at < props.items.length)
 const label = computed(() => (here.value ? `${props.folder}, ${props.at + 1} of ${props.items.length}` : props.folder))
 const canvas = ref(false)
+const { copy } = useCopy()
+const origin = useRequestURL().origin
+const shareUrl = (item: { link: string; slug: string }) => `${origin}${dropPath(item)}`
+const markdownLink = (title: string, item: { link: string; slug: string }) =>
+  `[${title.replace(/\s+/g, " ").replace(/[\\`*_~[\]<>&]/g, "\\$&")}](${shareUrl(item)})`
+const copies = computed(() => {
+  if (!props.list) return []
+  const { folder, items } = props.list
+  const rows = items.map((item) => `- ${markdownLink(item.title, item)}`)
+  return [
+    {
+      label: "Copy folder",
+      icon: "i-mingcute-copy-2-line",
+      title: "Copy the folder's name and items as Markdown links",
+      text: [markdownLink(props.folder, folder), "", ...rows].join("\n"),
+      announce: "Folder copied",
+    },
+    {
+      label: "Copy folder link",
+      icon: "i-mingcute-link-line",
+      text: shareUrl(folder),
+      announce: "Folder link copied",
+    },
+  ]
+})
 const popover = {
   content: { align: "center", side: "top", sideOffset: 8, collisionPadding: 8, onOpenAutoFocus: focusCurrent },
   ui: {
@@ -81,10 +112,21 @@ const popover = {
           </NuxtLink>
         </li>
       </ol>
-      <div v-if="list" class="mt-1 flex justify-end border-t border-default pt-1">
+      <div v-if="list" class="mt-1 flex flex-wrap items-center gap-1 border-t border-default pt-1">
+        <button
+          v-for="{ label: name, icon, title, text, announce } in copies"
+          :key="name"
+          class="flex items-center gap-1.5 rounded-md px-2 py-1.5 text-sm text-muted hover:bg-elevated hover:text-highlighted focus-visible:text-highlighted"
+          :title="title"
+          type="button"
+          @click="copy(text, { announce })"
+        >
+          <Icon class="size-3.5 shrink-0" :name="icon" />
+          {{ name }}
+        </button>
         <NuxtLink
           :to="list.to"
-          class="rounded-md px-2 py-1.5 text-sm text-muted hover:bg-elevated hover:text-highlighted focus-visible:text-highlighted"
+          class="ml-auto rounded-md px-2 py-1.5 text-sm text-muted hover:bg-elevated hover:text-highlighted focus-visible:text-highlighted"
         >
           Open folder
         </NuxtLink>
