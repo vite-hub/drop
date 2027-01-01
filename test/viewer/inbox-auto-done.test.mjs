@@ -156,14 +156,14 @@ test("closing the page sends what is counting down, and forgetting drops it", ()
   assert.equal(done.length, 1)
 })
 
-test("only completing all questions schedules Done and clearing a pick cancels it", () => {
+test("only completing all questions schedules Done and clearing a pick cancels it", async () => {
   const { later, done } = setup()
   later.clearAnswers("partial")
   later.answer(item("complete"), new Set(["vote"]), "complete")
   later.answer(item("cleared"), new Set(["vote"]), "cleared")
   later.clearAnswers("cleared")
   for (const id of ["partial", "complete", "cleared"]) later.leave(id)
-  later.sent("vote")
+  await later.sent("vote")
   vi.advanceTimersByTime(3000)
   assert.deepEqual(done, [{ id: "complete", closing: false }])
 })
@@ -180,23 +180,23 @@ test("a comment still schedules Done after a partial or cleared answer", () => {
   assert.deepEqual(done, [{ id: card.id, closing: false }])
 })
 
-test("leaving before delivery waits for every answer to succeed", () => {
+test("leaving before delivery waits for every answer to succeed", async () => {
   const { later, done } = setup()
   later.answer(item("card"), new Set(["first", "last"]), "drop")
   later.leave("card")
-  later.sent("last")
+  await later.sent("last")
   vi.advanceTimersByTime(5000)
   assert.deepEqual(done, [])
-  later.sent("first")
+  await later.sent("first")
   vi.advanceTimersByTime(3000)
   assert.deepEqual(done, [{ id: "card", closing: false }])
 })
 
-test("clearing a pick cancels all answer countdowns for the drop", () => {
+test("clearing a pick cancels all answer countdowns for the drop", async () => {
   const { later, done } = setup()
   for (const id of ["one", "two"]) {
     later.answer(item(id), new Set([id]), "drop")
-    later.sent(id)
+    await later.sent(id)
     later.leave(id)
   }
   later.clearAnswers("drop")
