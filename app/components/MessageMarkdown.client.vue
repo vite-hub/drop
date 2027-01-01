@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { QuestionMarkdown } from "~/components/viewer/question-markdown"
 
-defineProps<{ body: string }>()
+defineProps<{ body: string; baseUrl?: string }>()
 </script>
 
 <template>
-  <QuestionMarkdown :body="body" class="message-markdown" />
+  <QuestionMarkdown :body="body" :base-url="baseUrl" class="message-markdown" />
 </template>
 
 <style scoped>

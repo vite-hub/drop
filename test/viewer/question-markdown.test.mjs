@@ -36,3 +36,8 @@ test("a mentioned name is marked in the text and left alone in code", async () =
   const html = await renderQuestionMarkdown("Ask @Marta Ruiz, not `@Marta Ruiz`", [{ id: "marta", name: "Marta Ruiz" }])
   assert.match(html, /Ask <span data-slot="comment-mention">@Marta Ruiz<\/span>, not <code>@Marta Ruiz<\/code>/)
 })
+
+test("scheme-relative web links open in a new tab", async () => {
+  const html = await renderQuestionMarkdown("[Docs](//example.com/docs)")
+  assert.ok(html.includes('href="//example.com/docs" target="_blank" rel="noopener noreferrer"'))
+})

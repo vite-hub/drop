@@ -27,7 +27,7 @@ const response = {
   details: {
     number: 7,
     title: "Keep the cursor in the search box",
-    body: "Stops the **search box** losing focus.",
+    body: "Stops the **search box** losing focus. [Issue](/acme/app/issues/42)",
     state: "open",
     isDraft: false,
     author: { login: "ana", id: "1" },
@@ -73,6 +73,7 @@ test("the Pull request tab shows the details, reviewers and checks under the rev
   const html = await render(response)
   assert.match(html, /Keep the cursor in the search box/)
   assert.match(html, /Stops the <strong>search box<\/strong> losing focus\./)
+  assert.ok(html.includes('href="https://github.com/acme/app/issues/42" target="_blank"'))
   assert.match(html, /lena/)
   assert.match(html, /fix\/focus/)
   assert.match(html, /bug/)
