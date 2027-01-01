@@ -178,12 +178,9 @@ function holdPoll(index: number, poll: Element | ComponentPublicInstance | null)
 const composer = useTemplateRef<InstanceType<typeof ViewerPageComposer>>("composer")
 const focus = () => composer.value?.focus()
 const replyId = ref<string>()
-watch(
-  picking,
-  (picked) => {
-    if (picked) replyId.value = undefined
-  },
-)
+watch(picking, (picked) => {
+  if (picked) replyId.value = undefined
+})
 const replying = computed(() => rows.value.find(({ item, reply }) => reply && item.id === replyId.value))
 const answering = computed(() => replying.value && answerIndex(replying.value))
 const draft = injectReviewDraft()!
@@ -432,247 +429,250 @@ defineExpose({
 
 <template>
   <div ref="log" class="chat flex min-h-0 flex-1 flex-col" @scroll.capture="readOnScroll">
-      <MessageScroller class="min-h-0 flex-1">
-        <ViewerChatScroll ref="scroller">
-          <MessageScrollerContent
-            :aria-label="thread ? 'Thread' : 'Chat'"
-            class="gap-0! overflow-x-clip px-3 pt-3 pb-4"
-            :items="rows.map(({ item }) => item.id)"
-            role="log"
+    <MessageScroller class="min-h-0 flex-1">
+      <ViewerChatScroll ref="scroller">
+        <MessageScrollerContent
+          :aria-label="thread ? 'Thread' : 'Chat'"
+          class="gap-0! overflow-x-clip px-3 pt-3 pb-4"
+          :items="rows.map(({ item }) => item.id)"
+          role="log"
+        >
+          <p v-if="!items.length" class="m-auto max-w-xs p-6 text-center text-sm text-balance text-muted">
+            No messages yet. What you write here is a comment on the whole drop.
+          </p>
+          <MessageScrollerItem
+            v-for="{
+              item,
+              message,
+              picture,
+              question,
+              decision,
+              quote,
+              chips,
+              big,
+              day,
+              first,
+              last,
+              replies,
+              starts,
+              reply,
+            } in rows"
+            :key="item.id"
+            :class="{ 'first:mt-auto': !thread }"
+            :message-id="item.id"
           >
-            <p v-if="!items.length" class="m-auto max-w-xs p-6 text-center text-sm text-balance text-muted">
-              No messages yet. What you write here is a comment on the whole drop.
-            </p>
-            <MessageScrollerItem
-              v-for="{
-                item,
-                message,
-                picture,
-                question,
-                decision,
-                quote,
-                chips,
-                big,
-                day,
-                first,
-                last,
-                replies,
-                starts,
-                reply,
-              } in rows"
-              :key="item.id"
-              :class="{ 'first:mt-auto': !thread }"
-              :message-id="item.id"
+            <p v-if="day" class="mt-3.5 text-center text-xs text-muted">{{ day }}</p>
+            <p v-if="item.id === firstNew" class="new">New</p>
+            <div
+              class="message"
+              :class="{ own: item.mine, same: !first }"
+              :data-flash="flashed === item.id || undefined"
+              :data-message="item.id"
+              :style="pulled?.id === item.id ? { translate: `${pulled.by}px`, transition: 'none' } : undefined"
+              @pointercancel="letGo"
+              @pointerdown="reply && press($event, item.id)"
+              @pointermove="drag"
+              @pointerup="drop"
             >
-              <p v-if="day" class="mt-3.5 text-center text-xs text-muted">{{ day }}</p>
-              <p v-if="item.id === firstNew" class="new">New</p>
-              <div
-                class="message"
-                :class="{ own: item.mine, same: !first }"
-                :data-flash="flashed === item.id || undefined"
-                :data-message="item.id"
-                :style="pulled?.id === item.id ? { translate: `${pulled.by}px`, transition: 'none' } : undefined"
-                @pointercancel="letGo"
-                @pointerdown="reply && press($event, item.id)"
-                @pointermove="drag"
-                @pointerup="drop"
+              <span
+                v-if="pulled?.id === item.id"
+                aria-hidden="true"
+                class="pull"
+                :data-ready="pulled.by >= PULL || undefined"
+                :style="{ opacity: pulled.by / PULL }"
               >
-                <span
-                  v-if="pulled?.id === item.id"
-                  aria-hidden="true"
-                  class="pull"
-                  :data-ready="pulled.by >= PULL || undefined"
-                  :style="{ opacity: pulled.by / PULL }"
-                >
-                  <Icon name="i-mingcute-corner-up-left-line" />
-                </span>
-                <span v-if="!item.mine" class="self-end">
-                  <ViewerChatFace v-if="last" :speaker="item.from" />
-                </span>
-                <Bubble
-                  :align="item.mine ? 'end' : 'start'"
-                  :class="{
-                    wide: decision,
-                    big,
-                    bare: big && !quote,
-                    'opacity-60': message?.pending,
-                    'opacity-55': question && !decision,
-                  }"
-                  variant="soft"
-                >
-                  <BubbleContent>
-                    <b v-if="!item.mine && first" class="name">{{ item.from.name }}</b>
-                    <ViewerPoll
-                      v-if="decision && question?.index !== undefined"
-                      :key="askedAt"
-                      :ref="(poll) => holdPoll(question!.index!, poll)"
-                      :busy="busy"
-                      :decision="decision"
-                      :draft-scope="draftScope"
-                      :pick="picks[question.index] ?? null"
-                      :readonly="readonly"
-                      :version="version"
-                      @focusin="shown = question.index"
-                      @pointerdown="shown = question.index"
-                      @choose="emit('answer', question.index, chooseOptions(picks[question.index] ?? null, $event))"
-                    >
-                      <template v-if="decision.thread.length">
-                        <span v-if="decision.resolved" class="text-xs text-muted">
-                          Resolved<template v-if="decision.resolved.by"> by {{ decision.resolved.by }}</template>
-                        </span>
-                        <button
-                          v-if="mayResolve(question.index)"
-                          class="resolve"
-                          :disabled="busy"
-                          type="button"
-                          @click="emit('resolve', question.index, !decision.resolved)"
-                        >
-                          {{ decision.resolved ? "Reopen" : "Resolve thread" }}
-                        </button>
-                      </template>
-                      <time :datetime="new Date(item.at).toISOString()" :title="messageTimeTitle(item.at)">{{
-                        clock.format(item.at)
-                      }}</time>
-                    </ViewerPoll>
-                    <template v-else-if="question">
-                      <h4 class="font-semibold">{{ question.question }}</h4>
-                      <ul class="my-1 list-disc ps-5">
-                        <li v-for="(option, at) in question.options" :key="at">{{ option }}</li>
-                      </ul>
-                      <p class="text-xs text-warning">Replaced by a newer question</p>
-                    </template>
-                    <template v-else-if="message">
+                <Icon name="i-mingcute-corner-up-left-line" />
+              </span>
+              <span v-if="!item.mine" class="self-end">
+                <ViewerChatFace v-if="last" :speaker="item.from" />
+              </span>
+              <Bubble
+                :align="item.mine ? 'end' : 'start'"
+                :class="{
+                  wide: decision,
+                  big,
+                  bare: big && !quote,
+                  'opacity-60': message?.pending,
+                  'opacity-55': question && !decision,
+                }"
+                variant="soft"
+              >
+                <BubbleContent>
+                  <b v-if="!item.mine && first" class="name">{{ item.from.name }}</b>
+                  <ViewerPoll
+                    v-if="decision && question?.index !== undefined"
+                    :key="askedAt"
+                    :ref="(poll) => holdPoll(question!.index!, poll)"
+                    :busy="busy"
+                    :decision="decision"
+                    :draft-scope="draftScope"
+                    :pick="picks[question.index] ?? null"
+                    :readonly="readonly"
+                    :version="version"
+                    @focusin="shown = question.index"
+                    @pointerdown="shown = question.index"
+                    @choose="emit('answer', question.index, chooseOptions(picks[question.index] ?? null, $event))"
+                  >
+                    <template v-if="decision.thread.length">
+                      <span v-if="decision.resolved" class="text-xs text-muted">
+                        Resolved<template v-if="decision.resolved.by"> by {{ decision.resolved.by }}</template>
+                      </span>
                       <button
-                        v-if="message.ref"
-                        :aria-label="`Show where: ${message.ref.label}`"
-                        :class="picture || message.ref.comment.quote ? 'place' : 'ref'"
-                        :title="message.ref.label"
+                        v-if="mayResolve(question.index)"
+                        class="resolve"
+                        :disabled="busy"
                         type="button"
-                        @click="emit('openComment', message.ref.comment)"
+                        @click="emit('resolve', question.index, !decision.resolved)"
                       >
-                        <img v-if="picture" alt="" loading="lazy" :src="picture.url" />
-                        <span v-else-if="message.ref.comment.quote" class="words">
-                          <Icon name="i-mingcute-quote-left-line" /><span>{{ message.ref.comment.quote }}</span>
-                        </span>
-                        <template v-else>{{ message.ref.label }}</template>
-                        <LazyViewerMoveChanges
-                          v-if="message.ref.comment.changes"
-                          class="p-2.5"
-                          :changes="message.ref.comment.changes"
-                        />
+                        {{ decision.resolved ? "Reopen" : "Resolve thread" }}
                       </button>
-                      <ViewerChatQuote v-if="quote" class="quoted" :item="quote" jumps @click="jump(quote)" />
-                      <ViewerChatEdit
-                        v-if="message.edit && editing === item.id && answerIndex(message) !== undefined"
-                        :busy="busy"
-                        :message="message.edit"
-                        @cancel="editing = undefined"
-                        @save="(body, mentions) => saveEdit(answerIndex(message!)!, item.id, body, mentions)"
-                      />
-                      <template v-else>
-                        <span
-                          v-for="file in message.attachments.filter((entry) => entry !== picture)"
-                          :key="file.id"
-                          class="mb-1 block"
-                        >
-                          <img
-                            v-if="isImage(file.contentType)"
-                            :alt="file.filename"
-                            class="max-h-40 rounded-lg"
-                            loading="lazy"
-                            :src="file.url"
-                          />
-                          <a v-else class="underline" :href="file.url" rel="noopener" target="_blank">{{
-                            file.filename
-                          }}</a>
-                        </span>
-                        <div class="body">
-                          <QuestionMarkdown
-                            v-if="message.body && answerIndex(message) !== undefined && message.reply?.message"
-                            :body="message.body"
-                            :names="message.mentioned"
-                          />
-                          <MentionText v-else :body="message.body" :names="message.mentioned" />
-                          <time :datetime="new Date(item.at).toISOString()" :title="messageTimeTitle(item.at)">{{
-                            clock.format(item.at)
-                          }}</time>
-                        </div>
-                      </template>
                     </template>
-                  </BubbleContent>
-                  <span
-                    v-if="reply && editing !== item.id"
-                    class="tools"
-                    :class="{ editable: message?.edit && !readonly }"
-                  >
-                    <button
-                      v-if="message?.edit && !readonly"
-                      aria-label="Edit your message"
-                      :disabled="busy"
-                      title="Edit"
-                      type="button"
-                      @click="editing = item.id"
-                    >
-                      <Icon name="i-mingcute-pencil-line" />
-                    </button>
-                    <button
-                      v-if="starts"
-                      :aria-label="`${message?.threaded ? 'Reply in the thread of' : 'Start a thread from'}: ${chatText(item)}`"
-                      :title="message?.threaded ? 'Reply in thread' : 'Start a thread'"
-                      type="button"
-                      @click="openThread(starts)"
-                    >
-                      <Icon name="i-mingcute-message-4-line" />
-                    </button>
-                    <button
-                      v-if="!message?.threaded"
-                      :aria-label="`Reply to: ${chatText(item)}`"
-                      title="Reply"
-                      type="button"
-                      @click="replyTo(item.id)"
-                    >
-                      <Icon name="i-mingcute-corner-up-left-line" />
-                    </button>
-                  </span>
-                </Bubble>
-                <div v-if="chips && reply" aria-label="Quick replies" class="chips" role="group">
-                  <button
-                    v-for="emoji in chips"
-                    :key="emoji"
-                    :aria-label="`Send ${emoji}`"
-                    type="button"
-                    @click="sendQuick(reply, emoji, message?.threaded ? starts : undefined)"
-                  >
-                    {{ emoji }}
-                  </button>
-                </div>
-                <button
-                  v-if="replies"
-                  class="thread-line"
-                  title="Open the thread"
-                  type="button"
-                  @click="openThread(item.id)"
-                >
-                  <span v-if="replies.faces.length" aria-hidden="true" class="faces">
-                    <ViewerChatFace v-for="face in replies.faces" :key="face.name" :speaker="face" />
-                  </span>
-                  <template v-if="replies.count">
-                    {{ replies.count }} {{ replies.count === 1 ? "reply" : "replies" }}
+                    <time :datetime="new Date(item.at).toISOString()" :title="messageTimeTitle(item.at)">{{
+                      clock.format(item.at)
+                    }}</time>
+                  </ViewerPoll>
+                  <template v-else-if="question">
+                    <h4 class="font-semibold">{{ question.question }}</h4>
+                    <ul class="my-1 list-disc ps-5">
+                      <li v-for="(option, at) in question.options" :key="at">{{ option }}</li>
+                    </ul>
+                    <p class="text-xs text-warning">Replaced by a newer question</p>
                   </template>
-                  <span v-if="replies.done" class="done"><Icon name="i-mingcute-check-line" />Done</span>
-                  <span v-else-if="replies.unread" class="badge">{{ replies.unread }} new</span>
-                  <time v-else-if="replies.at" :datetime="new Date(replies.at).toISOString()" :title="messageTimeTitle(replies.at)">{{
-                    messageTime(replies.at, Date.now())
-                  }}</time>
+                  <template v-else-if="message">
+                    <button
+                      v-if="message.ref"
+                      :aria-label="`Show where: ${message.ref.label}`"
+                      :class="picture || message.ref.comment.quote ? 'place' : 'ref'"
+                      :title="message.ref.label"
+                      type="button"
+                      @click="emit('openComment', message.ref.comment)"
+                    >
+                      <img v-if="picture" alt="" loading="lazy" :src="picture.url" />
+                      <span v-else-if="message.ref.comment.quote" class="words">
+                        <Icon name="i-mingcute-quote-left-line" /><span>{{ message.ref.comment.quote }}</span>
+                      </span>
+                      <template v-else>{{ message.ref.label }}</template>
+                      <LazyViewerMoveChanges
+                        v-if="message.ref.comment.changes"
+                        class="p-2.5"
+                        :changes="message.ref.comment.changes"
+                      />
+                    </button>
+                    <ViewerChatQuote v-if="quote" class="quoted" :item="quote" jumps @click="jump(quote)" />
+                    <ViewerChatEdit
+                      v-if="message.edit && editing === item.id && answerIndex(message) !== undefined"
+                      :busy="busy"
+                      :message="message.edit"
+                      @cancel="editing = undefined"
+                      @save="(body, mentions) => saveEdit(answerIndex(message!)!, item.id, body, mentions)"
+                    />
+                    <template v-else>
+                      <span
+                        v-for="file in message.attachments.filter((entry) => entry !== picture)"
+                        :key="file.id"
+                        class="mb-1 block"
+                      >
+                        <img
+                          v-if="isImage(file.contentType)"
+                          :alt="file.filename"
+                          class="max-h-40 rounded-lg"
+                          loading="lazy"
+                          :src="file.url"
+                        />
+                        <a v-else class="underline" :href="file.url" rel="noopener" target="_blank">{{
+                          file.filename
+                        }}</a>
+                      </span>
+                      <div class="body">
+                        <QuestionMarkdown
+                          v-if="message.body && answerIndex(message) !== undefined && message.reply?.message"
+                          :body="message.body"
+                          :names="message.mentioned"
+                        />
+                        <MentionText v-else :body="message.body" :names="message.mentioned" />
+                        <time :datetime="new Date(item.at).toISOString()" :title="messageTimeTitle(item.at)">{{
+                          clock.format(item.at)
+                        }}</time>
+                      </div>
+                    </template>
+                  </template>
+                </BubbleContent>
+                <span
+                  v-if="reply && editing !== item.id"
+                  class="tools"
+                  :class="{ editable: message?.edit && !readonly }"
+                >
+                  <button
+                    v-if="message?.edit && !readonly"
+                    aria-label="Edit your message"
+                    :disabled="busy"
+                    title="Edit"
+                    type="button"
+                    @click="editing = item.id"
+                  >
+                    <Icon name="i-mingcute-pencil-line" />
+                  </button>
+                  <button
+                    v-if="starts"
+                    :aria-label="`${message?.threaded ? 'Reply in the thread of' : 'Start a thread from'}: ${chatText(item)}`"
+                    :title="message?.threaded ? 'Reply in thread' : 'Start a thread'"
+                    type="button"
+                    @click="openThread(starts)"
+                  >
+                    <Icon name="i-mingcute-message-4-line" />
+                  </button>
+                  <button
+                    v-if="!message?.threaded"
+                    :aria-label="`Reply to: ${chatText(item)}`"
+                    title="Reply"
+                    type="button"
+                    @click="replyTo(item.id)"
+                  >
+                    <Icon name="i-mingcute-corner-up-left-line" />
+                  </button>
+                </span>
+              </Bubble>
+              <div v-if="chips && reply" aria-label="Quick replies" class="chips" role="group">
+                <button
+                  v-for="emoji in chips"
+                  :key="emoji"
+                  :aria-label="`Send ${emoji}`"
+                  type="button"
+                  @click="sendQuick(reply, emoji, message?.threaded ? starts : undefined)"
+                >
+                  {{ emoji }}
                 </button>
               </div>
-            </MessageScrollerItem>
-          </MessageScrollerContent>
-        </ViewerChatScroll>
-        <MessageScrollerButton aria-label="Scroll to the newest message">
-          <Icon name="i-mingcute-down-line" />
-        </MessageScrollerButton>
-      </MessageScroller>
+              <button
+                v-if="replies"
+                class="thread-line"
+                title="Open the thread"
+                type="button"
+                @click="openThread(item.id)"
+              >
+                <span v-if="replies.faces.length" aria-hidden="true" class="faces">
+                  <ViewerChatFace v-for="face in replies.faces" :key="face.name" :speaker="face" />
+                </span>
+                <template v-if="replies.count">
+                  {{ replies.count }} {{ replies.count === 1 ? "reply" : "replies" }}
+                </template>
+                <span v-if="replies.done" class="done"><Icon name="i-mingcute-check-line" />Done</span>
+                <span v-else-if="replies.unread" class="badge">{{ replies.unread }} new</span>
+                <time
+                  v-else-if="replies.at"
+                  :datetime="new Date(replies.at).toISOString()"
+                  :title="messageTimeTitle(replies.at)"
+                  >{{ messageTime(replies.at, Date.now()) }}</time
+                >
+              </button>
+            </div>
+          </MessageScrollerItem>
+        </MessageScrollerContent>
+      </ViewerChatScroll>
+      <MessageScrollerButton aria-label="Scroll to the newest message">
+        <Icon name="i-mingcute-down-line" />
+      </MessageScrollerButton>
+    </MessageScroller>
     <slot name="agent-mentions" :activity="ids" />
     <slot name="tray" :news="newest" />
     <div

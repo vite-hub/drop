@@ -15,12 +15,7 @@ const root = fileURLToPath(new URL("../../", import.meta.url))
 const components = new Map()
 const candidates = []
 let styles = dockStyles
-for (const name of [
-  "ViewerReviewDock",
-  "ViewerDecision",
-  "ViewerPageComposer",
-  "ViewerCommentThread",
-]) {
+for (const name of ["ViewerReviewDock", "ViewerDecision", "ViewerPageComposer", "ViewerCommentThread"]) {
   const { descriptor } = parse(readFileSync(`${root}app/components/viewer/${name}.vue`, "utf8"))
   const id = `data-v-${name}`
   const scoped = descriptor.styles.some((style) => style.scoped)
