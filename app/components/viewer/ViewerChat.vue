@@ -299,6 +299,7 @@ const logVisible = useElementVisibility(log)
 const flashed = ref<string>()
 const endFlash = useTimeoutFn(() => (flashed.value = undefined), 2200, { immediate: false })
 let targeting: symbol | undefined
+let skippedUnread = false
 async function show(id: string) {
   const navigation = Symbol()
   targeting = navigation
@@ -317,9 +318,12 @@ async function show(id: string) {
   if (targeting !== navigation) return
   targeting = undefined
   if (view !== scroll()) return
-  if (thread.value) readVisibleReplies()
-  else if (reading.value && view?.nearEnd()) readVisibleMessages()
-  else if (item && isNew(item)) markRead([item])
+  if (thread.value) readOnScroll()
+  else {
+    if (reading.value && view?.nearEnd()) readVisibleMessages()
+    else if (item && isNew(item)) markRead([item])
+    skippedUnread = unreadHere.value.length > 0
+  }
   flashed.value = id
   endFlash.start()
 }
@@ -348,8 +352,8 @@ function markRead(list: ChatItem[]) {
   for (const message of messages) told.add(message)
   emit("read", messages)
 }
-function readVisibleReplies() {
-  if (!thread.value || targeting || !reading.value || !unreadHere.value.length) return
+function readOnScroll() {
+  if ((!thread.value && !skippedUnread) || targeting || !reading.value || !unreadHere.value.length) return
   readVisibleMessages()
 }
 function readVisibleMessages() {
@@ -367,7 +371,7 @@ async function showNew() {
   await nextTick()
   if (view !== thread.value || targeting) return
   await scroll()?.reveal(first, "nearest")
-  readVisibleReplies()
+  readOnScroll()
 }
 watch(
   [thread, reading, pageVisible],
@@ -377,19 +381,24 @@ watch(
       firstNew.value = unreadHere.value[0]?.id ?? firstNew.value
       return
     }
+    if (!view && skippedUnread) {
+      void nextTick(readOnScroll)
+      return
+    }
     if (!view) enteredAt = Date.now()
     void showNew()
   },
   { flush: "sync" },
 )
 watch([unreadHere, () => scroll()?.atEnd], ([, atEnd]) => {
-  if (targeting || !reading.value || !unreadHere.value.length) return
-  if (thread.value) {
-    void nextTick(readVisibleReplies)
+  if (targeting || !reading.value) return
+  if (!thread.value && !unreadHere.value.length) skippedUnread = false
+  if (!unreadHere.value.length) return
+  if (thread.value || skippedUnread) {
+    void nextTick(readOnScroll)
     return
   }
   if (!atEnd || !scroll()?.nearEnd()) firstNew.value = unreadHere.value[0]!.id
-  else if (flashed.value) readVisibleMessages()
   else if (unreadHere.value[0]!.at < enteredAt) void showNew()
   else markRead(unreadHere.value)
 })
@@ -436,7 +445,7 @@ defineExpose({
 </script>
 
 <template>
-  <div ref="log" class="chat flex min-h-0 flex-1 flex-col" @keydown.esc="escape" @scroll.capture="readVisibleReplies">
+  <div ref="log" class="chat flex min-h-0 flex-1 flex-col" @keydown.esc="escape" @scroll.capture="readOnScroll">
     <header v-if="thread" class="thread-head">
       <button
         :aria-label="elsewhere.length ? `Back to the chat, ${elsewhere.length} new` : 'Back to the chat'"

@@ -640,6 +640,12 @@ test("a link at the end of chat leaves offscreen replies unread", async () => {
   assert.ok(read.includes("last"))
   assert.ok(!read.includes("flat"))
   assert.ok(!read.includes("a"))
+  await page.locator('[data-message="last"][data-flash]').waitFor({ state: "detached" })
+  await page.evaluate(() => window.chat.receive("later"))
+  await page.waitForFunction(() => window.read.flat().includes("later"))
+  await settle(page)
+  assert.equal(await inSight(page, "later"), true)
+  assert.equal(await page.evaluate(() => window.read.flat().includes("flat")), false)
 }, 30_000)
 
 test("a link to a thread's reply from the closed chat leaves the chat's new messages unread", async () => {
