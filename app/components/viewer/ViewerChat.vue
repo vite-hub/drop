@@ -318,7 +318,7 @@ async function show(id: string) {
   targeting = undefined
   if (view !== scroll()) return
   if (thread.value) readVisibleReplies()
-  else if (reading.value && view?.nearEnd() && unreadHere.value.length) markRead(unreadHere.value)
+  else if (reading.value && view?.nearEnd()) readVisibleMessages()
   else if (item && isNew(item)) markRead([item])
   flashed.value = id
   endFlash.start()
@@ -350,6 +350,9 @@ function markRead(list: ChatItem[]) {
 }
 function readVisibleReplies() {
   if (!thread.value || targeting || !reading.value || !unreadHere.value.length) return
+  readVisibleMessages()
+}
+function readVisibleMessages() {
   const visible = scroll()?.visibleMessages()
   const seen = unreadHere.value.filter((item) => visible?.has(item.id))
   if (seen.length) markRead(seen)
@@ -386,6 +389,7 @@ watch([unreadHere, () => scroll()?.atEnd], ([, atEnd]) => {
     return
   }
   if (!atEnd || !scroll()?.nearEnd()) firstNew.value = unreadHere.value[0]!.id
+  else if (flashed.value) readVisibleMessages()
   else if (unreadHere.value[0]!.at < enteredAt) void showNew()
   else markRead(unreadHere.value)
 })

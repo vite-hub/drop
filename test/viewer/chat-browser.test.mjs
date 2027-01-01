@@ -619,6 +619,29 @@ test("a link to an old message stays on it when more arrives, in the chat and in
   assert.equal(await page.evaluate(() => window.read.flat().includes("r5")), false)
 }, 30_000)
 
+test("a link at the end of chat leaves offscreen replies unread", async () => {
+  const page = await open("threads")
+  const frame = page.locator(".frame")
+  await settle(page)
+  await frame.evaluate((element) => (element.style.display = "none"))
+  await settle(page)
+  await page.evaluate(() => {
+    window.read.length = 0
+    window.chat.mention("flat")
+    for (const id of ["a", "b", "c", "d", "last"]) window.chat.receive(id)
+    void window.chat.show("last")
+  })
+  await settle(page)
+  await frame.evaluate((element) => (element.style.display = ""))
+  await page.locator('[data-message="last"][data-flash]').waitFor()
+  await settle(page)
+  assert.equal(await inSight(page, "flat"), false)
+  const read = await page.evaluate(() => window.read.flat())
+  assert.ok(read.includes("last"))
+  assert.ok(!read.includes("flat"))
+  assert.ok(!read.includes("a"))
+}, 30_000)
+
 test("a link to a thread's reply from the closed chat leaves the chat's new messages unread", async () => {
   const page = await open("threads")
   const frame = page.locator(".frame")
