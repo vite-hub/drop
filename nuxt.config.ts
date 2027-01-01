@@ -475,14 +475,16 @@ export default defineNuxtConfig({
   hooks: {
     "build:manifest"(manifest) {
       const dashboard = (manifest["layouts/dashboard.vue"] ??= { file: "" })
+      const workspace = new Set(dashboard.dynamicImports)
+      workspace.add("components/SearchPalette.vue")
       for (const chunk of Object.values(manifest)) {
         if (!chunk.isEntry || !chunk.dynamicImports) continue
-        const workspace = chunk.dynamicImports.filter(
-          (id) => id.endsWith("Modal.vue") || id === "components/SearchPalette.vue",
-        )
-        dashboard.dynamicImports = [...(dashboard.dynamicImports ?? []), ...workspace]
-        chunk.dynamicImports = workspace.filter((id) => id === "components/ConfirmModal.vue")
+        for (const id of chunk.dynamicImports) {
+          if (id.endsWith("Modal.vue")) workspace.add(id)
+        }
+        chunk.dynamicImports = chunk.dynamicImports.filter((id) => id === "components/ConfirmModal.vue")
       }
+      dashboard.dynamicImports = [...workspace]
     },
     "nitro:config": function (config) {
       config.errorHandler = [contentErrorHandler, ...[config.errorHandler ?? []].flat()]
