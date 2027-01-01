@@ -358,7 +358,13 @@ function useAutoDone() {
   })
   const delivery = useInboxDelivery()
   delivery.onSent((key) => timer.settled(key))
-  delivery.onDismissed((key) => timer.settled(key))
+  // Dismissing a failed delivery in any tab refreshes the queue without a sent event.
+  watch(delivery.entries, (entries, previous) => {
+    const remaining = new Set(entries.map((entry) => entry.id))
+    for (const entry of previous) {
+      if (entry.error && entry.account === delivery.account() && !remaining.has(entry.id)) void timer.settled(entry.id)
+    }
+  })
   const onAnswer = computed(() => {
     const target = inboxDropTarget(items.value, selected.value)
     const drop = dropId.value
@@ -370,7 +376,7 @@ function useAutoDone() {
       const keys = new Set([key])
       for (const entry of delivery.entries.value) {
         const input = entry.input
-        if (input.kind === "decision" && input.dropId === drop && input.answer) keys.add(entry.id)
+        if (input.kind === "decision" && input.dropId === drop) keys.add(entry.id)
       }
       timer.answer(target, keys, drop)
       if (!itemId.value || !threadIds(itemId.value).includes(target.id)) timer.leave(target.id)
