@@ -343,6 +343,12 @@ watch(outbox.entries, (entries, before) => {
     if (target && !target.recipientName) later.act(target, current.id)
   }
 })
+function answered(finished: boolean) {
+  const target = inboxDropTarget(items.value, selected.value)
+  if (view.value !== "messages" || !target || target.recipientName) return
+  if (finished) later.act(target)
+  else later.forget([target.id])
+}
 
 function inboxAction(id: string, shownVersion: number | undefined, threadId?: string) {
   const active = () => id === dropId.value && shownVersion === version.value
@@ -529,6 +535,7 @@ defineShortcuts({ escape: () => (detail.value && (!wide.value || conversationId.
             :nav="nav"
             :action="inboxAction"
             :undo="{ available: undoAvailable, run: runUndo }"
+            @answered="answered"
           />
         </Suspense>
         <WorkspacePanel v-else id="inbox-detail" :ui="{ body: 'p-0 sm:p-0 gap-0 overflow-y-auto' }">
