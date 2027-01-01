@@ -199,12 +199,7 @@ const mayResolve = (index: number) =>
 
 const log = useTemplateRef<HTMLElement>("log")
 const logVisible = useElementVisibility(log)
-// Only acknowledge unread rows that enter the scroll viewport. Root rows use
-// thread IDs for navigation, while receipts use the underlying message IDs.
 watchPostEffect((cleanup) => {
-  const unread = props.unread
-  if (!unread?.size || !log.value) return
-  const roots = new Map(props.comments.map((comment) => [comment.id, comment.messageId]))
   const messages = new Map<Element, string>()
   const observer = new IntersectionObserver(
     (entries) => {
@@ -219,17 +214,20 @@ watchPostEffect((cleanup) => {
     },
     { threshold: 0.01 },
   )
-  for (const row of log.value.querySelectorAll<HTMLElement>("[data-message]")) {
-    const key = row.dataset.message!
-    const id = roots.get(key) ?? key
-    if (!unread.has(id)) continue
-    messages.set(row, id)
-    observer.observe(row)
-  }
   cleanup(() => {
     messages.clear()
     observer.disconnect()
   })
+  const unread = props.unread
+  if (!unread?.size || !log.value) return
+  const rootMessageIds = new Map(props.comments.map((comment) => [comment.id, comment.messageId]))
+  for (const row of log.value.querySelectorAll<HTMLElement>("[data-message]")) {
+    const key = row.dataset.message!
+    const id = rootMessageIds.get(key) ?? key
+    if (!unread.has(id)) continue
+    messages.set(row, id)
+    observer.observe(row)
+  }
 })
 const flashed = ref<string>()
 const endFlash = useTimeoutFn(() => (flashed.value = undefined), 2200, { immediate: false })
