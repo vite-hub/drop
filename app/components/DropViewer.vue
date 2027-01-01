@@ -3540,7 +3540,7 @@ function showPage(still: PdfPage) {
 }
 const panelComments = computed(() => (lightbox.value ? imageComments.value : comments.value))
 const seenList = computed(() => {
-  if (!me.value || popover.value?.type === "new") return null
+  if (!me.value || (popover.value?.type === "new" && !chatPick.value)) return null
   const selected = popover.value?.type === "thread" ? popover.value.id : null
   if (lightbox.value) {
     if (!selected || !pinThread.value || !imageComments.value.some((comment) => comment.id === selected)) return null
@@ -4370,7 +4370,7 @@ function folderKey(key: string) {
   return inFolder.press(key, marking.value)
 }
 function frameShortcut(key: string, under?: ViewerTool) {
-  if (key === "Escape" && marking.value && commentsOpen.value && panelTab.value !== "chat") {
+  if (key === "Escape" && commentsOpen.value && panelTab.value !== "chat" && (marking.value || chatPick.value)) {
     closeComments()
     return true
   }

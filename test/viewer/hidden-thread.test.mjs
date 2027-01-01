@@ -112,6 +112,19 @@ test("All comments from the menu keeps the Chat attachment", async () => {
 })
 
 for (const kind of ["document", "app"]) {
+  test(`${kind} frame Escape closes Details and preserves the Chat attachment`, () => {
+    const state = setup()
+    state.isApp.value = kind === "app"
+    state.showPanel("chat")
+    state.popover.value = { type: "new" }
+    const pick = state.popover.value
+    state.showPanel("details")
+    state.frameEscape()
+    assert.equal(state.commentsOpen.value, false)
+    state.showPanel("chat")
+    assert.equal(state.popover.value, pick)
+  })
+
   test(`${kind} Escape closes another tab without ending a drawing`, () => {
     for (const tab of ["details", "comments"]) {
       const state = setup()
