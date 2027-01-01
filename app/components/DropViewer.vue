@@ -348,7 +348,7 @@ async function pickWith(mode: PickMode) {
 }
 function attachPick() {
   if (marking.value && annotations.marks.value) finishMark()
-  else if (moving.value && annotations.designUnsent.value) finishMove()
+  else if (moving.value && annotations.moves.undo) finishMove()
   else stopPicking()
 }
 function stopPicking() {

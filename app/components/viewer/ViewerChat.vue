@@ -288,15 +288,13 @@ defineExpose({
 </script>
 
 <template>
-  <div
-    ref="log"
-    class="chat flex min-h-0 flex-1 flex-col"
-    @wheel.passive="emit('browse')"
-    @touchmove.passive="emit('browse')"
-    @keydown="emit('browse')"
-  >
+  <div ref="log" class="chat flex min-h-0 flex-1 flex-col">
     <MessageScroller class="min-h-0 flex-1">
-      <MessageScrollerViewport>
+      <MessageScrollerViewport
+        @wheel.passive="emit('browse')"
+        @touchmove.passive="emit('browse')"
+        @keydown.self.up.down.page-up.page-down.home.end="emit('browse')"
+      >
         <MessageScrollerContent aria-label="Chat" class="gap-0! overflow-x-clip px-3 pt-3 pb-4" :items="ids" role="log">
           <p v-if="!items.length" class="m-auto max-w-xs p-6 text-center text-sm text-balance text-muted">
             No messages yet. What you write here is a comment on the whole drop.
