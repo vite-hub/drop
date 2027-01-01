@@ -442,13 +442,19 @@ test("text, mentions and attached images survive plain/area composer replacement
   draft.body.value = "Ada's own draft"
   app.unmount()
 
+  const page = ref("shared-drop")
   const reload = renderer.createApp({
     setup() {
-      draft = provideReviewDraft(() => "shared-drop")
+      draft = provideReviewDraft(() => page.value)
       return () => h("div")
     },
   })
   reload.mount(node())
+  assert.equal(draft.body.value, "Ada's own draft")
+  page.value = "another-page"
+  assert.equal(draft.body.value, "")
+  draft.body.value = "Another page"
+  page.value = "shared-drop"
   assert.equal(draft.body.value, "Ada's own draft")
   author.value = null
   assert.equal(draft.body.value, "")

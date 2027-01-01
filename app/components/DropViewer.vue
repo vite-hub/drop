@@ -204,7 +204,6 @@ watch(
 const commentsStatus = ref<"open" | "resolved">("open")
 const activityScope = ref<string[] | null>(null)
 watch(commentsOpen, (open) => open || (activityScope.value = null))
-const reviewDraft = provideReviewDraft(() => drop.value.id)
 const siteRef = useTemplateRef<{
   canDraw: boolean
   capturing: boolean
@@ -386,6 +385,9 @@ async function backToComments() {
 }
 const app = useAppFiles(drop)
 const { pages, page, location: appAt } = app
+const reviewDraft = provideReviewDraft(() =>
+  isApp.value ? JSON.stringify([drop.value.id, page.value]) : drop.value.id,
+)
 useServerAppIsolation(() => Boolean(drop.value.serverOrigin))
 const serverRuns = ref(0)
 const serverStart = ref(appAt.value)
@@ -2666,7 +2668,9 @@ async function resetDesign() {
     confirmLabel: "Reset design",
     destructive: true,
   })
-  if (ok) send({ type: "move", do: "reset" })
+  if (!ok) return
+  if (popover.value?.type === "new" && popover.value.pending.changes) popover.value = null
+  send({ type: "move", do: "reset" })
 }
 function colorMark(color: MarkColor) {
   pen.color = color
