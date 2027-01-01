@@ -969,9 +969,12 @@ watch(
     else if (chatPick.value && files.length < before.length) popover.value = null
   },
 )
-async function showMessage(id: string) {
+async function showMessage(thread: string, target = thread) {
   await showChat(false)
-  chatRef.value?.show(id)
+  const chat = chatRef.value
+  if (!chat || !chatShown.value) return
+  await chat.show(target)
+  if (me.value && chatShown.value && chatRef.value === chat) markSeen(messagesToMark(thread))
 }
 const answersInChat = (id: string) => {
   const comment = comments.value.find((item) => item.id === id)
@@ -2905,7 +2908,7 @@ async function focusComment(
   }
   if (!inline && answersInChat(comment.id)) {
     const reply = comment.replies.find(({ id }) => id === linkedReply)
-    void showMessage(reply?.id ?? comment.id)
+    void showMessage(comment.id, reply?.id)
   } else if (!inline) {
     popover.value = {
       type: "thread",
@@ -2960,7 +2963,7 @@ async function focusComment(
     return
   }
   await nextTick()
-  if (answersInChat(comment.id)) {
+  if (inline || answersInChat(comment.id)) {
     located.value = comment.id
     endLocation.start()
     visibility.flash(comment.id)
@@ -3528,6 +3531,9 @@ const seenList = computed(() => {
     if (!selected || !pinThread.value || !imageComments.value.some((comment) => comment.id === selected)) return null
   } else if (!listShown.value && !(commentsRef.value && reviewLayout.value?.commentsPlaced)) return null
   if (!selected && commentsRef.value?.showsDrop === false) return null
+  return messagesToMark(selected)
+})
+function messagesToMark(selected: string | null) {
   return publishedComments.value.flatMap((comment) => {
     if (selected ? comment.id !== selected : activityScope.value && !activityScope.value.includes(comment.id)) return []
     if (!selected && comment.resolved !== (commentsStatus.value === "resolved")) return []
@@ -3537,9 +3543,12 @@ const seenList = computed(() => {
       ...(selected ? comment.replies.flatMap((reply) => (reply.mine && !reply.agent ? [] : [reply.id])) : []),
     ]
   })
-})
+}
 watch(seenList, (messages, previous) => {
   if (!messages || JSON.stringify(messages) === JSON.stringify(previous)) return
+  markSeen(messages)
+})
+function markSeen(messages: string[]) {
   if (!messages.length) return
   const { id, version } = drop.value
   void $fetch(`/api/drops/${id}/seen`, { method: "PUT", body: { messages } })
@@ -3548,7 +3557,7 @@ watch(seenList, (messages, previous) => {
       return current?.id === id && current.version === version ? refreshUnseen() : undefined
     })
     .catch(() => {})
-})
+}
 const visibleUnseen = computed(() => {
   if (!site?.address.value || !unreadMessages.value.size) return unseen.value
   const messages = publishedComments.value.flatMap((item) => [item.messageId, ...item.replies.map((reply) => reply.id)])

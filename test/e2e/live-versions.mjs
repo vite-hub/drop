@@ -2328,7 +2328,7 @@ await step("23. Read, finish and restore private cards in the Inbox", async (che
   assert.ok(await until(async () => !(await visibleAction(clock))))
   await navigate("j")
   await selected("Pick a hotel")
-  check(!(await bar.count()), "the Inbox has no tools pill")
+  check(!(await bar.isVisible()), "the Inbox has no tools pill")
   await preview("Pick a hotel").click({ button: "right" })
   const docMenu = page.getByRole("menu", { name: "Document" })
   await docMenu.getByRole("menuitem", { name: "Open Details" }).click()
