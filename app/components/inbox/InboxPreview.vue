@@ -12,7 +12,7 @@ const { item, excerpt, terminal } = defineProps<{ item?: InboxItem; excerpt?: st
     <template v-if="item">
       <p class="mb-2 text-sm text-muted">{{ item.author.name }}</p>
       <h2 class="mb-5 text-xl font-semibold text-highlighted">{{ item.drop?.title || item.subject }}</h2>
-      <p class="whitespace-pre-wrap break-words text-default">{{ excerpt || item.body }}</p>
+      <MessageMarkdown :body="excerpt || item.body" class="text-default" />
     </template>
     <p v-else-if="terminal" class="mt-24 text-center text-lg font-semibold">You're all caught up</p>
   </div>

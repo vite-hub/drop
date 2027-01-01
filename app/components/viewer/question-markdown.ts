@@ -48,7 +48,8 @@ function renderTokens(tokens: Tokens, names?: readonly MentionedName[]): VNodeCh
       const nested: VNodeChild[] = []
       const href = token.tag === "a" ? token.attrGet("href") : null
       const start = token.tag === "ol" ? token.attrGet("start") : null
-      const props = href && markdown.validateLink(href) ? { href } : start ? { start: Number(start) } : null
+      const away = href && /^https?:/i.test(href) ? { target: "_blank", rel: "noopener noreferrer" } : null
+      const props = href && markdown.validateLink(href) ? { href, ...away } : start ? { start: Number(start) } : null
       current.push(h(token.tag, props, nested))
       stack.push(nested)
     } else if (token.nesting === -1 && tags.has(token.tag)) {

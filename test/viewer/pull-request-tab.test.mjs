@@ -6,6 +6,7 @@ import * as ui from "vite-hub/ui"
 import * as vue from "vue"
 import { compileScript, parse } from "vue/compiler-sfc"
 import { renderToString } from "vue/server-renderer"
+import { QuestionMarkdown } from "../../app/components/viewer/question-markdown.ts"
 import { pullRequestProps } from "../../app/utils/pull-request.ts"
 
 const path = new URL("../../app/components/viewer/ViewerPullRequest.vue", import.meta.url)
@@ -26,7 +27,7 @@ const response = {
   details: {
     number: 7,
     title: "Keep the cursor in the search box",
-    body: "Stops the search box losing focus.",
+    body: "Stops the **search box** losing focus.",
     state: "open",
     isDraft: false,
     author: { login: "ana", id: "1" },
@@ -63,6 +64,7 @@ const render = (data) => {
       open: true,
     }),
   )
+  app.component("MessageMarkdown", QuestionMarkdown)
   app.component("ViewerGitHubReview", { template: "<form data-test='review-box'>Send review</form>" })
   return renderToString(app)
 }
@@ -70,7 +72,7 @@ const render = (data) => {
 test("the Pull request tab shows the details, reviewers and checks under the review box", async () => {
   const html = await render(response)
   assert.match(html, /Keep the cursor in the search box/)
-  assert.match(html, /Stops the search box losing focus\./)
+  assert.match(html, /Stops the <strong>search box<\/strong> losing focus\./)
   assert.match(html, /lena/)
   assert.match(html, /fix\/focus/)
   assert.match(html, /bug/)

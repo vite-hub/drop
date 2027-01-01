@@ -13,7 +13,7 @@ test("question replies render Markdown and keep authored line breaks", async () 
   assert.equal(
     html,
     '<div class="reply-markdown"><p><strong>ETA:</strong> Friday<br>Owner: <code>Sam</code></p>' +
-      '<p><a href="https://example.com/issue">Issue</a> or <a href="#options">the options</a>.</p></div>',
+      '<p><a href="https://example.com/issue" target="_blank" rel="noopener noreferrer">Issue</a> or <a href="#options">the options</a>.</p></div>',
   )
 })
 

@@ -119,7 +119,7 @@ async function submit() {
           <span v-if="item.author.agent" class="truncate">{{ agentLine(item.author) }}</span>
           <RelativeTime class="tabular-nums" format="short" :at="item.createdAt" />
         </p>
-        <p class="text-sm break-words whitespace-pre-wrap text-default">{{ item.body }}</p>
+        <MessageMarkdown :body="item.body" class="text-sm text-default" />
         <button
           v-if="item.drop"
           class="flex w-fit max-w-full cursor-pointer items-center gap-1.5 rounded-md border border-default px-2 py-1 text-xs text-toned outline-none hover:bg-elevated focus-visible:ring-2 focus-visible:ring-inverted"

@@ -35,7 +35,7 @@ function sent() {
       <p v-if="problem" aria-live="polite" class="px-5 text-xs text-error">{{ problem }}</p>
     </template>
     <template v-if="read.data.value?.details?.body" #description>
-      <p class="whitespace-pre-wrap">{{ read.data.value.details.body }}</p>
+      <MessageMarkdown :body="read.data.value.details.body" />
     </template>
   </PullRequestView>
 </template>
