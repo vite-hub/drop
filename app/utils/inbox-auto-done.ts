@@ -10,6 +10,7 @@ type Entry = {
   answers?: Set<string>
   dropId?: string
   checking?: boolean
+  finishing?: { closing: boolean }
   departed?: boolean
   openedOn: string
   run: number
@@ -64,6 +65,7 @@ export function inboxAutoDone(options: {
     clearTimeout(entry.timer)
     if (entry.dropId && options.confirmAnswers) {
       const run = entry.run
+      entry.finishing = { closing }
       entry.timer = undefined
       entry.left = undefined
       publish()
@@ -77,7 +79,7 @@ export function inboxAutoDone(options: {
     entries.delete(id)
     if (held === id) held = undefined
     publish()
-    options.done(entry.item, closing, entry.conversation)
+    options.done(entry.item, entry.finishing?.closing ?? closing, entry.conversation)
   }
 
   return {
@@ -102,7 +104,13 @@ export function inboxAutoDone(options: {
         if (entry.dropId !== dropId || !entry.answers || entry.answers.has(key)) continue
         entry.answers.add(key)
         clearTimeout(entry.timer)
-        entries.set(id, { ...entry, timer: undefined, left: undefined, checking: false })
+        entries.set(id, {
+          ...entry,
+          timer: undefined,
+          left: undefined,
+          checking: false,
+          finishing: undefined,
+        })
         if (entry.left !== undefined) publish()
       }
     },
@@ -138,6 +146,7 @@ export function inboxAutoDone(options: {
     back(id: string) {
       const entry = entries.get(id)
       if (!entry) return
+      entry.finishing = undefined
       entry.departed = false
       entry.openedOn = id
       if (entry.left === undefined) return
@@ -165,6 +174,7 @@ export function inboxAutoDone(options: {
     flush(closing: boolean) {
       for (const [id, entry] of entries) {
         if (entry.left !== undefined) void finish(id, closing)
+        else if (closing && entry.finishing) entry.finishing.closing = true
         else if (closing && entry.answers) entries.delete(id)
       }
     },

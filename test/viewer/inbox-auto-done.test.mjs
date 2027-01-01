@@ -267,3 +267,17 @@ test("a later queued decision delays completion and preserves the answered threa
   await vi.advanceTimersByTimeAsync(3000)
   assert.deepEqual(done.mock.calls, [[card, false, thread]])
 })
+
+test("closing during final confirmation completes the expired countdown once", async () => {
+  const done = vi.fn()
+  const later = inboxAutoDone({ done, change: () => {}, confirmAnswers: async () => true })
+  const card = item("card")
+  later.answer(card, new Set(["vote"]), "drop")
+  await later.settled("vote")
+  later.leave(card.id)
+  vi.advanceTimersByTime(3000)
+  later.flush(true)
+  later.flush(true)
+  await vi.advanceTimersByTimeAsync(0)
+  assert.deepEqual(done.mock.calls, [[card, true, undefined]])
+})

@@ -375,6 +375,7 @@ function useAutoDone() {
     const drop = dropId.value
     if (!drop) return
     const eligible = view.value === "messages" && target && !target.recipientName
+    const thread = eligible ? inboxThread(pending.items.value, target) : []
     return (key?: string) => {
       if (!key) return timer.clearAnswers(drop)
       if (!eligible || !target) return
@@ -383,7 +384,6 @@ function useAutoDone() {
         const input = entry.input
         if (input.kind === "decision" && input.dropId === drop) keys.add(entry.id)
       }
-      const thread = inboxThread(pending.items.value, target)
       timer.answer(target, keys, drop, thread.length ? thread : [target])
       if (!itemId.value || !threadIds(itemId.value).includes(target.id)) timer.leave(target.id)
     }
