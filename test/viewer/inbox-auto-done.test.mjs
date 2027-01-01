@@ -155,3 +155,163 @@ test("closing the page sends what is counting down, and forgetting drops it", ()
   vi.advanceTimersByTime(5000)
   assert.equal(done.length, 1)
 })
+
+test("only completing all questions schedules Done and clearing a pick cancels it", async () => {
+  const { later, done } = setup()
+  later.clearAnswers("partial")
+  later.answer(item("complete"), new Set(["vote"]), "complete")
+  later.answer(item("cleared"), new Set(["vote"]), "cleared")
+  later.clearAnswers("cleared")
+  for (const id of ["partial", "complete", "cleared"]) later.leave(id)
+  await later.settled("vote")
+  vi.advanceTimersByTime(3000)
+  assert.deepEqual(done, [{ id: "complete", closing: false }])
+})
+
+test("a comment still schedules Done after a partial or cleared answer", () => {
+  const { later, done } = setup()
+  const card = item("card")
+  later.act(card)
+  later.clearAnswers("drop")
+  later.answer(card, new Set(["vote"]), "drop")
+  later.clearAnswers("drop")
+  later.leave(card.id)
+  vi.advanceTimersByTime(3000)
+  assert.deepEqual(done, [{ id: card.id, closing: false }])
+})
+
+test("leaving before delivery waits for every answer to settle", async () => {
+  const { later, done } = setup()
+  later.answer(item("card"), new Set(["first", "last"]), "drop")
+  later.leave("card")
+  await later.settled("last")
+  vi.advanceTimersByTime(5000)
+  assert.deepEqual(done, [])
+  await later.settled("first")
+  vi.advanceTimersByTime(3000)
+  assert.deepEqual(done, [{ id: "card", closing: false }])
+})
+
+test("clearing a pick cancels all answer countdowns for the drop", async () => {
+  const { later, done } = setup()
+  for (const id of ["one", "two"]) {
+    later.answer(item(id), new Set([id]), "drop")
+    await later.settled(id)
+    later.leave(id)
+  }
+  later.clearAnswers("drop")
+  vi.advanceTimersByTime(3000)
+  assert.deepEqual(done, [])
+})
+
+test("delivery without a saved pick keeps the card open", async () => {
+  const done = vi.fn()
+  const later = inboxAutoDone({ done, change: () => {}, confirmAnswers: async () => false })
+  later.answer(item("card"), new Set(["vote"]), "drop")
+  later.leave("card")
+  await later.settled("vote")
+  vi.advanceTimersByTime(3000)
+  assert.equal(done.mock.calls.length, 0)
+})
+
+test("a pick removed during the countdown keeps the card open", async () => {
+  const done = vi.fn()
+  let complete = true
+  const later = inboxAutoDone({ done, change: () => {}, confirmAnswers: async () => complete })
+  later.answer(item("card"), new Set(["vote"]), "drop")
+  await later.settled("vote")
+  later.leave("card")
+  complete = false
+  await vi.advanceTimersByTimeAsync(3000)
+  assert.equal(done.mock.calls.length, 0)
+})
+
+test("closing during answer delivery cannot start a countdown after disposal", async () => {
+  const done = vi.fn()
+  const later = inboxAutoDone({ done, change: () => {}, confirmAnswers: async () => true })
+  later.answer(item("card"), new Set(["vote"]), "drop")
+  later.leave("card")
+  const delivery = later.settled("vote")
+  later.flush(true)
+  await delivery
+  await vi.advanceTimersByTimeAsync(3000)
+  assert.equal(done.mock.calls.length, 0)
+})
+
+test("discarding an older delivery lets saved answers decide completion", async () => {
+  const done = vi.fn()
+  const confirmAnswers = vi.fn(async () => true)
+  const later = inboxAutoDone({ done, change: () => {}, confirmAnswers })
+  later.answer(item("card"), new Set(["failed", "current"]), "drop")
+  later.leave("card")
+  await later.settled("current")
+  assert.equal(confirmAnswers.mock.calls.length, 0)
+  await later.settled("failed")
+  await vi.advanceTimersByTimeAsync(3000)
+  assert.equal(done.mock.calls.length, 1)
+})
+
+test("a later queued decision delays completion and preserves the answered thread", async () => {
+  const done = vi.fn()
+  const later = inboxAutoDone({ done, change: () => {}, confirmAnswers: async () => true })
+  const card = item("card")
+  const thread = [card, item("mention")]
+  later.answer(card, new Set(["vote"]), "drop", thread)
+  later.leave(card.id)
+  await later.settled("vote")
+  vi.advanceTimersByTime(2000)
+  later.queued("drop", "edit")
+  await vi.advanceTimersByTimeAsync(3000)
+  assert.equal(done.mock.calls.length, 0)
+  await later.settled("edit")
+  await vi.advanceTimersByTimeAsync(3000)
+  assert.deepEqual(done.mock.calls, [[card, false, thread]])
+})
+
+test("closing during final confirmation completes the expired countdown once", async () => {
+  const done = vi.fn()
+  const later = inboxAutoDone({ done, change: () => {}, confirmAnswers: async () => true })
+  const card = item("card")
+  later.answer(card, new Set(["vote"]), "drop")
+  await later.settled("vote")
+  later.leave(card.id)
+  vi.advanceTimersByTime(3000)
+  later.flush(true)
+  later.flush(true)
+  await vi.advanceTimersByTimeAsync(0)
+  assert.deepEqual(done.mock.calls, [[card, true, undefined]])
+})
+
+test("answer completion skips snoozed messages and newer deliveries", async () => {
+  const done = vi.fn()
+  const card = item("card")
+  const sibling = item("sibling")
+  let pending = [card, sibling]
+  const later = inboxAutoDone({ done, change: () => {}, pendingItems: () => pending, confirmAnswers: async () => true })
+  later.answer(card, new Set(["vote"]), "drop", pending)
+  await later.settled("vote")
+  later.leave(card.id)
+  pending = [item("new")]
+  await vi.advanceTimersByTimeAsync(3000)
+  assert.equal(done.mock.calls.length, 0)
+})
+
+test("Undo targets the remaining delivery when the answered card was snoozed", async () => {
+  const done = vi.fn()
+  const card = item("card")
+  const sibling = item("sibling")
+  const sent = { ...item("sent"), recipientName: "Ada" }
+  let pending = [card, sent, sibling]
+  const later = inboxAutoDone({
+    done,
+    change: () => {},
+    pendingItems: () => inboxDoneTargets(pending, true),
+    confirmAnswers: async () => true,
+  })
+  later.answer(card, new Set(["vote"]), "drop", pending)
+  await later.settled("vote")
+  later.leave(card.id)
+  pending = [sent, sibling]
+  await vi.advanceTimersByTimeAsync(3000)
+  assert.deepEqual(done.mock.calls, [[sibling, false, [sibling]]])
+})
