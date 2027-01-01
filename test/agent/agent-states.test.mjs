@@ -68,6 +68,22 @@ test("chat shows the publishing session as closed, listening, then working until
   assert.equal((await current()).state, "closed")
 })
 
+test("connecting a listening agent to a browser publish refreshes open chat once", async () => {
+  await listen()
+  await settle()
+  state.notices.length = 0
+  assert.equal(await current(), undefined)
+  const connect = () => run(sessions, { key, action: "connect", id: "doc" })
+  await connect()
+  assert.equal((await current()).state, "listening")
+  await connect()
+  await settle()
+  assert.deepEqual(
+    state.notices.map(({ definition, users }) => [definition, users]),
+    [["inbox", ["ada"]]],
+  )
+})
+
 test("only the session's account is told live, when the state changes and not when it is renewed", async () => {
   await release()
   await write()

@@ -38,7 +38,8 @@ export default defineMcpTool({
         throw new HTTPError({ status: 404, message: "No drop you can comment on." })
       dropId = drop.id
       if (action === "list") await registerWriter(who, drop.id, key, agentMetadata(agent)?.harness)
-      if (action === "connect") await connectSession(who, drop, hash, agentMetadata(agent)?.harness)
+      if (action === "connect" && (await connectSession(who, drop, hash, agentMetadata(agent)?.harness)))
+        await notifyInbox([who.userId], event)
     }
     const { agents, pending } = await pendingMentions(event, who, dropId, hash)
     const item = pending.find((one) => one.id === delivery)
