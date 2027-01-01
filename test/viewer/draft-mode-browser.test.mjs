@@ -131,7 +131,7 @@ test("in draft mode a click on a block's text opens its Markdown, and Copy promp
   await frame.waitForFunction(() => !document.querySelector("[data-draft-editing]"))
   assert.equal(await notes.locator("strong").innerText(), "quiet")
 
-  await frame.locator("section[data-draft='d1'] .drop-draft-label").click()
+  await frame.locator("section[data-draft='d1']").click({ position: { x: 4, y: 20 } })
   const after = await nextPost("draft-open", 1)
   assert.deepEqual(after.write, { op: "add", anchor: { kind: "draft", id: "d1" } })
   await page.evaluate(() => window.toFrame({ type: "draft-close" }))
@@ -164,24 +164,47 @@ test("the open box reports where it moves as the page scrolls, and leaving draft
   await page.close()
 })
 
-test("a Human only block shows its icon on the border, and its name on hover or keyboard focus", async () => {
-  const { page, frame } = await open()
-  await page.emulateMedia({ reducedMotion: "reduce" })
+test("the thread button on a Human only block starts a thread about it, then opens that thread", async () => {
+  const { page, frame, posted, nextPost } = await open()
   const block = frame.locator("section[data-draft='d1']")
-  const label = block.getByRole("img", { name: "Human only" })
-  const nameWidth = () => label.locator("span").evaluate((name) => name.offsetWidth)
-  const [icon, box] = await Promise.all([label.locator("svg").boundingBox(), block.boundingBox()])
-  assert.ok(Math.abs(icon.y + icon.height / 2 - box.y) <= 1, "the border runs through the icon")
-  assert.equal(await block.evaluate((el) => getComputedStyle(el).marginTop), "24px")
-  assert.equal(await nameWidth(), 0)
-  await label.hover()
-  assert.ok((await nameWidth()) > 50)
-  await page.mouse.move(0, 0)
-  assert.equal(await nameWidth(), 0)
-  await frame.locator("a[href='https://example.com/map']").first().focus()
-  await page.keyboard.press("Tab")
-  assert.equal(await label.evaluate((el) => el === document.activeElement), true)
-  assert.ok((await nameWidth()) > 50)
+  const border = () => block.evaluate((el) => getComputedStyle(el).borderTopStyle)
+  const start = block.getByRole("button", { name: "Start a thread" })
+  assert.equal(await start.isVisible(), false, "nobody who can't comment sees it")
+  await page.evaluate(() => window.toFrame({ type: "draft-tools", on: false, comments: true }))
+  await start.click()
+  const area = await nextPost("area", 0)
+  assert.deepEqual([area.start, area.ox, area.oy, area.ow, area.oh], [true, 0, 0, 1000, 1000])
+  assert.equal(await border(), "solid", "its own border shows what the message is about")
+  assert.equal(await frame.locator("drop-comments .da:visible").count(), 0, "no second frame crosses the pill")
+
+  await page.evaluate(
+    ({ selector, label, ox, oy, ow, oh }) =>
+      window.toFrame({
+        type: "markers",
+        markers: [{ id: "about", n: 1, kind: "area", selector, label, ox, oy, ow, oh, replies: 2, unread: true }],
+        on: true,
+        scroll: null,
+      }),
+    area,
+  )
+  await page.evaluate(() => window.toFrame({ type: "clear-area" }))
+  const thread = block.getByRole("button", { name: "Open the thread, 3 messages, new replies" })
+  await thread.click()
+  assert.equal((await nextPost("marker", 0)).id, "about")
+  assert.equal((await posted("area")).length, 1)
+  await page.close()
+})
+
+test("Human only in the right-click menu opens a block under the paragraph at the pointer", async () => {
+  const { page, frame, nextPost } = await open()
+  const at = await frame.locator("p", { hasText: "Packing list" }).boundingBox()
+  await page.evaluate((y) => window.toFrame({ type: "draft-at", x: 20, y }), at.y + 4)
+  const opened = await nextPost("draft-open", 0)
+  assert.equal(opened.write.op, "add")
+  assert.equal(
+    await frame.locator("[data-draft-composer]").evaluate((el) => el.previousElementSibling.textContent),
+    "Packing list comes later.",
+  )
   await page.close()
 })
 
@@ -229,14 +252,13 @@ test("people who can edit promote their text or discard a suggestion, and any re
   await promote.waitFor()
   await page.mouse.move(0, 0)
   await frame.evaluate(() => document.activeElement.blur())
-  assert.deepEqual([await opacity(promote), await opacity(discard)], [0, 0], "hidden until hover or focus")
+  assert.equal(await opacity(discard), 0, "hidden until hover or focus")
   await draft.locator(".drop-draft-notes").hover()
-  assert.deepEqual([await opacity(promote), await opacity(discard)], [1, 0])
+  assert.equal(await opacity(discard), 0)
   await draft.locator(".drop-draft-reply-text").hover()
   assert.equal(await opacity(discard), 1)
   await page.mouse.move(0, 0)
   await promote.focus()
-  assert.equal(await opacity(promote), 1, "the keyboard reaches it too")
   await page.keyboard.press("Enter")
   assert.deepEqual(await nextPost("draft-act", 0), { __drop: true, type: "draft-act", act: "promote", id: "d2" })
   await page.keyboard.press("Tab")

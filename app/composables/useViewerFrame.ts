@@ -110,6 +110,7 @@ export function useViewerFrame(options: {
   draftMove?: (place: DraftPlace) => void
   draftAct?: (act: Extract<FrameMessage, { type: "draft-act" }>["act"], id: string) => void
   draftTools?: Ref<boolean>
+  draftComments?: Ref<boolean>
   docAction?: (action: "markdown" | "download" | "pdf" | "comments") => void
   docIntent?: (what: "markdown" | "folder") => void
   docCopied?: (ok: boolean, error?: string) => void
@@ -990,8 +991,13 @@ export function useViewerFrame(options: {
     ([loaded, on]) => loaded && drop.value.kind === "markdown" && send({ type: "draft-mode", on }),
   )
   watch(
-    [ready, () => options.draftTools?.value ?? false, () => drop.value.version],
-    ([loaded, on]) => loaded && drop.value.kind === "markdown" && send({ type: "draft-tools", on }),
+    [
+      ready,
+      () => options.draftTools?.value ?? false,
+      () => options.draftComments?.value ?? false,
+      () => drop.value.version,
+    ],
+    ([loaded, on, comments]) => loaded && drop.value.kind === "markdown" && send({ type: "draft-tools", on, comments }),
   )
   watch(
     [ready, () => options.zen?.value ?? false],

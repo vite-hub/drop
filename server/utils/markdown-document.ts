@@ -3,7 +3,7 @@ import { docHeaderLabelHtml, type DocHeaderLabel } from "#shared/doc-header"
 import { knownAgent } from "#shared/agents"
 import { draftRanges } from "#shared/draft-blocks"
 import { splitFrontmatter } from "#shared/frontmatter"
-import { HUMAN_ONLY_LABEL } from "#shared/human-only"
+import { COMMENT_ICON_SVG } from "#shared/comment-icon"
 import type { ComarkPlugin, Node } from "@comark/html/parse"
 import { visit } from "@comark/html/utils"
 import type { NodeHandler } from "@comark/html/render"
@@ -337,7 +337,6 @@ const draftRenderer =
     const notes = await renderDraftChildren(children.filter((child) => !isReplySlot(child)))
     const [, , ...replyNodes] = Array.isArray(slot) ? slot : []
     const reply = (await renderDraftChildren(replyNodes)).trim()
-    const author = textValue(attrs.author)?.trim()
     const writer = textValue(attrs.agent)?.trim() || textValue(attrs.edited)?.trim()
     const stale = [attrs.stale, attrs[":stale"]].some((value) => value === true || value === "true" || value === "")
     const copySource = target && id ? ranges.get(id)?.reply : undefined
@@ -345,9 +344,10 @@ const draftRenderer =
     const prompt = target
       ? `<button type="button" class="drop-draft-prompt" data-draft-prompt="${target}" title="Copy a prompt that asks an agent for a suggestion">Copy prompt</button>`
       : ""
-    const promote =
+    const actions =
       target && notes.trim()
-        ? `<button type="button" class="drop-draft-promote" data-draft-act="promote" title="Put your text in the document">${DRAFT_PROMOTE_ICON}Promote</button>`
+        ? `<div class="drop-draft-actions"><button type="button" class="drop-draft-thread" data-draft-thread aria-label="Start a thread" title="Start a thread">${COMMENT_ICON_SVG}</button>` +
+          `<button type="button" class="drop-draft-promote" data-draft-act="promote" aria-label="Promote Human-Only Block" title="Promote Human-Only Block">${DRAFT_PROMOTE_ICON}</button></div>`
         : ""
     const discard = target
       ? `<button type="button" class="drop-draft-icon drop-draft-discard" data-draft-act="discard" aria-label="Discard ${suggestion}" title="Discard">${DRAFT_DISCARD_ICON}</button>`
@@ -362,8 +362,7 @@ const draftRenderer =
       : `<aside class="callout drop-draft-warning" data-kind="warning"><p><code>::draft</code> needs ${id ? "a unique id" : "an id"} so a prompt can point at it, for example <code>::draft{#d1}</code>.</p></aside>`
     return (
       `<section class="drop-draft" aria-label="Human only"${target ? ` id="draft-${target}" data-draft="${target}"` : ""}>` +
-      `<span class="drop-draft-label" role="img" aria-label="Human only" tabindex="0" title="${author ? `Written by ${escapeHtml(author)}. ` : ""}Only people write here. Agents can’t change it.">${HUMAN_ONLY_LABEL}</span>` +
-      `<div class="drop-draft-notes"${editable}>${notes}</div>${promote}${suggestions}${warning}</section>`
+      `${actions}<div class="drop-draft-notes"${editable}>${notes}</div>${suggestions}${warning}</section>`
     )
   }
 

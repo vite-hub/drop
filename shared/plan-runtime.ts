@@ -4,7 +4,6 @@ import ACTIVITY_CSS from "./comment-activity.css?raw"
 import THEME from "./theme.css?raw"
 import { documentFontFaces } from "./document-fonts"
 import { prependToHead } from "./html-head"
-import { HUMAN_ONLY_LABEL } from "./human-only"
 import { CAPTURE } from "./viewport-capture"
 import { MEASURE, MEASURE_CSS, measureColors } from "./measure"
 import { COMMENT_ICON_SVG } from "./comment-icon"
@@ -416,6 +415,27 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     const fallback = commentTargets.scoped(selector) ? undefined : document.body;
     const match = commentText.locate(placed(selector), anchor, { ...quoteOptions, fallback });
     return match && !match.ambiguous ? match.range : null;
+  }
+
+  // A comment on a whole Human only block draws no frame or pin: the block's own border and its thread button show it.
+  const draftAt = (el) => el ? el.closest("section.drop-draft[data-draft]") : null;
+  const wholeArea = (m) => !m.ink && m.ox <= 5 && m.oy <= 5 && m.ow >= 990 && m.oh >= 990;
+  let draftThreads = new Map(), pointedDraft = null;
+  function markDrafts() {
+    for (const block of document.querySelectorAll("section.drop-draft[data-draft]")) {
+      const threads = draftThreads.get(block) || [];
+      block.toggleAttribute("data-draft-picked", block === pointedDraft || Boolean(drawn && drawn.own && drawn.el === block) || threads.some((m) => m.id === opened || m.id === active));
+      const button = block.querySelector(":scope > .drop-draft-actions > .drop-draft-thread");
+      if (!button) continue;
+      const count = threads.reduce((sum, m) => sum + 1 + (m.replies || 0), 0), unread = threads.some((m) => m.unread);
+      const label = count ? "Open the thread, " + count + (count === 1 ? " message" : " messages") + (unread ? ", new replies" : "") : "Start a thread";
+      if (button.getAttribute("aria-label") === label) continue;
+      button.setAttribute("aria-label", label);
+      button.title = count ? "Open the thread" : "Start a thread";
+      if (count) button.dataset.count = String(count); else delete button.dataset.count;
+      button.querySelector("i")?.remove();
+      if (unread) button.appendChild(document.createElement("i"));
+    }
   }
 
   /**
@@ -888,10 +908,13 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     const { scrollX, scrollY } = window;
     const places = [];
     const shapeRisk = legacyAreaRisk(), byLabel = new Map();
+    draftThreads = new Map();
     for (const m of markers) {
       if (m.kind === "image" || m.kind === "area") {
         const el = elementForMarker(m, shapeRisk, byLabel);
         if (!el) { unplaced.push(m.id); continue; }
+        const block = !m.resolved && wholeArea(m) && draftAt(el);
+        if (block === el && block.querySelector(":scope > .drop-draft-actions")) { draftThreads.set(el, [...(draftThreads.get(el) || []), m]); continue; }
         if (!shown.includes(m)) continue;
         watch(el);
         const copy = zoom && zoomMarks && copyOf(el);
@@ -926,6 +949,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
         places.push({ m, range, last, lines, railedHere, v: railedHere || pins ? null : vr(tn.nodeType === 1 ? tn : tn.parentElement) });
       }
     }
+    markDrafts();
     const draftLines = drafting() && (pins || (wide && view.pins && !zoom)) ? drafted.getClientRects() : [];
     const pres = !zoom && !AUTHORED ? Array.from(document.querySelectorAll("pre:not(.mermaid)"), (pre) => [pre, pre.getBoundingClientRect()]) : [];
     const imgs = !zoom && article ? Array.from(article.querySelectorAll("img"), (img) => [img, img.getBoundingClientRect()]) : [];
@@ -1027,6 +1051,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
   let drawn = null;
   function setDrawn(next) {
     drawn = next;
+    markDrafts();
     if (self.__dropPickerOn) document.dispatchEvent(new CustomEvent("drop:area-draft", { detail: next?.el || null }));
   }
   function placeDrawn() {
@@ -1141,6 +1166,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
       group.toggleAttribute("data-covered", covered && group.dataset.id === opened);
     });
     for (const [id, bubble] of bubbles) bubble.toggleAttribute("data-on", on.has(id));
+    markDrafts();
     // Its area or quote outline too, on the page and on a zoom's copy.
     const roots = [marks];
     if (zoom) for (const box of [zoom.layer, zoom.aside]) { const host = box && Array.from(box.children).find((el) => el.localName === "drop-comments"); if (host) roots.push(host.shadowRoot); }
@@ -1287,6 +1313,18 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     button.innerHTML = CHECK_ICON;
     button.setAttribute("aria-label", "Copied");
     setTimeout(() => { delete button.dataset.copied; button.innerHTML = icon; button.setAttribute("aria-label", label); }, 1400);
+  });
+  // The thread about a block: the button opens it, or picks the block for the message that starts one.
+  document.addEventListener("click", (e) => {
+    const button = e.target && e.target.closest ? e.target.closest("[data-draft-thread]") : null;
+    const block = button && draftAt(button);
+    if (!block) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const threads = draftThreads.get(block) || [], thread = threads.find((m) => m.unread) || threads.at(-1);
+    const at = button.getBoundingClientRect(), r = block.getBoundingClientRect();
+    if (thread) post({ type: "marker", id: thread.id, clientX: at.right, clientY: at.top });
+    else finishArea(r.left, r.top, r.right, r.bottom, true);
   });
   // Promote and Discard, for people who can change the doc: Drop turns them on and publishes the change.
   document.addEventListener("click", (e) => {
@@ -1499,7 +1537,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     const box = document.createElement("section");
     box.className = "drop-draft";
     box.dataset.draftComposer = "";
-    box.innerHTML = '<span class="drop-draft-label">' + ${JSON.stringify(HUMAN_ONLY_LABEL)} + '</span><div class="drop-draft-notes"></div><span class="drop-draft-hint" aria-hidden="true">↵ Save · Esc</span>';
+    box.innerHTML = '<div class="drop-draft-notes"></div><span class="drop-draft-hint" aria-hidden="true">↵ Save · Esc</span>';
     after.after(box);
     const write = { op: "add", anchor };
     if (anchor.kind === "block" && anchor.key.length >= 120) {
@@ -1533,7 +1571,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
   }
   document.addEventListener("click", (e) => {
     const target = e.target instanceof Element ? e.target : null;
-    if (!target || target.closest("[data-draft-prompt], [data-draft-act], [data-draft-copy]")) return;
+    if (!target || target.closest("[data-draft-prompt], [data-draft-act], [data-draft-copy], [data-draft-thread]")) return;
     if (!draftMode && !draftOpen && !draftTextClick(e, target)) return;
     e.preventDefault();
     e.stopPropagation();
@@ -1557,8 +1595,13 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     if (m.type === "edit-point") post({ type: "edit-point", id: m.id, point: readEditPoint(m.id) });
     if (m.type === "draft-mode") setDraftMode(m.on === true);
     if (m.type === "draft-tools") {
-      if (m.on === true) document.documentElement.dataset.dropDraftTools = "";
-      else delete document.documentElement.dataset.dropDraftTools;
+      document.documentElement.toggleAttribute("data-drop-draft-tools", m.on === true);
+      document.documentElement.toggleAttribute("data-drop-draft-comments", m.comments === true);
+    }
+    // Human only in the right-click menu: a block under the paragraph at the pointer.
+    if (m.type === "draft-at" && !draftOpen) {
+      const tops = draftTops(), top = tops.findLast((el) => el.getBoundingClientRect().top <= m.y) || tops[0];
+      if (top) newDraft(top);
     }
     if (m.type === "draft-close") closeDraft();
     if (m.type === "draft-size" && draftOpen && typeof m.height === "number") {
@@ -1646,7 +1689,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     }
     return best;
   }
-  function finishArea(left, top, right, bottom) {
+  function finishArea(left, top, right, bottom, start) {
     // Over the zoom, an area on a screenshot is on that image; anywhere else it anchors to the original of the copy under it.
     const shot = zoom && shotAt((left + right) / 2, (top + bottom) / 2);
     if (shot) return commentOnShot(shot, left, top, right, bottom);
@@ -1666,14 +1709,15 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     if (zoom) { setDrawn(null); zoomDraft(left, top, right, bottom); }
     else {
       const node = right > left ? areaBox(draft, 0, 0, 0, 0) : draft.appendChild(Object.assign(document.createElement("div"), { className: "dp" }));
-      const w = r.width || 1, h = r.height || 1;
-      setDrawn({ el: under, node, x: (left - r.left) / w, y: (top - r.top) / h, w: (right - left) / w, h: (bottom - top) / h });
+      const w = r.width || 1, h = r.height || 1, own = draftAt(under) === under && wholeArea({ ox, oy, ow: thousandths(right, r.left, r.width) - ox, oh: thousandths(bottom, r.top, r.height) - oy });
+      if (own) node.style.visibility = "hidden";
+      setDrawn({ el: under, own, node, x: (left - r.left) / w, y: (top - r.top) / h, w: (right - left) / w, h: (bottom - top) / h });
       placeDrawn();
     }
     const ow = right > left ? thousandths(right, r.left, r.width) - ox : 0, oh = right > left ? thousandths(bottom, r.top, r.height) - oy : 0;
     // Every comment on the page keeps a picture of its box, so whoever reads it later (an agent too) sees what it's about.
     const n = zoom ? undefined : ++shots;
-    post({ type: "area", areaLayout: article ? "plain" : undefined, selector: savedPath(el), imageKey: commentTargets.imageKey(el), label: labelOf(under), ox, oy, ow, oh, rect: { left, top, right, bottom }, shot: n });
+    post({ type: "area", areaLayout: article ? "plain" : undefined, selector: savedPath(el), imageKey: commentTargets.imageKey(el), label: labelOf(under), ox, oy, ow, oh, rect: { left, top, right, bottom }, shot: n, start });
     placeDraft();
     if (n !== undefined) {
       const around = under.closest(TRANSIENT);
@@ -1741,6 +1785,11 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
   function elementAt(x, y) {
     return document.elementsFromPoint(x, y).find((el) => isDocumentHit(el, host)) || document.body;
   }
+  // What a click comments on: a Human only block goes whole.
+  function commentAt(x, y) {
+    const el = elementAt(x, y), r = (draftAt(el) || el).getBoundingClientRect();
+    finishArea(r.left, r.top, r.right, r.bottom);
+  }
 
   let toolFrame = 0;
   function drawTools() {
@@ -1749,6 +1798,8 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     if (hovered && !hovered.isConnected) hovered = null;
     if (picked && !picked.isConnected) picked = null;
     if (tool === "measure") drawMeasure(picked, hovered && hovered !== picked ? hovered : null);
+    const over = tool === "comment" && clickComments && !layer.dragging ? draftAt(hovered) : null;
+    if (over !== pointedDraft) { pointedDraft = over; markDrafts(); }
     drawRulers();
   }
   const redraw = () => { if (!toolFrame) toolFrame = requestAnimationFrame(drawTools); };
@@ -1861,7 +1912,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
           post({ type: "drawing", on: false });
         } else if (s.retry && s.retry === retryAt(e.clientX, e.clientY)) s.retry.dispatchEvent(new Event("drop:retry-preview"));
         else if (pointComments) finishArea(e.clientX, e.clientY, e.clientX, e.clientY);
-        else if (clickComments) { const r = elementAt(e.clientX, e.clientY).getBoundingClientRect(); finishArea(r.left, r.top, r.right, r.bottom); }
+        else if (clickComments) commentAt(e.clientX, e.clientY);
         redraw();
       };
       layer.onpointerleave = () => { if (!start) { hovered = null; redraw(); } };
@@ -2610,7 +2661,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     if (m.type === "pen") setPen(m);
     if (m.type === "swipe") { swipeOn = m.on === true; if (!swipeOn) stopSwipe(); }
     if (m.type === "menu") menuOn = m.on === true;
-    if (m.type === "pick-at") { const r = elementAt(m.x, m.y).getBoundingClientRect(); finishArea(r.left, r.top, r.right, r.bottom); }
+    if (m.type === "pick-at") commentAt(m.x, m.y);
     // The only listener here that can stop a scroll, so it is on the page just while Drop takes the pull.
     if (m.type === "pull") {
       const zone = Number(m.zone) > 0 ? Number(m.zone) : 0;

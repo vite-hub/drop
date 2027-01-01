@@ -337,7 +337,10 @@ async function sendToThread(thread: string, body: string, files: File[], mention
 }
 const canCloseThread = (id: string) => {
   const comment = comments.value.find((item) => item.id === id)
-  return comment && !comment.delivery && comment.replies.length + Number(comment.kind !== "page") && canResolve(comment.authorId)
+  return comment &&
+    !comment.delivery &&
+    comment.replies.length + Number(comment.kind !== "page") &&
+    canResolve(comment.authorId)
     ? { done: comment.resolved }
     : undefined
 }
@@ -345,7 +348,7 @@ async function replyInThread(thread: string, body: string, files: File[], mentio
   const open = popover.value
   if (open?.type !== "new" || threadTab.value !== thread) return sendToThread(thread, body, files, mentions)
   const { pending, shot } = open
-  const taken = files.find((file) => file === autoShot)
+  const taken = files.find((file) => file === autoShot.value)
   const late = taken ? null : annotations.shotFor(shot)
   popover.value = null
   send({ type: "clear-selection" })
@@ -401,6 +404,7 @@ function toggleComments() {
 const commentMode = ref(false)
 const draftMode = ref(false)
 const draftTools = ref(false)
+const draftComments = ref(false)
 const usage = useUiUsage({
   pill: () => reviewDock.value?.toolbar,
   menuPortal: () => moreMenu.value?.portal,
@@ -1071,9 +1075,7 @@ watch(
   },
 )
 async function showMessage(id: string) {
-  const thread = comments.value.find(
-    (comment) => comment.id === id || comment.replies.some((reply) => reply.id === id),
-  )
+  const thread = comments.value.find((comment) => comment.id === id || comment.replies.some((reply) => reply.id === id))
   if (!thread) return
   const inThread = chatItems({ comments: [thread], decisions: [], askedAt: 0, asker: { name: "" }, owner: false }).some(
     (item) => item.id === id && item.kind === "message" && (item.thread || item.threaded),
@@ -1098,6 +1100,7 @@ const opensInChat = (id: string) => {
 watch(popover, (value, before) => {
   if (chatPick.value) {
     commentMode.value = false
+    if (value?.type === "new" && value.start && threadTab.value) panelTab.value = "chat"
     void (threadTab.value ? showThread(threadTab.value, true) : showChat())
   } else if (value?.type === "thread" && opensInChat(value.id)) {
     popover.value = null
@@ -1396,6 +1399,7 @@ const {
   draftMove: (place) => draftNotes.value && (draftNotes.value = { ...draftNotes.value, place }),
   draftAct: (act, id) => void runDraftAct(act, id),
   draftTools,
+  draftComments,
   heading: (id, copySection) => {
     const here = new URL(route.fullPath, link.value)
     here.hash = id
@@ -2683,6 +2687,18 @@ const menuBefore = computed<DropdownMenuItem[]>(() => [
         },
       ]
     : []),
+  ...(menuSpot.value && canEditDocument.value
+    ? [
+        {
+          label: "Human only block here",
+          icon: "i-mingcute-body-line",
+          onSelect: () => {
+            draftSpot = true
+            void send({ type: "draft-at", ...menuSpot.value })
+          },
+        },
+      ]
+    : []),
   ...(chatShown.value
     ? []
     : [{ label: "Open Chat", icon: "i-mingcute-chat-1-line", onSelect: () => void showChat(false) }]),
@@ -2791,6 +2807,7 @@ function toggleDraftMode() {
 }
 watch(canEditDocument, (available) => !available && (draftMode.value = false))
 watch(canEditDocument, (available) => (draftTools.value = available), { immediate: true })
+watch(canUseCommentMode, (available) => (draftComments.value = available), { immediate: true })
 watch(draftMode, (on) => {
   if (!on) return
   commentMode.value = false
@@ -2800,13 +2817,16 @@ watch(commentMode, (on) => on && (draftMode.value = false))
 watch(tool, (picked) => picked !== "browse" && (draftMode.value = false))
 type DraftNotes = { write: DraftTarget; source: string; place: DraftPlace; key: string; saving: boolean }
 const draftNotes = shallowRef<DraftNotes>()
+let draftSpot = false
 const forgetDraftNotes = (key: string) => {
   try {
     localStorage.removeItem(key)
   } catch {}
 }
 function openDraftNotes({ write, source, place }: Omit<DraftNotes, "key" | "saving">) {
-  if ((write.op === "add" && !draftMode.value) || !canEditDocument.value || draftNotes.value || draftActing.value)
+  const asked = draftMode.value || draftSpot
+  draftSpot = false
+  if ((write.op === "add" && !asked) || !canEditDocument.value || draftNotes.value || draftActing.value)
     return send({ type: "draft-close" })
   draftNotes.value = { write, source, place, key: draftNotesKey(drop.value.id, write), saving: false }
 }

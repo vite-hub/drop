@@ -83,7 +83,11 @@ onMounted(async () => {
   const content = stored === null ? original : await codec.fromMarkdown(stored)
   if (!root.value) return
   const current = new Editor({
-    extensions: [...codec.extensions(), Placeholder.configure({ placeholder: "Write or paste here…" }), DraftKeys],
+    extensions: [
+      ...codec.extensions(),
+      Placeholder.configure({ placeholder: "Human only: write or paste here…" }),
+      DraftKeys,
+    ],
     content,
     autofocus: "end",
     editorProps: { attributes: { "aria-label": "Your text" } },

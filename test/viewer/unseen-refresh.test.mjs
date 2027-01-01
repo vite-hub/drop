@@ -51,7 +51,7 @@ test("opening a pin or linked reply in Chat leaves hidden replies unread", async
       replies: [{ id: "reply" }, { id: "hidden" }],
     })
     state.items = [
-      { kind: "message", id: "pin" },
+      { kind: "message", id: "pin", threaded: true },
       { kind: "message", id: "reply", thread: "pin" },
     ]
     const show = vi.fn((target) => view.markSeen([target === "pin" ? "root" : target]))
