@@ -60,6 +60,7 @@ for (const name of [
   "ViewerItemsTab",
   "ViewerCommentsSegment",
   "ViewerFolderNav",
+  "ViewerMarkTools",
 ]) {
   const { descriptor } = parse(readFileSync(`${root}app/components/viewer/${name}.vue`, "utf8"))
   const id = `data-v-${name}`
@@ -116,6 +117,8 @@ const entry = `
   import Variants from "ViewerVariants"
   import ItemsTab from "ViewerItemsTab"
   import FolderNav from "ViewerFolderNav"
+  import MarkTools from "ViewerMarkTools"
+  import { MARK_COLORS, MARK_TIPS } from "${root}shared/utils/marker.ts"
   import { useViewerPopoverReturn } from "${root}app/composables/useViewerPopoverReturn.ts"
   import { usePasteSend } from "${root}app/composables/usePasteSend.ts"
   import { useKeyboardOpen } from "${root}app/composables/useKeyboardOpen.ts"
@@ -125,6 +128,7 @@ const entry = `
   import { messageTime, messageTimeTitle } from "${root}app/utils/format.ts"
   Object.assign(window, Vue, VueUse, { usePasteSend, useKeyboardOpen, usePhoneSheet })
   window.waitsOnReader = waitsOnReader
+  Object.assign(window, { MARK_COLORS, MARK_TIPS })
   // The thread's clock: 3 Dec 2026, 14:30 in the reader's time zone.
   window.useRelativeNow = () => Vue.ref(new Date(2026, 11, 3, 14, 30).getTime())
   window.toggleOption = toggleOption
@@ -402,7 +406,9 @@ const entry = `
             items: folderItems, at: 1, to: folderLink,
           }),
         } : {}),
-        toolbar: () => withPrompt ? [
+        toolbar: () => params.has("draw") ? [
+          Vue.h(MarkTools, { pen: { tip: "pen", color: "pink", sizes: { marker: 1, pen: 1, arrow: 1, text: 1 } }, marks: 0, finishing: false }),
+        ] : withPrompt ? [
           ...["Drop", "View", "Mark"].map(label => Vue.h("button", { style: { width: "44px" } }, label)),
           Vue.h("button", { "aria-label": "Copy prompt", "data-pill-icon": "", "data-usage": "copy-prompt" }),
           Vue.h(Comments, { on: commenting.value, count: 1, unseen: Number(params.get("unseen")), listOpen: false, canUseMode: true, pins: commenting.value, pinsShown: true, onToggle: () => { commenting.value = !commenting.value } }),
@@ -429,7 +435,7 @@ const entry = `
     },
   })
   // Nuxt auto-imports these into the template too; here they reach it as globals.
-  Object.assign(app.config.globalProperties, { pickerKey, messageTime, messageTimeTitle })
+  Object.assign(app.config.globalProperties, { MARK_COLORS, MARK_TIPS, pickerKey, messageTime, messageTimeTitle })
   const passthrough = { setup: (_, { slots }) => () => slots.default?.() }
   app.component("UiTooltip", passthrough)
   app.component("UiPopover", {
@@ -2099,6 +2105,26 @@ test("a keyboard peek keeps toolbar focus until focus leaves", async () => {
   await outside.focus()
   await handle.waitFor({ state: "visible" })
   assert.equal(await comment.count(), 0)
+}, 30_000)
+
+test("every Draw tool stays on a phone's screen", async () => {
+  await using browser = await chromium.launch()
+  for (const hasTouch of [false, true])
+    for (const width of [390, 320]) {
+      const page = await browser.newPage({ viewport: { width, height: 600 }, hasTouch })
+      await openDock(page, "?draw")
+      const tools = page.getByRole("group", { name: "Marker" }).getByRole("button")
+      await tools.first().waitFor()
+      const boxes = await tools.evaluateAll((buttons) =>
+        buttons.map((button) => {
+          const { left, right } = button.getBoundingClientRect()
+          return [button.ariaLabel, left, right]
+        }),
+      )
+      for (const [name, left, right] of boxes)
+        assert.ok(left >= 0 && right <= width, `${name} spans ${left} to ${right} at ${width}px, touch ${hasTouch}`)
+      await page.close()
+    }
 }, 30_000)
 
 test("comment tools wrap independently on phones and share a track on wider docks", async () => {

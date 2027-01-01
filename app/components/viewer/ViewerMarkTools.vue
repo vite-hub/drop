@@ -15,7 +15,12 @@ const colorName = (name: string) => name[0]!.toUpperCase() + name.slice(1)
 </script>
 
 <template>
-  <div aria-label="Marker" class="flex items-center gap-0.5" data-marker role="group">
+  <div
+    aria-label="Marker"
+    class="flex min-w-0 max-w-full flex-wrap items-center justify-center gap-0.5"
+    data-marker
+    role="group"
+  >
     <UiTooltip v-for="(tip, id) in MARK_TIPS" :key="id" :content="{ side: 'top', sideOffset: 8 }">
       <button
         :aria-keyshortcuts="tip.key"
