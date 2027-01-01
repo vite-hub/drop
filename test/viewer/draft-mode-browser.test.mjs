@@ -19,6 +19,7 @@ Somewhere **quiet** near [the map](https://example.com/map).
 Packing list comes later.
 `
 
+const screenshotModule = await readFile(new URL(import.meta.resolve("modern-screenshot")), "utf8")
 const styles = await readFile(new URL("../../shared/typeset.css", import.meta.url), "utf8")
 
 let browser
@@ -36,6 +37,12 @@ async function open(markdown = source, name = "draft-mode.md", options = {}) {
   const page = await browser.newPage({ viewport: { width: 1000, height: 800 }, ...options })
   await page.route("**/*", (route) => {
     const url = new URL(route.request().url())
+    if (url.hostname === "drop.test" && url.pathname === "/vendor/modern-screenshot/index.mjs")
+      return route.fulfill({
+        contentType: "text/javascript",
+        headers: { "access-control-allow-origin": "*" },
+        body: screenshotModule,
+      })
     if (url.hostname !== "drop.test" || url.pathname !== "/") return route.abort()
     return route.fulfill({
       contentType: "text/html; charset=utf-8",
@@ -194,6 +201,34 @@ test("the thread button on a Human only block starts a thread about it, then ope
   assert.equal((await posted("area")).length, 1)
   await page.close()
 })
+
+test("a message's picture frames the block where it ends up once the chat opens beside the page", async () => {
+  const { page, frame, nextPost } = await open()
+  const block = frame.locator("section[data-draft='d1']")
+  await page.evaluate(() => {
+    window.toFrame({ type: "draft-tools", on: false, comments: true })
+    addEventListener("message", (e) => {
+      if (e.data?.type === "area") document.querySelector("iframe").style.width = "480px"
+    })
+  })
+  const place = () =>
+    block.evaluate((el) => {
+      const { left, right } = el.getBoundingClientRect()
+      return { left, right }
+    })
+  const before = await place()
+  await block.getByRole("button", { name: "Start a thread" }).click()
+  await nextPost("area-shot", 0)
+  const after = await place()
+  assert.ok(before.right - before.left - (after.right - after.left) > 100, "the page was laid out again")
+  const width = await page.evaluate(async () => {
+    const { image } = window.posts.find((m) => m.type === "area-shot")
+    return (await createImageBitmap(image)).width
+  })
+  const shown = Math.min(480, after.right + 24) - Math.max(0, after.left - 24)
+  assert.ok(Math.abs(width - shown) <= 2, `the picture is ${width}px wide for a ${shown}px cut`)
+  await page.close()
+}, 20_000)
 
 test("Box and Draw never make the page scroll further than it did", async () => {
   for (const width of [1000, 390]) {

@@ -1721,7 +1721,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     placeDraft();
     if (n !== undefined) {
       const around = under.closest(TRANSIENT);
-      shoot(n, around ? around.getBoundingClientRect() : { left, top, right, bottom }, left, top, right, bottom);
+      shoot(n, around ? around.getBoundingClientRect() : null, under, left, top, right, bottom);
     }
   }
 
@@ -1738,18 +1738,31 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
   let shots = 0;
   // The shots still being taken. Drop cancels one by number, and a number from before a reload isn't one of these.
   const liveShots = new Set();
-  async function shoot(n, around, left, top, right, bottom) {
+  async function shoot(n, around, under, left, top, right, bottom) {
     liveShots.add(n);
     const ROOM = right > left ? 24 : 120;
-    const cut = {
-      left: Math.max(0, Math.min(left, around.left) - ROOM), top: Math.max(0, Math.min(top, around.top) - ROOM),
-      right: Math.min(innerWidth, Math.max(right, around.right) + ROOM), bottom: Math.min(innerHeight, Math.max(bottom, around.bottom) + ROOM),
-    };
+    const cutOut = () => ({
+      left: Math.max(0, Math.min(left, around ? around.left : left) - ROOM), top: Math.max(0, Math.min(top, around ? around.top : top) - ROOM),
+      right: Math.min(innerWidth, Math.max(right, around ? around.right : right) + ROOM), bottom: Math.min(innerHeight, Math.max(bottom, around ? around.bottom : bottom) + ROOM),
+    });
+    const placed = () => { const r = under.getBoundingClientRect(); return { left: r.left + scrollX, top: r.top + scrollY, width: r.width || 1, height: r.height || 1 }; };
+    const moved = (a, b) => ["left", "top", "width", "height"].some((side) => Math.abs(a[side] - b[side]) > 1);
+    let cut = cutOut(), was = placed();
     // Drop waits for it before it sends the comment, so a picture that can't be taken says so.
     let image = null;
     try {
       if (cut.right <= cut.left || cut.bottom <= cut.top) return;
-      const taken = await captureViewportCanvas(host, () => !liveShots.has(n), cut);
+      let taken = await captureViewportCanvas(host, () => !liveShots.has(n), cut);
+      // The comment opens Drop's chat beside the page, which can lay the page out again under a picture being taken. It's
+      // taken once more then, with the box where its element is now.
+      if (taken && !around && under.isConnected && moved(was, placed())) {
+        taken.canvas.width = taken.canvas.height = 0;
+        const now = placed(), x = (at) => now.left - scrollX + ((at + scrollX - was.left) / was.width) * now.width, y = (at) => now.top - scrollY + ((at + scrollY - was.top) / was.height) * now.height;
+        [left, top, right, bottom] = [x(left), y(top), x(right), y(bottom)];
+        cut = cutOut();
+        if (cut.right <= cut.left || cut.bottom <= cut.top) return;
+        taken = await captureViewportCanvas(host, () => !liveShots.has(n), cut);
+      }
       if (!taken) return;
       const canvas = document.createElement("canvas");
       try {
