@@ -183,7 +183,7 @@ const panelTab = ref<PanelTab>("comments")
 const inboxPanel = computed(() => inInbox.value && chatAvailable.value && !trashed.value)
 const chatOpened = ref(false)
 onMounted(() => {
-  if (!chatAvailable.value) return
+  if (!import.meta.client || !chatAvailable.value) return
   void import("~/components/viewer/ViewerChat.vue").catch((error: unknown) => reportClientError("chat-preload", error))
 })
 const listShown = computed(() => commentsOpen.value && panelTab.value === "comments")
@@ -970,9 +970,12 @@ watch(
     else if (chatPick.value && files.length < before.length) popover.value = null
   },
 )
-async function showMessage(id: string) {
+async function showMessage(thread: string, target = thread) {
   await showChat(false)
-  chatRef.value?.show(id)
+  const chat = chatRef.value
+  if (!chat || !chatShown.value) return
+  await chat.show(target)
+  if (me.value && chatShown.value && chatRef.value === chat) markSeen(messagesToMark(thread, target))
 }
 const answersInChat = (id: string) => {
   const comment = comments.value.find((item) => item.id === id)
@@ -2906,7 +2909,7 @@ async function focusComment(
   }
   if (!inline && (toChat || answersInChat(comment.id))) {
     const reply = comment.replies.find(({ id }) => id === linkedReply)
-    void showMessage(reply?.id ?? comment.id)
+    void showMessage(comment.id, reply?.id)
   } else if (!inline) {
     popover.value = {
       type: "thread",
@@ -2961,7 +2964,7 @@ async function focusComment(
     return
   }
   await nextTick()
-  if (answersInChat(comment.id)) {
+  if (inline || answersInChat(comment.id)) {
     located.value = comment.id
     endLocation.start()
     visibility.flash(comment.id)
@@ -3540,17 +3543,30 @@ const seenList = computed(() => {
     if (!selected || !pinThread.value || !imageComments.value.some((comment) => comment.id === selected)) return null
   } else if (!listShown.value && !(commentsRef.value && reviewLayout.value?.commentsPlaced)) return null
   if (!selected && commentsRef.value?.showsDrop === false) return null
+  return messagesToMark(selected)
+})
+function messagesToMark(selected: string | null, target?: string) {
   return publishedComments.value.flatMap((comment) => {
     if (selected ? comment.id !== selected : activityScope.value && !activityScope.value.includes(comment.id)) return []
     if (!selected && comment.resolved !== (commentsStatus.value === "resolved")) return []
     if (drop.value.kind !== "site" && comment.version > drop.value.version) return []
     return [
       ...(comment.mine && !comment.agent ? [] : [comment.messageId]),
-      ...(selected ? comment.replies.flatMap((reply) => (reply.mine && !reply.agent ? [] : [reply.id])) : []),
+      ...(selected
+        ? comment.replies.flatMap((reply) => {
+            if (target !== undefined && target !== reply.id) return []
+            return reply.mine && !reply.agent ? [] : [reply.id]
+          })
+        : []),
     ]
   })
+}
+watch(seenList, (messages, previous) => {
+  if (!messages || JSON.stringify(messages) === JSON.stringify(previous)) return
+  markSeen(messages)
 })
 function markSeen(messages: string[]) {
+  if (!messages.length) return
   const { id, version } = drop.value
   void $fetch(`/api/drops/${id}/seen`, { method: "PUT", body: { messages } })
     .then(() => {
@@ -3559,9 +3575,6 @@ function markSeen(messages: string[]) {
     })
     .catch(() => {})
 }
-watch(seenList, (messages, previous) => {
-  if (messages?.length && JSON.stringify(messages) !== JSON.stringify(previous)) markSeen(messages)
-})
 const visibleUnseen = computed(() => {
   if (!site?.address.value || !unreadMessages.value.size) return unseen.value
   const messages = publishedComments.value.flatMap((item) => [item.messageId, ...item.replies.map((reply) => reply.id)])
@@ -5435,63 +5448,65 @@ watch(
       />
     </template>
     <template #chat>
-      <LazyViewerChat
-        v-if="chatOpened"
-        v-show="!phone || chatShown || !reviewTab"
-        :key="drop.id"
-        ref="chatRef"
-        v-model:shown="shownQuestion"
-        :asked-at="decisionsAskedAt"
-        :asker="droppedBy"
-        :busy="deciding"
-        :comments="comments"
-        :decisions="decisions ?? []"
-        :draft-scope="draftScope"
-        :owner="drop.isOwner"
-        :picks="currentPicks"
-        :readonly="!canDecide"
-        :peeking="phone && !chatShown"
-        :unread="unreadMessages"
-        :variants="variants?.variants"
-        :version="drop.version"
-        @answer="decide"
-        @draft-change="trackPageDraft"
-        @edit="editAnswerMessage"
-        :pick="pickNote"
-        :pin="chatPick ? submit : undefined"
-        @open-comment="showPlace"
-        @read="markSeen"
-        @resolve="resolveQuestionThread"
-        @unpick="popover = null"
-      >
-        <template #tray="{ news }">
-          <ViewerChatTray
-            v-if="pickModes.length || news.count"
-            :finishing="annotations.finishing.value"
-            :marks="annotations.marks.value"
-            :mode="pickMode"
-            :moves="annotations.moves"
-            :news="news"
-            :pen="pen"
-            :tools="pickModes"
-            @color="colorMark"
-            @done="attachPick"
-            @mode="pickWith"
-            @redo="stepMove('redo')"
-            @reset="resetDesign"
-            @undo="marking ? undoMark() : stepMove('undo')"
-          />
-        </template>
-        <template #agent-mentions="{ activity }">
-          <LazyViewerAgentMentions
-            v-if="me && chatShown"
-            :key="me.id"
-            :user-id="me.id"
-            :drop-id="drop.id"
-            :activity="activity"
-          />
-        </template>
-      </LazyViewerChat>
+      <ClientOnly>
+        <LazyViewerChat
+          v-if="chatOpened"
+          v-show="!phone || chatShown || !reviewTab"
+          :key="drop.id"
+          ref="chatRef"
+          v-model:shown="shownQuestion"
+          :asked-at="decisionsAskedAt"
+          :asker="droppedBy"
+          :busy="deciding"
+          :comments="comments"
+          :decisions="decisions ?? []"
+          :draft-scope="draftScope"
+          :owner="drop.isOwner"
+          :picks="currentPicks"
+          :readonly="!canDecide"
+          :peeking="phone && !chatShown"
+          :unread="unreadMessages"
+          :variants="variants?.variants"
+          :version="drop.version"
+          @answer="decide"
+          @draft-change="trackPageDraft"
+          @edit="editAnswerMessage"
+          :pick="pickNote"
+          :pin="chatPick ? submit : undefined"
+          @open-comment="showPlace"
+          @read="markSeen"
+          @resolve="resolveQuestionThread"
+          @unpick="popover = null"
+        >
+          <template #tray="{ news }">
+            <ViewerChatTray
+              v-if="pickModes.length || news.count"
+              :finishing="annotations.finishing.value"
+              :marks="annotations.marks.value"
+              :mode="pickMode"
+              :moves="annotations.moves"
+              :news="news"
+              :pen="pen"
+              :tools="pickModes"
+              @color="colorMark"
+              @done="attachPick"
+              @mode="pickWith"
+              @redo="stepMove('redo')"
+              @reset="resetDesign"
+              @undo="marking ? undoMark() : stepMove('undo')"
+            />
+          </template>
+          <template #agent-mentions="{ activity }">
+            <LazyViewerAgentMentions
+              v-if="me && chatShown"
+              :key="me.id"
+              :user-id="me.id"
+              :drop-id="drop.id"
+              :activity="activity"
+            />
+          </template>
+        </LazyViewerChat>
+      </ClientOnly>
     </template>
   </ViewerReviewLayout>
 
