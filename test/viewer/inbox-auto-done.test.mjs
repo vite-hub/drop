@@ -300,12 +300,18 @@ test("Undo targets the remaining delivery when the answered card was snoozed", a
   const done = vi.fn()
   const card = item("card")
   const sibling = item("sibling")
-  let pending = [card, sibling]
-  const later = inboxAutoDone({ done, change: () => {}, pendingItems: () => pending, confirmAnswers: async () => true })
+  const sent = { ...item("sent"), recipientName: "Ada" }
+  let pending = [card, sent, sibling]
+  const later = inboxAutoDone({
+    done,
+    change: () => {},
+    pendingItems: () => inboxDoneTargets(pending, true),
+    confirmAnswers: async () => true,
+  })
   later.answer(card, new Set(["vote"]), "drop", pending)
   await later.settled("vote")
   later.leave(card.id)
-  pending = [sibling]
+  pending = [sent, sibling]
   await vi.advanceTimersByTimeAsync(3000)
   assert.deepEqual(done.mock.calls, [[sibling, false, [sibling]]])
 })
