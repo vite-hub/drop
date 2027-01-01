@@ -167,7 +167,7 @@ const shownDraft = computed(() => drag.value?.area ?? props.draft)
             />
             <button
               :aria-label="`Comment ${comment.n}`"
-              class="pointer-events-auto absolute grid size-6 -translate-x-1/2 -translate-y-1/2 cursor-pointer place-items-center rounded-full font-mono text-[11px] font-medium ring-2 ring-(--ui-bg)"
+              class="pointer-events-auto absolute grid size-6 -translate-x-1/2 -translate-y-1/2 cursor-pointer place-items-center rounded-full font-mono text-2xs font-medium ring-2 ring-(--ui-bg)"
               :class="comment.resolved ? 'bg-accented text-muted' : 'bg-inverted text-inverted'"
               :style="{ left: `${comment.ox / 10}%`, top: `${comment.oy / 10}%` }"
               type="button"

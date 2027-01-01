@@ -110,7 +110,7 @@ test("All comments shows each other replier once and counts every reply", async 
   await row(1).waitFor()
   assert.equal(await row(1).locator(".repliers").count(), 0)
   assert.deepEqual(await row(2).getByRole("img", { name: "Replies from Ben Ortiz", exact: true }).allTextContents(), [
-    "BO",
+    "B",
   ])
   assert.equal(await row(2).getByTitle("3 replies").textContent(), "3")
   assert.equal(await row(3).locator(".chip").count(), 3)
@@ -190,11 +190,11 @@ test("malformed profile images fall back to initials without breaking site pins 
   const pins = ui.locator(".pin:not([hidden])")
   await pins.nth(2).waitFor()
   assert.equal(await pins.nth(0).textContent(), "M")
-  assert.equal(await pins.nth(1).locator(".chip").textContent(), "BO")
+  assert.equal(await pins.nth(1).locator(".chip").textContent(), "B")
   await pins.nth(1).click()
   const panel = ui.locator(".thread:not([hidden])")
   await panel.getByText("Answer", { exact: true }).waitFor()
-  assert.deepEqual(await panel.locator(".avatar").allTextContents(), ["M", "BO"])
+  assert.deepEqual(await panel.locator(".avatar").allTextContents(), ["M", "B"])
 })
 
 test("same-name repliers stay distinct and a late author photo cannot replace their faces", async () => {

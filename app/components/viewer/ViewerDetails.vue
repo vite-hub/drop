@@ -56,12 +56,12 @@ const setLifetime = (value?: Lifetime) =>
         <ShareAccess :access="access" :drop="drop" label="Share" />
       </section>
       <section v-if="widths" class="flex items-center justify-between gap-2">
-        <h3 class="text-xs font-medium text-muted">Width</h3>
+        <h3 class="text-sm font-medium text-highlighted">Width</h3>
         <UiSegmented v-model="width" aria-label="Width" compact :items="widths" />
       </section>
       <section v-if="lifetime">
         <div class="flex items-center justify-between gap-2">
-          <h3 class="text-xs font-medium text-muted">Lifetime</h3>
+          <h3 class="text-sm font-medium text-highlighted">Lifetime</h3>
           <UiSegmented
             v-if="lifetime.choosable.value"
             aria-label="Lifetime"
@@ -85,7 +85,7 @@ const setLifetime = (value?: Lifetime) =>
         />
       </section>
       <section class="pt-2">
-        <h3 class="mb-2.5 text-xs font-medium text-muted">About</h3>
+        <h3 class="mb-2.5 label-mono">About</h3>
         <ViewerMetadata :drop="drop" :facts="facts" :related="related" />
       </section>
     </div>

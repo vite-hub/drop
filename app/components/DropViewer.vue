@@ -69,6 +69,7 @@ const {
   inboxNav,
   inboxAction,
   inboxUndo,
+  inboxAnswer,
 } = defineProps<{
   drop: DropDetail
   publicView?: boolean
@@ -77,6 +78,7 @@ const {
   inboxStep?: InboxStep
   inboxNav?: InboxNav
   inboxUndo?: InboxUndo
+  inboxAnswer?: (key?: string) => void
 }>()
 
 const state = injectDrop()!
@@ -1204,6 +1206,10 @@ const inFolder = useFolderReview(drop, {
     !inboxStep && !editing.value && !live.opening.value && !trashed.value && !older.value && !shownVersion.value,
 })
 const { items: folderItems, at: folderAt, listOpen: folderListOpen, shown: folderShown } = inFolder
+const folderList = computed(() => {
+  const folder = drop.value.folderReview?.folder
+  return folder && { to: inFolder.to(folder), folder, items: folderItems.value, link: inFolder.to }
+})
 async function addToFolder(create: (parent: { id: string }) => Promise<{ id: string } | undefined>, query = "") {
   const folder = drop.value.folderReview?.folder
   const added = folder && (await create(folder))
@@ -2278,7 +2284,7 @@ const moreItems = computed<DropdownMenuItem[][]>(() => {
     groups.push(review)
   }
   if (inboxDropPath)
-    groups.push([{ label: "Open drop", icon: "i-mingcute-arrow-right-up-line", action: "open", to: inboxDropPath }])
+    groups.push([{ label: "Open drop", icon: "i-mingcute-arrow-right-line", action: "open", to: inboxDropPath }])
   let group = ""
   for (const action of actions) {
     if (inBar(action)) continue
@@ -2566,7 +2572,7 @@ const detailIcons = computed(() => {
       run: () => togglePin(true),
     })
   icons.push({ label: "Copy link", icon: "i-mingcute-link-line", run: () => copyLink("Link copied", true) })
-  if (inboxDropPath) icons.push({ label: "Open drop", icon: "i-mingcute-arrow-right-up-line", to: inboxDropPath })
+  if (inboxDropPath) icons.push({ label: "Open drop", icon: "i-mingcute-arrow-right-line", to: inboxDropPath })
   return icons
 })
 const pickDetail = (run: () => unknown) => (phone.value ? pickAction(run) : void run())
@@ -3459,7 +3465,7 @@ function dropPalette() {
     : []
   const links: CommandPaletteItem[] = (drop.value.resources ?? []).map((resource) => ({
     label: `Open ${resourceLabel(resource)}`,
-    icon: "i-mingcute-external-link-line",
+    icon: "i-mingcute-arrow-right-up-line",
     to: resource.url,
     target: "_blank",
   }))
@@ -3945,6 +3951,7 @@ async function decide(
   if (!made || !canDecide.value || deciding.value) return onSaved?.(false)
   deciding.value = true
   const before = currentPicks.value[index] ?? null
+  const report = inboxAnswer
   const revision = decisionsRevision.value
   const query = { v: current.version, revision }
   const threadBefore = made.thread ?? []
@@ -4007,6 +4014,7 @@ async function decide(
           question: made.id,
           answer: null,
         })
+        report?.()
         return onSaved?.(true)
       }
       const { pick, votes, thread, resolved } = await $fetch<SeenAnswer>(`/api/drops/${current.id}/decision`, {
@@ -4065,6 +4073,7 @@ async function decide(
             .filter((image) => image.id.startsWith("pending-"))
             .map((image) => image.url),
         )
+        report?.(optimistic ? id : undefined)
         return onSaved?.(true)
       }
       const { files = [], ...fields } = value
@@ -4122,6 +4131,7 @@ async function decide(
   onSaved?.(true)
 }
 async function editAnswerMessage(index: number, id: string, body: string, mentions: string[] = []) {
+  const report = inboxAnswer
   const current = drop.value
   const made = current.decisions?.[index]
   const before = made?.thread?.find((message) => message.id === id)
@@ -4142,6 +4152,7 @@ async function editAnswerMessage(index: number, id: string, body: string, mentio
       method: "PATCH",
       body: { body: words, mentions },
     })
+    if (saved.pick === null) report?.()
     if (saved.thread && saved.pick !== undefined)
       setAnswer(
         current,
@@ -4648,7 +4659,7 @@ watch(
           close
           color="neutral"
           :description="`The link you opened pointed at v${sentVersion}. This is v${drop.version}, the latest.`"
-          icon="i-mingcute-arrow-right-up-line"
+          icon="i-mingcute-history-line"
           title="Updated since this link was shared"
           @update:open="sentNotice = $event"
         />
@@ -4656,7 +4667,7 @@ watch(
           <span
             class="flex min-w-0 flex-1 items-center gap-2 rounded-md bg-elevated px-2.5 py-1 font-mono text-xs text-muted"
           >
-            <Icon :name="SHARE_ICONS[drop.share]" class="size-3 shrink-0" />
+            <Icon :name="SHARE_ICONS[drop.share]" class="size-3.5 shrink-0" />
             <span class="truncate">{{ drop.slug || drop.link }}{{ appAt }}</span>
           </span>
           <select
@@ -4677,7 +4688,7 @@ watch(
           :at="folderAt"
           :back="`Back to ${drop.folderReview.folder.title}`"
           :items="folderItems"
-          :list="{ to: inFolder.to(drop.folderReview.folder), items: folderItems, link: inFolder.to }"
+          :list="folderList"
           :name="drop.folderReview.folder.title"
           :to="inFolder.to"
           @update:open="folderListOpen = $event"
@@ -4813,7 +4824,7 @@ watch(
               class="grid flex-1 place-items-center p-10 text-center"
             >
               <div>
-                <Icon name="i-mingcute-file-line" class="size-8 text-dimmed" />
+                <Icon name="i-mingcute-file-line" class="size-6 text-dimmed" />
                 <p class="mt-3 font-mono text-sm">{{ drop.filename }}</p>
                 <p class="mt-1 text-sm text-muted">No preview for this file type.</p>
                 <UiButton
@@ -4843,7 +4854,7 @@ watch(
             </template>
             <div v-else-if="drop.server" :key="drop.id" class="grid flex-1 place-items-center p-10 text-center">
               <div class="max-w-sm">
-                <Icon name="i-mingcute-server-line" class="size-8 text-dimmed" />
+                <Icon name="i-mingcute-server-line" class="size-6 text-dimmed" />
                 <p v-if="older" class="mt-3 text-sm text-muted">Only the latest version of this app runs.</p>
                 <p v-else class="mt-3 text-sm text-muted">
                   This app runs its server in your browser, on an origin of its own. This Drop needs
@@ -4965,7 +4976,7 @@ watch(
             <template #handle>
               <DropMark class="h-3.5 w-5" />
               <span v-if="openCount" aria-hidden="true" class="inline-flex items-center gap-0.5">
-                <Icon :name="COMMENT_ICON" class="size-3" />{{ openCount }}
+                <Icon :name="COMMENT_ICON" class="size-3.5" />{{ openCount }}
               </span>
               <span v-if="presence.people.value.length" aria-hidden="true" class="flex -space-x-0.5">
                 <span
@@ -5044,7 +5055,7 @@ watch(
                   :open="!phone && folderListOpen"
                   :at="folderAt"
                   :folder="drop.folderReview.folder.title"
-                  :list="{ to: inFolder.to(drop.folderReview.folder), items: folderItems, link: inFolder.to }"
+                  :list="folderList"
                   :items="folderItems"
                   :to="inFolder.to"
                   :owner="owner"
@@ -5687,7 +5698,7 @@ watch(
   width: 28px;
   height: 28px;
   padding: 0;
-  font-size: 15px;
+  font-size: 16px;
 }
 .selection-tools button[aria-pressed="true"] {
   background: color-mix(in oklab, var(--ui-text-inverted) 18%, transparent);

@@ -6,10 +6,10 @@ from pathlib import Path
 
 
 def upload_path(source):
-    from PIL import Image
-
     if source.suffix.lower() != ".png":
         return source
+    from PIL import Image
+
     with Image.open(source, formats=["PNG"]) as image:
         if image.is_animated or image.mode not in ("RGB", "RGBA") or image.width * image.height > 16_000_000:
             return source

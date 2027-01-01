@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { InboxItem } from "#shared/inbox"
-const { item, excerpt, terminal } = defineProps<{ item?: InboxItem; excerpt?: string; terminal?: boolean }>()
+const { item, excerpt, terminal } = defineProps<{ item?: InboxItem; excerpt?: string[]; terminal?: boolean }>()
 </script>
 
 <template>
@@ -11,9 +11,11 @@ const { item, excerpt, terminal } = defineProps<{ item?: InboxItem; excerpt?: st
   >
     <template v-if="item">
       <p class="mb-2 text-sm text-muted">{{ item.author.name }}</p>
-      <h2 class="mb-5 text-xl font-semibold text-highlighted">{{ item.drop?.title || item.subject }}</h2>
-      <p class="whitespace-pre-wrap break-words text-default">{{ excerpt || item.body }}</p>
+      <h2 class="mb-5 text-xl font-semibold tracking-tight text-highlighted">{{ item.drop?.title || item.subject }}</h2>
+      <div class="space-y-3 text-default">
+        <MessageMarkdown v-for="(body, index) in inboxSwipeBodies(item, excerpt)" :key="index" :body="body" />
+      </div>
     </template>
-    <p v-else-if="terminal" class="mt-24 text-center text-lg font-semibold">You're all caught up</p>
+    <p v-else-if="terminal" class="mt-24 text-center text-lg font-semibold tracking-tight">You're all caught up</p>
   </div>
 </template>

@@ -39,6 +39,7 @@ test("typing skips message bodies while new responses and viewer changes update 
     createApp(exports.default, { id: "thread" })
       .component("AuthorAvatar", () => null)
       .component("UiButton", () => null)
+      .component("MessageMarkdown", { props: ["body"], template: "<div>{{ body }}</div>" })
       .component("UiTextarea", {
         props: ["modelValue"],
         template: '<textarea :value="modelValue" @input="$emit(\\'update:modelValue\\', $event.target.value)"/>'

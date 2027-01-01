@@ -24,7 +24,7 @@ import type { ServerArchive } from "../app-archive"
 import { clearAgentDraft } from "../agent-drafts"
 import { deleteMarkdownCache } from "../markdown-cache"
 import { appLinkIssues, contentTypeOf } from "#shared/project-bundle"
-import { isPublic, type Share } from "#shared/share"
+import { isPublic, PUBLIC_SHARES, type Share } from "#shared/share"
 import { MAX_KEEP_REASON } from "#shared/expiry"
 import { shareReviewFor } from "../trust"
 import type { Identity } from "../identity"
@@ -133,6 +133,47 @@ export function lifetimeFields(
   if (reason && reason.length > MAX_KEEP_REASON)
     throw new HTTPError({ status: 400, statusText: `Keep the reason under ${MAX_KEEP_REASON} characters.` })
   return { lifetime, keepReason: who.actorKind === "agent" ? reason! : null }
+}
+
+function settingsAsked(
+  before: DropRow,
+  next: DropRow,
+  title: string | undefined,
+  input: LifetimeInput & { share?: Share; slug?: string },
+) {
+  return {
+    title: title?.trim()
+      ? next.title
+      : sql`CASE WHEN ${drops.title} = ${before.title} THEN ${next.title} ELSE ${drops.title} END`,
+    slug:
+      input.slug && slugify(input.slug)
+        ? next.slug
+        : before.slug
+          ? undefined
+          : sql`coalesce(nullif(${drops.slug}, ''), ${next.slug})`,
+    lifetime: input.lifetime && next.lifetime,
+    keepReason: input.lifetime && next.keepReason,
+    share: input.share && next.share,
+    shareReview: input.share
+      ? isPublic(next.share)
+        ? sql`CASE WHEN (${inArray(drops.share, [...PUBLIC_SHARES])} AND (${isPublic(before.share) ? 0 : 1} OR ${drops.shareReview} IS NOT ${before.shareReview})) THEN ${drops.shareReview} ELSE ${next.shareReview} END`
+        : next.shareReview
+      : sql`CASE WHEN ${drops.share} = ${before.share} AND ${drops.shareReview} IS ${before.shareReview} THEN ${next.shareReview} ELSE ${drops.shareReview} END`,
+  }
+}
+
+async function readPublishedSettings(row: DropRow) {
+  const [saved] = await db
+    .select()
+    .from(drops)
+    .where(
+      and(
+        eq(drops.id, row.id),
+        eq(drops.version, row.version),
+        row.blobKey ? eq(drops.blobKey, row.blobKey) : undefined,
+      ),
+    )
+  if (saved) Object.assign(row, saved)
 }
 
 export async function queueBlobCleanup(keys: string[], cleanupNotBefore: number) {
@@ -519,7 +560,21 @@ export async function createDocDrop(
           ? [
               db
                 .update(drops)
-                .set({ ...row, ownerFirstOpenedAt: undefined, ownerLastOpenedAt: undefined })
+                .set({
+                  ...row,
+                  ...settingsAsked(own, row, input.title, input),
+                  ownerFirstOpenedAt: undefined,
+                  ownerLastOpenedAt: undefined,
+                  parentId: undefined,
+                  placedAt: undefined,
+                  trashedAt: undefined,
+                  trashReason: undefined,
+                  quarantinedAt: undefined,
+                  resources: undefined,
+                  role: undefined,
+                  labelKey: undefined,
+                  labelNumber: undefined,
+                })
                 .where(
                   and(
                     eq(drops.id, own.id),
@@ -667,6 +722,7 @@ export async function createDocDrop(
       }
       if (squash?.blobKey) await queueBlobCleanup([squash.blobKey], now + 60_000)
       if (previous) {
+        await readPublishedSettings(row)
         if (previous.kind === "markdown") await clearAgentDraft(row.id)
         await refreshLatest(row.id)
       }
@@ -948,8 +1004,6 @@ export async function publishApp(
           const update = db
             .update(drops)
             .set({
-              title: next.title,
-              slug,
               blobKey: next.blobKey,
               contentType: next.contentType,
               server: next.server,
@@ -965,12 +1019,10 @@ export async function publishApp(
               updatedAt: now,
               lastAccessedAt: now,
               publishToken: token,
-              ...life,
               note,
               decisions: next.decisions,
               decisionsRevisedAt: null,
-              share,
-              shareReview,
+              ...settingsAsked(own ?? row, next, input.name, input),
             })
             .where(and(eq(drops.id, id), eq(drops.version, row.version)))
           const won = and(eq(drops.id, id), eq(drops.publishToken, token))
@@ -1012,6 +1064,7 @@ export async function publishApp(
             ...old.filter((file) => !live.has(file.blobKey)).map((file) => file.blobKey),
             ...(row.blobKey && row.blobKey !== archiveKey ? [row.blobKey] : []),
           ])
+          await readPublishedSettings(next)
           await refreshLatest(next.id)
         }
         await notifyQueues(event, next.parentId)

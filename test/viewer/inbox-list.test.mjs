@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { test, vi } from "vite-plus/test"
+import { inboxDropPreview } from "../../app/components/viewer/question-markdown.ts"
 import { inboxSnoozeOptions } from "../../app/utils/inbox-snooze.ts"
 import {
   conversationNeedsRefresh,
@@ -8,9 +9,11 @@ import {
   inboxDropTarget,
   inboxGroups,
   inboxPreview,
+  inboxPreviewBodies,
   inboxQuery,
   inboxRowUpdates,
   inboxSource,
+  inboxSwipeBodies,
   inboxTrail,
   inboxThread,
   phoneBar,
@@ -313,4 +316,39 @@ test("snooze options use elapsed hours and local calendar mornings across the we
   assert.ok(!late.some(({ label }) => label === "Tonight"))
   assert.equal(late.find(({ label }) => label === "Saturday").at, new Date(2026, 3, 4, 8).getTime())
   assert.equal(inboxSnoozeOptions(new Date(2026, 2, 30, 7)).at(-1).at, new Date(2026, 3, 6, 8).getTime())
+})
+
+test("swipe previews keep the last three Markdown bodies separate within the excerpt limit", () => {
+  const bodies = ["older", "```js", "**reply**", "x".repeat(3000)]
+  const preview = inboxPreviewBodies(bodies.map((body) => item({ body })))
+  assert.deepEqual(preview.slice(0, 2), bodies.slice(1, 3))
+  assert.equal(preview.join("\n\n").length, 3000)
+})
+
+test("swipe previews omit a title-only task before and after loading its Markdown", () => {
+  const task = item({ kind: "task", drop: drop("a", "Plan"), body: "Plan" })
+  assert.deepEqual(inboxSwipeBodies(task), [])
+  assert.deepEqual(inboxSwipeBodies(task, [inboxDropPreview("Plan", "Plan")]), [])
+  assert.deepEqual(inboxSwipeBodies(task, ["Plan\nDetails"]), ["Plan\nDetails"])
+  assert.deepEqual(inboxSwipeBodies(task, [inboxDropPreview("Plan", "# **Plan**")]), [])
+  assert.deepEqual(inboxSwipeBodies(task, [inboxDropPreview("Plan", "**Plan**")]), [])
+  assert.deepEqual(inboxSwipeBodies(task, [inboxDropPreview("Plan", "## Plan")]), [])
+  const expanded = "**Plan**\n\nDetails"
+  assert.equal(inboxDropPreview("Plan", expanded), expanded)
+  assert.deepEqual(inboxSwipeBodies(task, ["Details"]), ["Details"])
+  assert.deepEqual(inboxSwipeBodies(item(), []), ["Looks good"])
+})
+
+test("drop previews keep Markdown after frontmatter and a repeated title", () => {
+  const body = "- **First**\n- [Second](https://example.com)"
+  assert.equal(inboxDropPreview("Plan", `---\ntitle: Plan\n---\n# Plan\n\n${body}`, "First Second"), body)
+  assert.equal(inboxDropPreview("Plan", `# **Plan**\n\n${body}`), body)
+  assert.equal(inboxDropPreview("Plan  review", `# Plan review\n\n${body}`), body)
+  assert.equal(inboxDropPreview("plan_v2", `# plan_v2\n\n${body}`), body)
+  assert.equal(inboxDropPreview("Plan", `# Plan #\r\n\r\n${body}`), body)
+  assert.equal(inboxDropPreview("Plan", "# 1. Plan\nText"), "# 1. Plan\nText")
+  assert.equal(inboxDropPreview("plan_v2", `# **plan_v2**\n\n${body}`), body)
+  assert.equal(inboxDropPreview("Plan", "# Details\nText"), "# Details\nText")
+  assert.equal(inboxDropPreview("Plan", undefined, "Summary"), "Summary")
+  assert.equal(inboxDropPreview("Plan", "a".repeat(3001)).length, 3000)
 })

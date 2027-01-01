@@ -52,7 +52,7 @@ const address = computed(() =>
         />
         <span
           v-if="drop.kind === 'folder' && drop.items"
-          class="absolute right-2 bottom-2 z-40 rounded-full bg-black/70 px-2 font-mono text-[11px] leading-5 text-white tabular-nums backdrop-blur-sm"
+          class="absolute right-2 bottom-2 z-40 rounded-full bg-black/70 px-2 font-mono text-xs leading-5 text-white tabular-nums backdrop-blur-sm"
           >{{ itemCount(drop.items) }}</span
         >
       </div>

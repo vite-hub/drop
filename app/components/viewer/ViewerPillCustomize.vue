@@ -149,7 +149,7 @@ function undoReset() {
               @keydown.up.prevent="step(row, -1, $event)"
               @pointerdown="grab(row, $event)"
             >
-              <Icon class="size-3.75" name="i-mingcute-menu-line" />
+              <Icon class="size-4" name="i-mingcute-menu-line" />
             </button>
             <UiCheckbox
               v-if="!MENU_ONLY.includes(row.id)"
@@ -160,7 +160,7 @@ function undoReset() {
             <UiTooltip v-else text="Opens a submenu, so it stays in the menu">
               <UiCheckbox aria-label="Menu only" disabled :model-value="false" />
             </UiTooltip>
-            <Icon v-if="row.icon" class="size-3.75 shrink-0 text-muted" :name="row.icon" />
+            <Icon v-if="row.icon" class="size-4 shrink-0 text-muted" :name="row.icon" />
             <span class="min-w-0 flex-1 truncate text-sm">{{ row.label }}</span>
             <input
               v-if="!MENU_ONLY.includes(row.id)"
