@@ -13,7 +13,7 @@ test("question replies render Markdown and keep authored line breaks", async () 
   assert.equal(
     html,
     '<div class="reply-markdown"><p><strong>ETA:</strong> Friday<br>Owner: <code>Sam</code></p>' +
-      '<p><a href="https://example.com/issue">Issue</a> or <a href="#options">the options</a>.</p></div>',
+      '<p><a href="https://example.com/issue" target="_blank" rel="noopener noreferrer">Issue</a> or <a href="#options">the options</a>.</p></div>',
   )
 })
 
@@ -35,4 +35,9 @@ test("question replies link only to web destinations and email addresses", async
 test("a mentioned name is marked in the text and left alone in code", async () => {
   const html = await renderQuestionMarkdown("Ask @Marta Ruiz, not `@Marta Ruiz`", [{ id: "marta", name: "Marta Ruiz" }])
   assert.match(html, /Ask <span data-slot="comment-mention">@Marta Ruiz<\/span>, not <code>@Marta Ruiz<\/code>/)
+})
+
+test("scheme-relative web links open in a new tab", async () => {
+  const html = await renderQuestionMarkdown("[Docs](//example.com/docs)")
+  assert.ok(html.includes('href="//example.com/docs" target="_blank" rel="noopener noreferrer"'))
 })
