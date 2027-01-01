@@ -9,7 +9,7 @@ defineProps<{ changes: MoveChange[] }>()
   <ul class="space-y-0.5 text-xs text-muted" data-move-changes>
     <li v-for="(change, index) in changes" :key="index" class="flex items-baseline gap-1.5">
       <span
-        class="grid size-3.5 shrink-0 place-items-center self-center rounded-full bg-info text-[9px] leading-none font-semibold text-(--info-foreground) tabular-nums"
+        class="grid size-4 shrink-0 place-items-center self-center rounded-full bg-info text-2xs leading-none font-semibold text-(--info-foreground) tabular-nums"
         >{{ index + 1 }}</span
       >
       <span class="min-w-0 truncate text-default">{{ change.target.label }}</span>

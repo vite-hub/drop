@@ -188,7 +188,7 @@ const label = computed(() =>
               <span
                 class="inline-flex items-center gap-1 rounded-full bg-elevated pr-1.5 align-middle text-xs font-medium text-highlighted"
               >
-                <UiAvatar :alt="mention" class="size-4 text-[8px]" :src="me?.image ?? undefined" />{{ mention }}
+                <UiAvatar :alt="mention" size="3xs" :src="me?.image ?? undefined" />{{ mention }}
               </span>
               {{ excerpt.slice(mention.length + 1) }}
             </template>

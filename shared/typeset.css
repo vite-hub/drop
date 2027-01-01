@@ -143,7 +143,7 @@
   border-radius: 7px;
   background: var(--foreground);
   color: var(--background);
-  font: 500 12.5px/18px var(--font-sans);
+  font: 500 12px/18px var(--font-sans);
   cursor: pointer;
 }
 
@@ -174,7 +174,7 @@
 .typeset .drop-draft-suggestion > small {
   display: block;
   color: var(--muted-foreground);
-  font-size: 12.5px;
+  font-size: 12px;
   line-height: 18px;
 }
 
@@ -187,7 +187,7 @@
   border-radius: 50%;
   background: var(--muted) center / cover;
   color: var(--foreground);
-  font: 600 8px/1 var(--font-sans);
+  font: 600 11px/1 var(--font-sans);
 }
 
 .typeset .drop-draft-face svg {

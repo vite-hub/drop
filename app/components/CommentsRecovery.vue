@@ -75,7 +75,7 @@ onScopeDispose(() => (open.value = false))
     </slot>
     <template #content>
       <div class="flex shrink-0 items-center gap-2 py-1.5 pr-1.5 pl-3">
-        <h2 :id="headingId" class="min-w-0 flex-1 text-[13px] font-medium text-highlighted">Unsent comments</h2>
+        <h2 :id="headingId" class="min-w-0 flex-1 text-sm font-medium text-highlighted">Unsent comments</h2>
         <UiButton
           v-if="signIn"
           :to="{ path: '/signin', query: { redirect: route.path } }"
@@ -102,7 +102,7 @@ onScopeDispose(() => (open.value = false))
         />
       </div>
       <ul v-if="entries.length" class="divide-y divide-default overflow-y-auto overscroll-contain px-3">
-        <li v-for="entry in entries" :key="entry.id" class="py-2 text-[13px]/5 whitespace-pre-wrap wrap-anywhere">
+        <li v-for="entry in entries" :key="entry.id" class="py-2 text-sm whitespace-pre-wrap wrap-anywhere">
           {{ entry.input.body || (entry.files.length ? "Image" : "Comment") }}
           <details v-if="open && unavailable(entry)" class="mt-1 text-xs text-muted">
             <summary class="cursor-pointer">Recover draft</summary>

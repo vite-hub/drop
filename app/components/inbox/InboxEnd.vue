@@ -44,9 +44,9 @@ onMounted(() => {
 
 <template>
   <div class="m-auto flex max-w-sm flex-col items-center gap-2 px-6 py-12 text-center text-balance">
-    <Icon :name="count ? 'i-mingcute-flag-1-line' : 'i-mingcute-sun-line'" class="mb-1 size-7 text-muted" />
+    <Icon :name="count ? 'i-mingcute-flag-1-line' : 'i-mingcute-sun-line'" class="mb-1 size-6 text-muted" />
     <div role="status">
-      <h2 class="text-lg font-medium text-highlighted">{{ count ? message : "Inbox zero" }}</h2>
+      <h2 class="text-lg font-semibold tracking-tight text-highlighted">{{ count ? message : "Inbox zero" }}</h2>
       <p class="mt-1 text-sm text-muted tabular-nums">
         <template v-if="count"> End of list · {{ count }} {{ count === 1 ? "item" : "items" }} in Inbox </template>
         <template v-else>{{ message }}</template>

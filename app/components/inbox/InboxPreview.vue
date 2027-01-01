@@ -11,7 +11,7 @@ const { item, excerpt, terminal } = defineProps<{ item?: InboxItem; excerpt?: st
   >
     <template v-if="item">
       <p class="mb-2 text-sm text-muted">{{ item.author.name }}</p>
-      <h2 class="mb-5 text-xl font-semibold text-highlighted">{{ item.drop?.title || item.subject }}</h2>
+      <h2 class="mb-5 text-xl font-semibold tracking-tight text-highlighted">{{ item.drop?.title || item.subject }}</h2>
       <div class="space-y-3 text-default">
         <MessageMarkdown
           v-for="(body, index) in excerpt?.some(Boolean) ? excerpt : [item.body]"
@@ -20,6 +20,6 @@ const { item, excerpt, terminal } = defineProps<{ item?: InboxItem; excerpt?: st
         />
       </div>
     </template>
-    <p v-else-if="terminal" class="mt-24 text-center text-lg font-semibold">You're all caught up</p>
+    <p v-else-if="terminal" class="mt-24 text-center text-lg font-semibold tracking-tight">You're all caught up</p>
   </div>
 </template>
