@@ -18,7 +18,15 @@ export function inboxDropPreview(title: string, content?: string, excerpt?: stri
   const inline = rawHeadline && markdown.parseInline(rawHeadline, {})[0]?.children
   const heading = inline && plainLine(inline.map((token) => token.content).join(""))
   const source = heading === title ? rest.replace(/^(?:\r?\n)+/, "") : body
-  return (source || excerpt || "").slice(0, 3000)
+  const preview = source || excerpt || ""
+  if (preview.length <= 3000) {
+    const tokens = markdown.parse(preview)
+    if (tokens.length === 3 && tokens[0]?.type === "paragraph_open") {
+      const text = tokens[1]?.children?.map((token) => (token.tag === "br" ? " " : token.content)).join("")
+      if (text && plainLine(text) === plainLine(title)) return title
+    }
+  }
+  return preview.slice(0, 3000)
 }
 
 const tags = new Set([
