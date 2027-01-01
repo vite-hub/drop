@@ -13,6 +13,10 @@ const hintId = useId()
 const permsId = useId()
 const [DefineLinkNote, LinkNote] = createReusableTemplate()
 const describedBy = computed(() => (explainLink.value && !label ? `${permsId} ${hintId}` : hintId))
+// Under the compact control each option explains itself in a tooltip, so the line shows only where nothing hovers.
+const inTooltip = computed(() =>
+  Boolean(label && drop.isOwner && !drop.sharedFrom && !drop.shareReview && !noPublic.value),
+)
 const forTeam = computed(() => me.value?.mode === "team" || Boolean(drop.team))
 </script>
 
@@ -45,7 +49,7 @@ const forTeam = computed(() => me.value?.mode === "team" || Boolean(drop.team))
     </div>
     <div
       class="flex items-center justify-between gap-4"
-      :class="label ? 'mt-1.5' : $slots.default ? 'mt-3 min-h-9.5' : 'mt-2'"
+      :class="[label ? 'mt-1.5' : $slots.default ? 'mt-3 min-h-9.5' : 'mt-2', inTooltip && 'pointer-fine:sr-only']"
     >
       <div
         :id="hintId"

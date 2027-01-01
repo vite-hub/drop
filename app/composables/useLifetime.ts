@@ -1,4 +1,4 @@
-import { type Lifetime, lifetimeDays, lifetimeLabel, LIFETIMES } from "#shared/expiry"
+import { type Lifetime, lifetimeDays, lifetimeHint, lifetimeLabel, LIFETIMES } from "#shared/expiry"
 import type { DropDetail } from "#shared/types"
 
 export function useLifetime(drop: () => DropDetail) {
@@ -27,6 +27,7 @@ export function useLifetime(drop: () => DropDetail) {
     LIFETIMES.map((value) => ({
       value,
       label: lifetimeLabel(value, days.value),
+      hint: lifetimeHint(value, days.value),
       on: current.value === value,
       disabled: busy.value || (value === "keep" && !canKeep.value && current.value !== "keep"),
       select: () => current.value !== value && void run({ lifetime: value }),

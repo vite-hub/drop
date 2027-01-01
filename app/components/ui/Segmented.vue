@@ -3,7 +3,7 @@ import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } fro
 
 const model = defineModel<T>()
 const { items, manual } = defineProps<{
-  items: readonly { label: string; value: T; disabled?: boolean }[]
+  items: readonly { label: string; value: T; disabled?: boolean; hint?: string }[]
   columns?: number
   compact?: boolean
   manual?: boolean
@@ -28,15 +28,15 @@ function change(value: string | null, { reason }: { reason: string }) {
       class="absolute top-(--segmented-control-indicator-top) left-(--segmented-control-indicator-left) -z-10 h-(--segmented-control-indicator-height) w-(--segmented-control-indicator-width) bg-default shadow-xs transition-[top,left,width] duration-150 ease-out motion-reduce:transition-none"
       :class="compact ? 'rounded-sm dark:bg-accented' : 'rounded-[7px] ring ring-default dark:bg-elevated'"
     />
-    <SegmentedControlItem
-      v-for="item in items"
-      :key="item.value"
-      :value="item.value"
-      :disabled="item.disabled"
-      class="relative cursor-pointer text-center font-medium whitespace-nowrap text-muted transition-colors before:absolute before:inset-x-0 before:-inset-y-0.5 hover:text-highlighted disabled:cursor-not-allowed disabled:opacity-50 aria-checked:text-highlighted pointer-coarse:h-11"
-      :class="compact ? 'h-6.5 rounded-sm px-1.5 text-xs' : 'h-7.5 rounded-[7px] px-1 text-sm'"
-    >
-      {{ item.label }}
-    </SegmentedControlItem>
+    <UiTooltip v-for="item in items" :key="item.value" :disabled="!item.hint" :text="item.hint">
+      <SegmentedControlItem
+        :value="item.value"
+        :disabled="item.disabled"
+        class="relative cursor-pointer text-center font-medium whitespace-nowrap text-muted transition-colors before:absolute before:inset-x-0 before:-inset-y-0.5 hover:text-highlighted disabled:cursor-not-allowed disabled:opacity-50 aria-checked:text-highlighted pointer-coarse:h-11"
+        :class="compact ? 'h-6.5 rounded-sm px-1.5 text-xs' : 'h-7.5 rounded-[7px] px-1 text-sm'"
+      >
+        {{ item.label }}
+      </SegmentedControlItem>
+    </UiTooltip>
   </SegmentedControl>
 </template>
