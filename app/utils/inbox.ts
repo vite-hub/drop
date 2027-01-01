@@ -1,4 +1,5 @@
 import type { InboxSwipe } from "~/composables/useInboxSwipe"
+import { splitFrontmatter } from "../../shared/frontmatter"
 import { inboxSummary, inboxVersion, type InboxItem } from "../../shared/inbox"
 
 export type InboxGroup = {
@@ -19,6 +20,13 @@ const VERBS: Record<InboxItem["kind"], string> = {
 }
 
 export const inboxVerb = (item: InboxItem) => VERBS[item.kind]
+
+export function inboxDropPreview(title: string, content?: string, excerpt?: string) {
+  const { body } = splitFrontmatter(content ?? "")
+  const heading = /^#([ \t][^\r\n]*)(?:\r?\n)*/.exec(body)
+  const source = heading && heading[1]?.trim() === title ? body.slice(heading[0].length) : body
+  return (source || excerpt || "").slice(0, 3000)
+}
 
 export function inboxPreviewBodies(items: InboxItem[]) {
   const bodies: string[] = []

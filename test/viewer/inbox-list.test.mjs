@@ -7,6 +7,7 @@ import {
   inboxDayLabel,
   inboxDropTarget,
   inboxGroups,
+  inboxDropPreview,
   inboxPreview,
   inboxPreviewBodies,
   inboxQuery,
@@ -321,4 +322,12 @@ test("swipe previews keep the last three Markdown bodies separate within the exc
   const preview = inboxPreviewBodies(bodies.map((body) => item({ body })))
   assert.deepEqual(preview.slice(0, 2), bodies.slice(1, 3))
   assert.equal(preview.join("\n\n").length, 3000)
+})
+
+test("drop previews keep Markdown after frontmatter and a repeated title", () => {
+  const body = "- **First**\n- [Second](https://example.com)"
+  assert.equal(inboxDropPreview("Plan", `---\ntitle: Plan\n---\n# Plan\n\n${body}`, "First Second"), body)
+  assert.equal(inboxDropPreview("Plan", "# Details\nText"), "# Details\nText")
+  assert.equal(inboxDropPreview("Plan", undefined, "Summary"), "Summary")
+  assert.equal(inboxDropPreview("Plan", "a".repeat(3001)).length, 3000)
 })

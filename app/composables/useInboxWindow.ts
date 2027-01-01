@@ -64,7 +64,7 @@ export function useInboxWindow(rows: Ref<InboxItem[]>, selected: Ref<string | un
         (signal) => readDropDetail(drop, version, undefined, "low", signal),
         (detail) => {
           if (detail.kind !== "markdown" || detail.contentOrigin) return
-          excerpts.set(item.id, [(detail.excerpt ?? detail.content ?? "").slice(0, 3000)])
+          excerpts.set(item.id, [inboxDropPreview(item.drop?.title || item.subject, detail.content, detail.excerpt)])
           near.set(item.id, detail)
           if (near.size > 6) {
             for (const id of near.keys()) {
