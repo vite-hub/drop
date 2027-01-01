@@ -54,7 +54,7 @@ ${QUESTION_CSS}
 .drop-embed-pdf-link { position: absolute; border-radius: 2px; }
 .drop-embed-pdf-link:hover { background: color-mix(in oklab, var(--foreground) 8%, transparent); }
 .drop-embed-area { position: absolute; z-index: 4; box-sizing: border-box; border: 2px solid var(--primary); border-radius: 2px; background: color-mix(in srgb, var(--primary) 8%, transparent); pointer-events: none; }
-.typeset .drop-embed-pin { position: absolute; z-index: 5; box-sizing: border-box; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 2px 11px 11px 11px; background: var(--primary); color: var(--primary-foreground); font: 600 10px/22px var(--font-sans); font-variant-numeric: tabular-nums; text-align: center; text-decoration: none; box-shadow: 0 1px 4px rgb(0 0 0 / .25), 0 0 0 2px var(--background); transition: scale 150ms cubic-bezier(.23, 1, .32, 1); transform-origin: top left; }
+.typeset .drop-embed-pin { position: absolute; z-index: 5; box-sizing: border-box; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 2px 11px 11px 11px; background: var(--primary); color: var(--primary-foreground); font: 600 11px/22px var(--font-sans); font-variant-numeric: tabular-nums; text-align: center; text-decoration: none; box-shadow: 0 1px 4px rgb(0 0 0 / .25), 0 0 0 2px var(--background); transition: scale 150ms cubic-bezier(.23, 1, .32, 1); transform-origin: top left; }
 .typeset .drop-embed-pin:hover { scale: 1.1; }
 .typeset .drop-embed-pin:active { scale: .96; }
 .typeset .drop-embed-pin:focus-visible { outline: 2px solid var(--foreground); outline-offset: 2px; }

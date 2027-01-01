@@ -134,7 +134,11 @@ function tryIt(url: string) {
 
     <section v-if="step === 1" class="flex flex-col gap-4" data-step="what">
       <div class="flex flex-col gap-2">
-        <h1 ref="heading" tabindex="-1" class="text-xl font-semibold text-balance text-highlighted outline-none">
+        <h1
+          ref="heading"
+          tabindex="-1"
+          class="text-xl font-semibold tracking-tight text-balance text-highlighted outline-none"
+        >
           Comment on any website
         </h1>
         <p class="text-muted" data-testid="pitch">
@@ -146,14 +150,14 @@ function tryIt(url: string) {
     </section>
 
     <section v-else-if="step === 2" class="flex flex-col gap-4" data-step="where">
-      <h1 ref="heading" tabindex="-1" class="text-xl font-semibold text-highlighted outline-none">
+      <h1 ref="heading" tabindex="-1" class="text-xl font-semibold tracking-tight text-highlighted outline-none">
         Where is your Drop?
       </h1>
       <DropAddress v-model:choice="choice" :state="state" />
     </section>
 
     <section v-else-if="!finished" class="flex flex-col gap-4" data-step="connect">
-      <h1 ref="heading" tabindex="-1" class="text-xl font-semibold text-highlighted outline-none">
+      <h1 ref="heading" tabindex="-1" class="text-xl font-semibold tracking-tight text-highlighted outline-none">
         Connect to your Drop
       </h1>
       <ol class="flex flex-col gap-3" aria-live="polite">
@@ -186,7 +190,7 @@ function tryIt(url: string) {
     </section>
 
     <section v-else class="flex flex-col gap-4" data-step="ready">
-      <h1 ref="heading" tabindex="-1" class="text-xl font-semibold text-highlighted outline-none">
+      <h1 ref="heading" tabindex="-1" class="text-xl font-semibold tracking-tight text-highlighted outline-none">
         {{ connected ? "You're connected" : "Try Drop without connecting" }}
       </h1>
       <div v-if="connected" class="flex items-center gap-3">

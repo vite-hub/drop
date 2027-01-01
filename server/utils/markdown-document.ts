@@ -299,8 +299,7 @@ function draftWriter(name: string | undefined) {
   const logo = knownAgent(name)?.logo
   const title = ` title="${escapeHtml(name)}"`
   if (logo) return `<span class="drop-draft-face"${title} style="background-image:url(${logo})"></span>`
-  const initials = name.split(/\s+/, 2).map((word) => word.charAt(0).toUpperCase())
-  return `<span class="drop-draft-face"${title}>${escapeHtml(initials.join(""))}</span>`
+  return `<span class="drop-draft-face"${title}>${escapeHtml(name.charAt(0).toUpperCase())}</span>`
 }
 
 const isReplySlot = (node: Node) => Array.isArray(node) && node[0] === "template" && textValue(node[1].name) === "reply"

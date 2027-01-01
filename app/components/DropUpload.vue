@@ -34,10 +34,10 @@ const icon = computed(() =>
           :src="upload.preview"
         />
         <div v-else class="grid size-full place-items-center">
-          <Icon :name="icon" class="size-8 text-dimmed" />
+          <Icon :name="icon" class="size-6 text-dimmed" />
         </div>
         <span
-          class="absolute right-2 bottom-3 rounded-full bg-black/70 px-2 font-mono text-[11px] leading-5 text-white tabular-nums backdrop-blur-sm"
+          class="absolute right-2 bottom-3 rounded-full bg-black/70 px-2 font-mono text-xs leading-5 text-white tabular-nums backdrop-blur-sm"
           >{{ status }}</span
         >
         <span class="absolute inset-x-0 bottom-0 h-1 bg-black/10 dark:bg-white/10">

@@ -18,7 +18,7 @@ const text = computed(() => keys[props.value.toLowerCase()] ?? props.value)
 </script>
 <template>
   <kbd
-    class="inline-flex min-w-4 items-center justify-center rounded-md px-1 font-sans text-[11px] font-medium uppercase"
+    class="inline-flex min-w-4 items-center justify-center rounded-md px-1 font-sans text-2xs font-medium uppercase"
     :class="[size === 'sm' ? 'h-5 min-w-5' : 'h-5', inverted ? 'bg-current/15' : 'bg-inverted/7 text-highlighted']"
     >{{ text }}</kbd
   >

@@ -52,7 +52,6 @@ function viewer(kind = "markdown", optionsOverride = {}) {
     editing: ref(false),
     enabled: ref(true),
     reviewOpen,
-    draftOpen: reviewOpen,
     shot: (file) => shots.push(file),
     shots,
     ...optionsOverride,
@@ -285,7 +284,7 @@ test("closing Comments or pressing Escape restores browsing and keeps an unsent 
   const pending = state.popover.value
   state.reviewOpen.value = false
   assert.equal(state.frameTool.value, "browse")
-  assert.equal(state.draftingArea.value, false)
+  assert.equal(state.draftingArea.value, true)
   assert.equal(state.popover.value, pending)
   state.reviewOpen.value = true
   state.receive({ type: "key", key: "Escape", tool: "comment" }, frame)

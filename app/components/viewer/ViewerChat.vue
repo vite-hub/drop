@@ -16,6 +16,7 @@ import type { DocHeaderWho } from "#shared/doc-header"
 import { isEmoji } from "#shared/emoji"
 import type { DropComment, DropDetail, DropPick } from "#shared/types"
 import type { Sent } from "~/composables/useDrop"
+import { MentionText } from "~/components/viewer/mention-text"
 
 const QuestionMarkdown = defineAsyncComponent(() =>
   import("~/components/viewer/question-markdown").then((module) => module.QuestionMarkdown),
@@ -642,8 +643,9 @@ defineExpose({
                           <QuestionMarkdown
                             v-if="message.body && answerIndex(message) !== undefined && message.reply?.message"
                             :body="message.body"
+                            :names="message.mentioned"
                           />
-                          <template v-else>{{ message.body }}</template>
+                          <MentionText v-else :body="message.body" :names="message.mentioned" />
                           <time :datetime="new Date(item.at).toISOString()" :title="messageTimeTitle(item.at)">{{
                             clock.format(item.at)
                           }}</time>
@@ -664,7 +666,7 @@ defineExpose({
                       type="button"
                       @click="editing = item.id"
                     >
-                      <Icon name="i-mingcute-edit-2-line" />
+                      <Icon name="i-mingcute-pencil-line" />
                     </button>
                     <button
                       v-if="starts"
@@ -937,7 +939,7 @@ time {
   float: right;
   margin: 6px 0 0 10px;
   color: var(--ui-text-muted);
-  font-size: 11px;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
   line-height: 14px;
 }
@@ -1111,7 +1113,7 @@ time {
   height: 28px;
   border-radius: 50%;
   background: var(--ui-bg-elevated);
-  font-size: 15px;
+  font-size: 16px;
   translate: -36px -50%;
 }
 .pull[data-ready] {

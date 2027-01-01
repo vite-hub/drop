@@ -24,7 +24,7 @@ const build = new Function(
     const publishedComments = computed(() => state.comments.data.value)
     const commentsOpen = ref(false), listShown = commentsOpen, commentsStatus = ref("open"), lightbox = ref(null)
     const commentsRef = ref(null), reviewLayout = ref({ commentsPlaced: false })
-    const activityScope = ref(null), popover = ref(null)
+    const activityScope = ref(null), popover = ref(null), chatPick = ref(false)
     const pinThread = computed(() => Boolean(popover.value?.x))
     const imageComments = computed(() => publishedComments.value.filter((comment) => lightbox.value?.includes(comment.id)))
     const me = ref({}), hasComments = ref(true), siteReview = undefined
@@ -34,7 +34,7 @@ const build = new Function(
     const chatShown = ref(true), chatRef = ref({ show: async () => {} })
     const showChat = async () => {}
     ${showMessage}
-    return { markSeen, chatRef, showMessage, activityScope, commentsRef, reviewLayout, commentsOpen, lightbox, popover, unseen, refreshComments }
+    return { markSeen, chatPick, chatRef, showMessage, activityScope, commentsRef, reviewLayout, commentsOpen, lightbox, popover, unseen, refreshComments }
     `,
     {},
   ).outputText,
@@ -58,6 +58,21 @@ test("opening a pin or linked reply in Chat leaves hidden replies unread", async
     fetch.mockClear()
     await view.showMessage("pin")
     assert.deepEqual(fetch.mock.calls[0][1].body.messages, ["root"])
+  } finally {
+    scope.stop()
+  }
+})
+
+test("All comments acknowledges visible messages with a pending Chat attachment", async () => {
+  const { fetch, scope, view } = viewer()
+  try {
+    view.popover.value = { type: "new" }
+    view.chatPick.value = true
+    await nextTick()
+    assert.equal(fetch.mock.calls.length, 0)
+    view.commentsOpen.value = true
+    await nextTick()
+    assert.deepEqual(fetch.mock.calls[0][1].body.messages, ["first"])
   } finally {
     scope.stop()
   }

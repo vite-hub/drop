@@ -69,6 +69,7 @@ const {
   inboxNav,
   inboxAction,
   inboxUndo,
+  inboxAnswer,
 } = defineProps<{
   drop: DropDetail
   publicView?: boolean
@@ -77,6 +78,7 @@ const {
   inboxStep?: InboxStep
   inboxNav?: InboxNav
   inboxUndo?: InboxUndo
+  inboxAnswer?: (key?: string) => void
 }>()
 
 const state = injectDrop()!
@@ -248,7 +250,8 @@ function showPanel(tab: PanelTab) {
   reviewOpen.value = false
   pageTab.value?.close("never")
   shareOpen.value = false
-  if (tab !== "chat" || !marking.value) tool.value = "browse"
+  if (tab !== "chat" && chatBeside.value) commentMode.value = false
+  if (!marking.value) tool.value = "browse"
   panelTab.value = tab
   if (tab === "chat") chatOpened.value = true
   commentsOpen.value = true
@@ -284,9 +287,9 @@ function toggleChat() {
 }
 function hideComments() {
   if (popover.value?.type === "thread") popover.value = null
-  const keepDrawing = chatBeside.value && marking.value
+  if (chatBeside.value) commentMode.value = false
   commentsOpen.value = false
-  if (!keepDrawing) tool.value = "browse"
+  if (!marking.value) tool.value = "browse"
   annotations.beginFocus()
   selection.value = null
 }
@@ -325,7 +328,7 @@ watch(commentMode, (on) => {
     if (commentsOpen.value && !chatBeside.value) hideComments()
     shareOpen.value = false
     tool.value = "browse"
-  } else if (commentsOpen.value && panelTab.value !== "chat") closeComments()
+  }
 })
 const PICK_KEYS: Partial<Record<string, PickMode>> = { b: "draw", m: "design" }
 const pickMode = computed<PickMode | undefined>(() =>
@@ -441,7 +444,7 @@ const writing = agentDraft.shown
 const annotationsEnabled = computed(() => !route.query.changes && !trashed.value && !writing.value)
 const variants = shallowRef<ViewerVariants | null>(null)
 const prototypeCanvas = computed(() => Boolean(variants.value?.canvas))
-let autoShot: File | null = null
+const autoShot = shallowRef<File | null>(null)
 const annotations = useViewerAnnotations({
   drop,
   comments,
@@ -464,13 +467,12 @@ const annotations = useViewerAnnotations({
       if (!chatBeside.value) commentsOpen.value = false
     },
   }),
-  draftOpen: computed(() => commentMode.value || commentsOpen.value),
   shot: (file) => {
     const { images } = reviewDraft
-    const before = images.picks.value.find((pick) => pick.file === autoShot)
+    const before = images.picks.value.find((pick) => pick.file === autoShot.value)
     if (before) images.remove(before)
-    autoShot = file
-    if (autoShot) images.add([autoShot])
+    autoShot.value = file
+    if (autoShot.value) images.add([autoShot.value])
   },
   onMoveOver: () =>
     notify.say(
@@ -934,7 +936,7 @@ const pinned = computed(() =>
 let listBefore = false
 async function toggleAllComments() {
   if (!(await finishTyping())) return
-  if (!popover.value) return toggleComments()
+  if (!popover.value || chatPick.value) return toggleComments()
   listBefore = true
   popover.value = null
   showComments()
@@ -961,15 +963,15 @@ const pickNote = computed(() => {
   const { kind, quote, changes, label } = popover.value.pending
   if (kind === "text") return { quote }
   if (changes) return { label: changes.length === 1 ? "1 change" : `${changes.length} changes` }
-  return reviewDraft.images.picks.value.length ? undefined : { label }
+  return reviewDraft.images.picks.value.some((pick) => pick.file === autoShot.value) ? undefined : { label }
 })
 watch(
   () => reviewDraft.images.picks.value.map((pick) => pick.file),
   (files, before) => {
-    if (!autoShot || files.includes(autoShot)) return
-    const index = before.indexOf(autoShot)
+    if (!autoShot.value || files.includes(autoShot.value)) return
+    const index = before.indexOf(autoShot.value)
     if (index < 0) return
-    if (files.length === before.length) autoShot = files[index]!
+    if (files.length === before.length) autoShot.value = files[index]!
     else if (chatPick.value && files.length < before.length) popover.value = null
   },
 )
@@ -1203,6 +1205,10 @@ const inFolder = useFolderReview(drop, {
     !inboxStep && !editing.value && !live.opening.value && !trashed.value && !older.value && !shownVersion.value,
 })
 const { items: folderItems, at: folderAt, listOpen: folderListOpen, shown: folderShown } = inFolder
+const folderList = computed(() => {
+  const folder = drop.value.folderReview?.folder
+  return folder && { to: inFolder.to(folder), folder, items: folderItems.value, link: inFolder.to }
+})
 async function addToFolder(create: (parent: { id: string }) => Promise<{ id: string } | undefined>, query = "") {
   const folder = drop.value.folderReview?.folder
   const added = folder && (await create(folder))
@@ -1525,7 +1531,8 @@ const viewerShortcuts: Record<string, () => unknown> = {
     ),
   r: () => usage.key("r", toggleCommentArea),
   v: () => {
-    tool.value = "browse"
+    if (listShown.value) closeComments()
+    stopPicking()
     if (canvasShown.value) canvasTool("move")
   },
   s: () => usage.key("s", () => framed.value && setTool("measure")),
@@ -1648,11 +1655,12 @@ onKeyStroke("Escape", (event) => {
   }
   if (!inLayer(event) && leaveZen()) return
   closeChanges()
+  if (chatPick.value && commentsOpen.value && panelTab.value !== "chat") return closeComments()
   if (popover.value) void dismissPopover()
   else if (pickMode.value && chatBeside.value) stopPicking()
   else if (chatShown.value && chatRef.value?.inThread) return chatRef.value.escape(event)
   else if (reviewOpen.value) void closeReview()
-  else if (commentsOpen.value) closeComments()
+  else if (commentsOpen.value) return closeComments()
   else if (commentMode.value) commentMode.value = false
   else if (draftNotes.value) discardDraftNotes()
   else if (draftMode.value) draftMode.value = false
@@ -2277,7 +2285,7 @@ const moreItems = computed<DropdownMenuItem[][]>(() => {
     groups.push(review)
   }
   if (inboxDropPath)
-    groups.push([{ label: "Open drop", icon: "i-mingcute-arrow-right-up-line", action: "open", to: inboxDropPath }])
+    groups.push([{ label: "Open drop", icon: "i-mingcute-arrow-right-line", action: "open", to: inboxDropPath }])
   let group = ""
   for (const action of actions) {
     if (inBar(action)) continue
@@ -2565,7 +2573,7 @@ const detailIcons = computed(() => {
       run: () => togglePin(true),
     })
   icons.push({ label: "Copy link", icon: "i-mingcute-link-line", run: () => copyLink("Link copied", true) })
-  if (inboxDropPath) icons.push({ label: "Open drop", icon: "i-mingcute-arrow-right-up-line", to: inboxDropPath })
+  if (inboxDropPath) icons.push({ label: "Open drop", icon: "i-mingcute-arrow-right-line", to: inboxDropPath })
   return icons
 })
 const pickDetail = (run: () => unknown) => (phone.value ? pickAction(run) : void run())
@@ -2779,7 +2787,7 @@ const { submit } = usePinSubmit({
   popover,
   draft: reviewDraft,
   page: () => (isApp.value ? page.value : undefined),
-  shown: () => autoShot,
+  shown: () => autoShot.value,
   restoreShot: annotations.attachShot,
   shotFor: (id) => annotations.shotFor(id),
   ready: () => !editing.value && Boolean(outbox.ready()),
@@ -3469,7 +3477,7 @@ function dropPalette() {
     : []
   const links: CommandPaletteItem[] = (drop.value.resources ?? []).map((resource) => ({
     label: `Open ${resourceLabel(resource)}`,
-    icon: "i-mingcute-external-link-line",
+    icon: "i-mingcute-arrow-right-up-line",
     to: resource.url,
     target: "_blank",
   }))
@@ -3543,7 +3551,7 @@ function showPage(still: PdfPage) {
 }
 const panelComments = computed(() => (lightbox.value ? imageComments.value : comments.value))
 const seenList = computed(() => {
-  if (!me.value || popover.value?.type === "new") return null
+  if (!me.value || (popover.value?.type === "new" && !chatPick.value)) return null
   const selected = popover.value?.type === "thread" ? popover.value.id : null
   if (lightbox.value) {
     if (!selected || !pinThread.value || !imageComments.value.some((comment) => comment.id === selected)) return null
@@ -3956,6 +3964,7 @@ async function decide(
   if (!made || !canDecide.value || deciding.value) return onSaved?.(false)
   deciding.value = true
   const before = currentPicks.value[index] ?? null
+  const report = inboxAnswer
   const revision = decisionsRevision.value
   const query = { v: current.version, revision }
   const threadBefore = made.thread ?? []
@@ -4018,6 +4027,7 @@ async function decide(
           question: made.id,
           answer: null,
         })
+        report?.()
         return onSaved?.(true)
       }
       const { pick, votes, thread, resolved } = await $fetch<SeenAnswer>(`/api/drops/${current.id}/decision`, {
@@ -4076,6 +4086,7 @@ async function decide(
             .filter((image) => image.id.startsWith("pending-"))
             .map((image) => image.url),
         )
+        report?.(optimistic ? id : undefined)
         return onSaved?.(true)
       }
       const { files = [], ...fields } = value
@@ -4133,6 +4144,7 @@ async function decide(
   onSaved?.(true)
 }
 async function editAnswerMessage(index: number, id: string, body: string, mentions: string[] = []) {
+  const report = inboxAnswer
   const current = drop.value
   const made = current.decisions?.[index]
   const before = made?.thread?.find((message) => message.id === id)
@@ -4153,6 +4165,7 @@ async function editAnswerMessage(index: number, id: string, body: string, mentio
       method: "PATCH",
       body: { body: words, mentions },
     })
+    if (saved.pick === null) report?.()
     if (saved.thread && saved.pick !== undefined)
       setAnswer(
         current,
@@ -4369,8 +4382,12 @@ function folderKey(key: string) {
   return inFolder.press(key, marking.value)
 }
 function frameShortcut(key: string, under?: ViewerTool) {
+  if (key === "Escape" && commentsOpen.value && panelTab.value !== "chat" && (marking.value || chatPick.value)) {
+    closeComments()
+    return true
+  }
   if (isApp.value && (under ?? "browse") === "browse") return false
-  if (key === "r" || (key === "c" && under !== undefined)) {
+  if (key === "v" || key === "r" || (key === "c" && under !== undefined)) {
     viewerShortcuts[key]?.()
     return true
   }
@@ -4445,7 +4462,7 @@ watch(
     variants.value = null
     pageErrors.value = drop.value.errors ?? []
     pageDrafts.clear()
-    autoShot = null
+    autoShot.value = null
     listBefore = pushedChanges = false
   },
   { flush: "sync" },
@@ -4488,7 +4505,7 @@ watch(
   </DefineCommentTarget>
   <DefineList v-slot="{ shown }">
     <LazyViewerComments
-      v-if="!popover && !siteRef?.pending"
+      v-if="(!popover || chatPick) && !siteRef?.pending"
       v-show="shown"
       ref="commentsRef"
       :class="sidePanel && '[&_[data-slot=comment-panel-title]]:sr-only'"
@@ -4659,7 +4676,7 @@ watch(
           close
           color="neutral"
           :description="`The link you opened pointed at v${sentVersion}. This is v${drop.version}, the latest.`"
-          icon="i-mingcute-arrow-right-up-line"
+          icon="i-mingcute-history-line"
           title="Updated since this link was shared"
           @update:open="sentNotice = $event"
         />
@@ -4667,7 +4684,7 @@ watch(
           <span
             class="flex min-w-0 flex-1 items-center gap-2 rounded-md bg-elevated px-2.5 py-1 font-mono text-xs text-muted"
           >
-            <Icon :name="SHARE_ICONS[drop.share]" class="size-3 shrink-0" />
+            <Icon :name="SHARE_ICONS[drop.share]" class="size-3.5 shrink-0" />
             <span class="truncate">{{ drop.slug || drop.link }}{{ appAt }}</span>
           </span>
           <select
@@ -4688,7 +4705,7 @@ watch(
           :at="folderAt"
           :back="`Back to ${drop.folderReview.folder.title}`"
           :items="folderItems"
-          :list="{ to: inFolder.to(drop.folderReview.folder), items: folderItems, link: inFolder.to }"
+          :list="folderList"
           :name="drop.folderReview.folder.title"
           :to="inFolder.to"
           @update:open="folderListOpen = $event"
@@ -4824,7 +4841,7 @@ watch(
               class="grid flex-1 place-items-center p-10 text-center"
             >
               <div>
-                <Icon name="i-mingcute-file-line" class="size-8 text-dimmed" />
+                <Icon name="i-mingcute-file-line" class="size-6 text-dimmed" />
                 <p class="mt-3 font-mono text-sm">{{ drop.filename }}</p>
                 <p class="mt-1 text-sm text-muted">No preview for this file type.</p>
                 <UiButton
@@ -4854,7 +4871,7 @@ watch(
             </template>
             <div v-else-if="drop.server" :key="drop.id" class="grid flex-1 place-items-center p-10 text-center">
               <div class="max-w-sm">
-                <Icon name="i-mingcute-server-line" class="size-8 text-dimmed" />
+                <Icon name="i-mingcute-server-line" class="size-6 text-dimmed" />
                 <p v-if="older" class="mt-3 text-sm text-muted">Only the latest version of this app runs.</p>
                 <p v-else class="mt-3 text-sm text-muted">
                   This app runs its server in your browser, on an origin of its own. This Drop needs
@@ -4976,7 +4993,7 @@ watch(
             <template #handle>
               <DropMark class="h-3.5 w-5" />
               <span v-if="openCount" aria-hidden="true" class="inline-flex items-center gap-0.5">
-                <Icon :name="COMMENT_ICON" class="size-3" />{{ openCount }}
+                <Icon :name="COMMENT_ICON" class="size-3.5" />{{ openCount }}
               </span>
               <span v-if="presence.people.value.length" aria-hidden="true" class="flex -space-x-0.5">
                 <span
@@ -5055,7 +5072,7 @@ watch(
                   :open="!phone && folderListOpen"
                   :at="folderAt"
                   :folder="drop.folderReview.folder.title"
-                  :list="{ to: inFolder.to(drop.folderReview.folder), items: folderItems, link: inFolder.to }"
+                  :list="folderList"
                   :items="folderItems"
                   :to="inFolder.to"
                   :owner="owner"
@@ -5700,7 +5717,7 @@ watch(
   width: 28px;
   height: 28px;
   padding: 0;
-  font-size: 15px;
+  font-size: 16px;
 }
 .selection-tools button[aria-pressed="true"] {
   background: color-mix(in oklab, var(--ui-text-inverted) 18%, transparent);

@@ -103,7 +103,7 @@ async function submit() {
     <p v-if="copy.at.value" class="text-xs text-muted">
       Offline copy from {{ new Date(copy.at.value).toLocaleString() }}
     </p>
-    <h1 class="text-lg font-semibold text-pretty break-words text-highlighted">{{ subject }}</h1>
+    <h1 class="text-lg font-semibold tracking-tight text-pretty break-words text-highlighted">{{ subject }}</h1>
     <p v-if="thread.status.value === 'error'" class="text-sm text-error" role="alert">
       Couldn't load this conversation.
       <UiButton label="Try again" size="xs" variant="link" @click="thread.refresh()" />
@@ -119,7 +119,7 @@ async function submit() {
           <span v-if="item.author.agent" class="truncate">{{ agentLine(item.author) }}</span>
           <RelativeTime class="tabular-nums" format="short" :at="item.createdAt" />
         </p>
-        <p class="text-sm break-words whitespace-pre-wrap text-default">{{ item.body }}</p>
+        <MessageMarkdown :body="item.body" class="text-sm text-default" />
         <button
           v-if="item.drop"
           class="flex w-fit max-w-full cursor-pointer items-center gap-1.5 rounded-md border border-default px-2 py-1 text-xs text-toned outline-none hover:bg-elevated focus-visible:ring-2 focus-visible:ring-inverted"
@@ -142,7 +142,7 @@ async function submit() {
       </li>
     </ol>
     <div v-for="row in queued" :key="row.key" class="rounded-lg bg-elevated p-3 text-sm">
-      <p class="whitespace-pre-wrap">{{ row.text }}</p>
+      <MessageMarkdown :body="row.text" />
       <p class="text-xs text-muted" role="status">{{ row.error || (row.paused ? "Sign in to send" : "Pending") }}</p>
     </div>
     <p v-if="draftError" class="text-sm text-error" role="alert">Couldn't save your draft. Copy it before leaving.</p>

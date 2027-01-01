@@ -4,9 +4,9 @@ packages:
 blockExoticSubdeps: false
 
 overrides:
-  # Only the toolbar needs vite-hub/vitehub#8423. Keep its runtime dependencies on Drop's release.
-  "@vite-hub/ui": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/ui@cd0b3cceee17719df34fce368046e6a867688cc1
-  "@vite-hub/ui>@vite-hub/comments": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/comments@cd0b3cceee17719df34fce368046e6a867688cc1
+  # Only the interface needs vite-hub/vitehub#8588. Keep its runtime dependencies on Drop's release.
+  "@vite-hub/ui": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/ui@346ffd4fb1ec5316ca73265bf3af20eaa30ee38a
+  "@vite-hub/ui>@vite-hub/comments": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/comments@346ffd4fb1ec5316ca73265bf3af20eaa30ee38a
   "@vite-hub/comments>@vite-hub/auth": 0.17.1
   "@vite-hub/comments>@vite-hub/database": 0.17.1
   "@vite-hub/comments>@vite-hub/forge": 0.17.1
@@ -28,6 +28,9 @@ patchedDependencies:
   # Imports the optional MCP SDK on use. The published chunk imports it by name, and Drop's build fails without the SDK.
   # Workaround: vite-hub/vitehub#8028. Delete with the next ViteHub release.
   "@vite-hub/source@0.17.1": patches/@vite-hub__source@0.17.1.patch
+  # Takes a mention written as the person's name when they also have a username, as the composer writes it.
+  # Workaround: vite-hub/vitehub#8588. Delete with the next ViteHub release.
+  "@vite-hub/comments@0.17.1": patches/@vite-hub__comments@0.17.1.patch
   # Logs the error behind a JSON-RPC "Internal error"; upstream returns it without a trace.
   # Preserves the full server identity in both protocol eras.
   # Names a refused token `invalid_token` on the 401 challenge (RFC 6750 §3.1), as h3js/mcp@998d52a does; unreleased.

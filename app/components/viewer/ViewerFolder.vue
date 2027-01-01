@@ -231,7 +231,11 @@ const menu = computed(() => {
   if (!child) return []
   return [
     [
-      { label: "Open", icon: "i-mingcute-arrow-right-up-line", onSelect: () => open(child) },
+      {
+        label: "Open",
+        icon: child.href ? "i-mingcute-arrow-right-up-line" : "i-mingcute-eye-2-line",
+        onSelect: () => open(child),
+      },
       child.href
         ? {
             label: "Open in Drop",
@@ -380,7 +384,7 @@ async function newBoard() {
         :style="listStyle"
       >
         <header class="mb-4">
-          <h1 class="text-xl font-semibold text-highlighted">{{ drop.title }}</h1>
+          <h1 class="text-xl font-semibold tracking-tight text-highlighted">{{ drop.title }}</h1>
           <p v-if="showDescription && drop.note" class="mt-1 max-w-2xl text-sm text-muted" data-folder-description>
             {{ drop.note }}
           </p>
@@ -504,7 +508,7 @@ async function newBoard() {
                 <template v-for="group in groups" :key="group.domain">
                   <li
                     v-if="group.domain"
-                    class="col-span-full px-2 pt-4 pb-1 text-xs font-medium text-muted first:pt-1"
+                    class="col-span-full px-2 pt-4 pb-1 label-mono first:pt-1"
                     data-domain
                     role="presentation"
                   >
@@ -556,7 +560,7 @@ async function newBoard() {
                         </span>
                         <ViewerFolderStatus v-if="statusOf(child)" :status="statusOf(child)!" />
                         <span v-else-if="child.harness" class="flex min-w-0 items-center gap-1 text-xs">
-                          <AgentIcon class="size-3" :kind="child.actorKind" :name="child.harness" />
+                          <AgentIcon class="size-3.5" :kind="child.actorKind" :name="child.harness" />
                           <span class="truncate text-muted"
                             >{{ child.harness }}<span class="text-dimmed"> via {{ child.actorName }}</span></span
                           >

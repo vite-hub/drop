@@ -171,3 +171,25 @@ test("a question answered before it changed shows as replaced, above the new one
   assert.equal(items[0].question, "Which theme?")
   assert.equal(items[1].body, "Light")
 })
+
+test("a message carries the names it mentions, with the username someone typed in an older one", () => {
+  const people = [{ id: "marta", name: "Marta Ruiz", username: "marta", image: null }]
+  const [stored, older] = chatItems({
+    comments: [
+      comment("Hi @Marta", 10, { mentions: ["marta"], mentionNames: { marta: "Marta" }, people }),
+      comment("Hi @marta", 20, { mentions: ["marta"], people }),
+    ],
+    decisions: [],
+    askedAt: 0,
+    asker,
+    owner: true,
+  })
+  assert.deepEqual(
+    stored.mentioned.map(({ name }) => name),
+    ["Marta", "marta"],
+  )
+  assert.deepEqual(
+    older.mentioned.map(({ name }) => name),
+    ["Marta Ruiz", "marta"],
+  )
+})

@@ -56,7 +56,7 @@ const items = computed<DropdownMenuItem[][]>(() => [
     },
     { label: "Site review", icon: "i-mingcute-globe-line", onSelect: () => (dialogAfterMenu = newSite) },
   ],
-  [{ label: "New message", icon: "i-mingcute-edit-2-line", to: "/inbox?compose=1", onSelect: () => emit("navigate") }],
+  [{ label: "New message", icon: "i-mingcute-pencil-line", to: "/inbox?compose=1", onSelect: () => emit("navigate") }],
   [{ label: "Upload a file", icon: "i-mingcute-upload-2-line", onSelect: () => picker.open() }],
 ])
 </script>

@@ -35,7 +35,7 @@ defineExpose({ portal })
     :modal="false"
     :portal="portal ?? undefined"
     :ui="{
-      itemLeadingIcon: 'size-3.75 self-center',
+      itemLeadingIcon: 'size-4 self-center',
       content:
         'w-60 pointer-coarse:[&_[role^=menuitem]]:min-h-11 max-h-[min(36rem,var(--reka-dropdown-menu-content-available-height))] origin-bottom-right motion-safe:data-[state=open]:animate-[more-in_160ms_var(--ease-out)]',
     }"

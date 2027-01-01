@@ -31,7 +31,7 @@ const photo = computed(() => (item.recipientName ? null : item.author.image) ?? 
         </svg>
       </span>
     </template>
-    <ViteHubMark v-else-if="source.project === 'ViteHub'" class="size-4.5 text-highlighted" />
+    <ViteHubMark v-else-if="source.project === 'ViteHub'" class="size-5 text-highlighted" />
     <DropMark v-else-if="source.project === 'Drop'" class="w-5" />
     <svg v-else-if="source.project === 'Discord'" class="size-5 text-[#5865f2]" viewBox="0 0 24 24">
       <path

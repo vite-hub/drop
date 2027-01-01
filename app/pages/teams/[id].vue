@@ -193,7 +193,7 @@ if (import.meta.client && route.query.billing === "done") {
     <p v-if="!team" class="text-sm text-muted">You're not on this team. <NuxtLink to="/teams">Your teams</NuxtLink></p>
     <div v-else class="space-y-8">
       <section aria-labelledby="team-folders">
-        <h2 id="team-folders" class="mb-2 text-sm font-medium text-highlighted">Folders</h2>
+        <h2 id="team-folders" class="mb-2 label-mono">Folders</h2>
         <ul v-if="folders.length" class="divide-y divide-default overflow-hidden rounded-lg border border-default">
           <li v-for="folder in folders" :key="folder.id">
             <NuxtLink :to="`/drops/${folder.id}`" class="flex items-center gap-3 px-4 py-3 text-sm hover:bg-muted">
@@ -206,7 +206,7 @@ if (import.meta.client && route.query.billing === "done") {
       </section>
 
       <section aria-labelledby="team-people">
-        <h2 id="team-people" class="mb-2 text-sm font-medium text-highlighted">People</h2>
+        <h2 id="team-people" class="mb-2 label-mono">People</h2>
         <form v-if="runs" class="mb-3 flex flex-wrap gap-2" @submit.prevent="invite">
           <UiInput
             v-model="email"

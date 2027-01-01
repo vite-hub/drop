@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { breakpointsTailwind } from "@vueuse/core"
+import type { DropDetail } from "#shared/types"
 import type { InboxItem } from "#shared/inbox"
 import type { InboxEntry, InboxNav, InboxView } from "~/utils/inbox"
 
@@ -238,7 +239,7 @@ async function undoDone() {
   if (!change || saving.value) return
   saving.value = change.item
   undoTimer.stop()
-  later.forget(change.thread.map((entry) => entry.id))
+  later?.forget(change.thread.map((entry) => entry.id))
   const restored = await list.value.changeDone(
     change.thread,
     change.snoozeUntil ? { snoozeUntil: null } : { done: false },
@@ -257,7 +258,7 @@ async function finish(item: InboxItem, snoozeUntil?: number, group?: InboxItem[]
   saving.value = item
   const source = list.value
   let thread = group ?? inboxThread(items.value, item)
-  later.forget(thread.map((entry) => entry.id))
+  later?.forget(thread.map((entry) => entry.id))
   const index = rowIndex.value
   const current = itemId.value
   const complete = !done.value
@@ -268,7 +269,7 @@ async function finish(item: InboxItem, snoozeUntil?: number, group?: InboxItem[]
         timeout: 3000,
       })
       thread = inboxDoneTargets(conversation.items, complete)
-      later.forget(thread.map((entry) => entry.id))
+      later?.forget(thread.map((entry) => entry.id))
     } catch (cause) {
       if (cause instanceof Error && "status" in cause && cause.status) {
         saving.value = undefined
@@ -300,49 +301,101 @@ async function finish(item: InboxItem, snoozeUntil?: number, group?: InboxItem[]
 
 const leaving = shallowRef<ReadonlyMap<string, Leaving>>(new Map())
 const announcement = ref("")
-const later = inboxAutoDone({
-  change: (state) => (leaving.value = state),
-  done: async (item, closing, conversation) => {
-    const entries = conversation?.length ? conversation : inboxThread(pending.items.value, item)
-    const thread = inboxDoneTargets(entries.length ? entries : [item], true)
-    if (!thread.length) return
-    later.forget(thread.map((entry) => entry.id))
-    if (!(await pending.changeDone(thread, { done: true })) || closing) return
-    if (item.id !== itemId.value) leaveTrail(thread)
-    if (view.value !== "messages") return
-    recent.value = { item, thread, quiet: true, reopen: true }
-    undoTimer.start()
-    announcement.value = `Moved to Done: ${item.subject || item.body}`
-  },
-})
-let openedAt = Date.now()
-const act = (id: string, conversation: InboxItem[]) => {
-  const item = selected.value
-  if (view.value === "messages" && item?.conversationId === id) later.act(item, item.id, conversation)
-}
 const threadIds = (id: string) => {
   const loaded = pending.items.value
   const item = loaded.find((entry) => entry.id === id)
   return item ? inboxThread(loaded, item).map((entry) => entry.id) : [id]
 }
-watch(itemId, (id, previous) => {
-  openedAt = Date.now()
-  const now = id ? threadIds(id) : []
-  if (previous && !now.includes(previous)) for (const entry of threadIds(previous)) later.leave(entry)
-  for (const entry of now) later.back(entry)
-})
-watch(view, () => later.flush(true))
-const outbox = useCommentsOutbox()
-watch(outbox.entries, (entries, before) => {
-  const current = selected.value
-  if (view.value !== "messages" || !current) return
-  const known = new Set(before?.map((entry) => entry.id))
-  for (const entry of entries) {
-    if (known.has(entry.id) || entry.createdAt < openedAt || dropOf(entry) !== dropId.value) continue
-    const target = entry.kind === "reply" ? inboxDropTarget(items.value, current, entry.input.threadId) : current
-    if (target && !target.recipientName) later.act(target, current.id)
+const { later, act, reportAnswer } = import.meta.client ? useAutoDone() : {}
+
+function useAutoDone() {
+  const timer = inboxAutoDone({
+    pendingItems: () => inboxDoneTargets(pending.items.value, true),
+    async confirmAnswers(id) {
+      const saved = await $fetch<DropDetail>(`/api/drops/${id}`, { query: { prefetch: 1, omit: "content,html" } })
+      if (!saved.decisions?.length) return false
+      return saved.decisions.every((decision) => {
+        const pick = standingPick(decision, saved.version)
+        if (!pick) return false
+        return saved.kind !== "board" || (pick.version === saved.version && pick.at >= (saved.decisionsRevisedAt ?? 0))
+      })
+    },
+    change: (state) => (leaving.value = state),
+    done: async (item, closing, conversation) => {
+      const entries = conversation?.length ? conversation : inboxThread(pending.items.value, item)
+      const thread = inboxDoneTargets(entries.length ? entries : [item], true)
+      if (!thread.length) return
+      timer.forget(thread.map((entry) => entry.id))
+      if (!(await pending.changeDone(thread, { done: true })) || closing) return
+      if (item.id !== itemId.value) leaveTrail(thread)
+      if (view.value !== "messages") return
+      recent.value = { item, thread, quiet: true, reopen: true }
+      undoTimer.start()
+      announcement.value = `Moved to Done: ${item.subject || item.body}`
+    },
+  })
+  let openedAt = Date.now()
+  const onReply = (id: string, conversation: InboxItem[]) => {
+    const item = selected.value
+    if (view.value === "messages" && item?.conversationId === id) timer.act(item, item.id, conversation)
   }
-})
+  watch(itemId, (id, previous) => {
+    openedAt = Date.now()
+    const now = id ? threadIds(id) : []
+    if (previous && !now.includes(previous)) for (const entry of threadIds(previous)) timer.leave(entry)
+    for (const entry of now) timer.back(entry)
+  })
+  watch(view, () => timer.flush(true))
+  const outbox = useCommentsOutbox()
+  watch(outbox.entries, (entries, before) => {
+    const current = selected.value
+    if (view.value !== "messages" || !current) return
+    const known = new Set(before?.map((entry) => entry.id))
+    for (const entry of entries) {
+      if (known.has(entry.id) || entry.createdAt < openedAt || dropOf(entry) !== dropId.value) continue
+      const target = entry.kind === "reply" ? inboxDropTarget(items.value, current, entry.input.threadId) : current
+      if (target && !target.recipientName) timer.act(target, current.id)
+    }
+  })
+  const delivery = useInboxDelivery()
+  delivery.onSent((key) => timer.settled(key))
+  watch(delivery.entries, (entries, previous) => {
+    const known = new Set(previous.map((entry) => entry.id))
+    for (const entry of entries) {
+      if (entry.input.kind === "decision" && entry.account === delivery.account() && !known.has(entry.id))
+        timer.queued(entry.input.dropId, entry.id)
+    }
+    const remaining = new Set(entries.map((entry) => entry.id))
+    for (const entry of previous) {
+      if (entry.input.kind === "decision" && entry.account === delivery.account() && !remaining.has(entry.id))
+        void timer.settled(entry.id)
+    }
+  })
+  const onAnswer = computed(() => {
+    const target = inboxDropTarget(items.value, selected.value)
+    const drop = dropId.value
+    if (!drop) return
+    const eligible = view.value === "messages" && target && !target.recipientName
+    const thread = eligible ? inboxThread(pending.items.value, target) : []
+    return (key?: string) => {
+      if (!key) return timer.clearAnswers(drop)
+      if (!eligible || !target) return
+      const keys = new Set([key])
+      for (const entry of delivery.entries.value) {
+        const input = entry.input
+        if (input.kind === "decision" && input.dropId === drop) keys.add(entry.id)
+      }
+      timer.answer(target, keys, drop, thread.length ? thread : [target])
+      if (!itemId.value || !threadIds(itemId.value).includes(target.id)) timer.leave(target.id)
+    }
+  })
+
+  const visibility = useDocumentVisibility()
+  watch(visibility, (state) => timer.hide(state !== "visible"), { immediate: true })
+  useEventListener("pagehide", () => timer.flush(true))
+  onScopeDispose(() => timer.flush(true))
+  return { later: timer, act: onReply, reportAnswer: onAnswer }
+}
 
 function inboxAction(id: string, shownVersion: number | undefined, threadId?: string) {
   const active = () => id === dropId.value && shownVersion === version.value
@@ -361,10 +414,6 @@ function inboxAction(id: string, shownVersion: number | undefined, threadId?: st
     }
 }
 
-const visibility = useDocumentVisibility()
-watch(visibility, (state) => later.hide(state !== "visible"), { immediate: true })
-useEventListener("pagehide", () => later.flush(true))
-onScopeDispose(() => later.flush(true))
 defineShortcuts({ escape: () => (detail.value && (!wide.value || conversationId.value) ? close() : undefined) })
 </script>
 
@@ -465,7 +514,7 @@ defineShortcuts({ escape: () => (detail.value && (!wide.value || conversationId.
               :items="items"
               :leaving="leaving"
               :selected="itemId"
-              @hold="later.hold"
+              @hold="later?.hold"
               @open="open"
             />
             <div v-if="next" class="flex justify-center py-3">
@@ -529,6 +578,7 @@ defineShortcuts({ escape: () => (detail.value && (!wide.value || conversationId.
             :nav="nav"
             :action="inboxAction"
             :undo="{ available: undoAvailable, run: runUndo }"
+            :answer="reportAnswer"
           />
         </Suspense>
         <WorkspacePanel v-else id="inbox-detail" :ui="{ body: 'p-0 sm:p-0 gap-0 overflow-y-auto' }">

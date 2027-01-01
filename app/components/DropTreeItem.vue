@@ -64,7 +64,7 @@ const menu = [
   [
     {
       label: "Rename",
-      icon: "i-mingcute-pencil-line",
+      icon: "i-mingcute-edit-2-line",
       kbds: ["F2"],
       onSelect: () => {
         renameAfterMenu = true
