@@ -328,7 +328,7 @@ async function show(id: string) {
   if (thread.value) readOnScroll()
   else {
     if (reading.value && view?.nearEnd()) readOnScroll()
-    else if (item && isNew(item)) markRead([item])
+    else if (reading.value && item && isNew(item) && view?.visibleMessages().has(id)) markRead([item])
     linkedChat = true
   }
   flashed.value = id
@@ -384,6 +384,10 @@ watch(
   [thread, reading, pageVisible],
   ([view], [previous, , page]) => {
     if (targeting || !reading.value) return
+    if (!view && linkedChat && page === "hidden") {
+      void nextTick(readOnScroll)
+      return
+    }
     if (previous && !view ? !chatWasAtEnd : page === "hidden" && !scroll()?.atEnd) {
       firstNew.value = unreadHere.value[0]?.id ?? firstNew.value
       return

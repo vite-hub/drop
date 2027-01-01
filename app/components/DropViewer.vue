@@ -386,8 +386,9 @@ async function backToComments() {
 }
 const app = useAppFiles(drop)
 const { pages, page, location: appAt } = app
-const reviewDraft = provideReviewDraft(() =>
-  isApp.value ? JSON.stringify([drop.value.id, page.value]) : drop.value.id,
+const reviewDraft = provideReviewDraft(
+  () => (isApp.value ? JSON.stringify([drop.value.id, page.value]) : drop.value.id),
+  () => (isApp.value ? drop.value.id : undefined),
 )
 useServerAppIsolation(() => Boolean(drop.value.serverOrigin))
 const serverRuns = ref(0)

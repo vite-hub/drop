@@ -449,7 +449,10 @@ test("text, mentions and attached images survive plain/area composer replacement
   const page = ref("shared-drop")
   const reload = renderer.createApp({
     setup() {
-      draft = provideReviewDraft(() => page.value)
+      draft = provideReviewDraft(
+        () => "page:" + page.value,
+        () => "shared-drop",
+      )
       draft.persist(reply, () => {}, "thread")
       return () => h("div")
     },
