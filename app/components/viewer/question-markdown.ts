@@ -17,7 +17,7 @@ export function inboxDropPreview(title: string, content?: string, excerpt?: stri
   const { body, rawHeadline, rest } = splitMarkdownLead(content ?? "")
   const inline = rawHeadline && markdown.parseInline(rawHeadline, {})[0]?.children
   const heading = inline && plainLine(inline.map((token) => token.content).join(""))
-  const source = heading === title ? rest.replace(/^(?:\r?\n)+/, "") : body
+  const source = heading === plainLine(title) ? rest.replace(/^(?:\r?\n)+/, "") : body
   const preview = source || excerpt || ""
   if (preview.length <= 3000) {
     const tokens = markdown.parse(preview)

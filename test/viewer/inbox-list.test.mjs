@@ -343,6 +343,7 @@ test("drop previews keep Markdown after frontmatter and a repeated title", () =>
   const body = "- **First**\n- [Second](https://example.com)"
   assert.equal(inboxDropPreview("Plan", `---\ntitle: Plan\n---\n# Plan\n\n${body}`, "First Second"), body)
   assert.equal(inboxDropPreview("Plan", `# **Plan**\n\n${body}`), body)
+  assert.equal(inboxDropPreview("Plan  review", `# Plan review\n\n${body}`), body)
   assert.equal(inboxDropPreview("plan_v2", `# plan_v2\n\n${body}`), body)
   assert.equal(inboxDropPreview("Plan", `# Plan #\r\n\r\n${body}`), body)
   assert.equal(inboxDropPreview("Plan", "# 1. Plan\nText"), "# 1. Plan\nText")
