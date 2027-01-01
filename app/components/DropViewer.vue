@@ -441,7 +441,7 @@ const writing = agentDraft.shown
 const annotationsEnabled = computed(() => !route.query.changes && !trashed.value && !writing.value)
 const variants = shallowRef<ViewerVariants | null>(null)
 const prototypeCanvas = computed(() => Boolean(variants.value?.canvas))
-let autoShot: File | null = null
+const autoShot = shallowRef<File | null>(null)
 const annotations = useViewerAnnotations({
   drop,
   comments,
@@ -467,10 +467,10 @@ const annotations = useViewerAnnotations({
   draftOpen: computed(() => commentMode.value || commentsOpen.value),
   shot: (file) => {
     const { images } = reviewDraft
-    const before = images.picks.value.find((pick) => pick.file === autoShot)
+    const before = images.picks.value.find((pick) => pick.file === autoShot.value)
     if (before) images.remove(before)
-    autoShot = file
-    if (autoShot) images.add([autoShot])
+    autoShot.value = file
+    if (autoShot.value) images.add([autoShot.value])
   },
   onMoveOver: () =>
     notify.say(
@@ -961,15 +961,15 @@ const pickNote = computed(() => {
   const { kind, quote, changes, label } = popover.value.pending
   if (kind === "text") return { quote }
   if (changes) return { label: changes.length === 1 ? "1 change" : `${changes.length} changes` }
-  return reviewDraft.images.picks.value.length ? undefined : { label }
+  return reviewDraft.images.picks.value.some((pick) => pick.file === autoShot.value) ? undefined : { label }
 })
 watch(
   () => reviewDraft.images.picks.value.map((pick) => pick.file),
   (files, before) => {
-    if (!autoShot || files.includes(autoShot)) return
-    const index = before.indexOf(autoShot)
+    if (!autoShot.value || files.includes(autoShot.value)) return
+    const index = before.indexOf(autoShot.value)
     if (index < 0) return
-    if (files.length === before.length) autoShot = files[index]!
+    if (files.length === before.length) autoShot.value = files[index]!
     else if (chatPick.value && files.length < before.length) popover.value = null
   },
 )
@@ -1526,7 +1526,7 @@ const viewerShortcuts: Record<string, () => unknown> = {
     ),
   r: () => usage.key("r", toggleCommentArea),
   v: () => {
-    tool.value = "browse"
+    stopPicking()
     if (canvasShown.value) canvasTool("move")
   },
   s: () => usage.key("s", () => framed.value && setTool("measure")),
@@ -2779,7 +2779,7 @@ const { submit } = usePinSubmit({
   popover,
   draft: reviewDraft,
   page: () => (isApp.value ? page.value : undefined),
-  shown: () => autoShot,
+  shown: () => autoShot.value,
   restoreShot: annotations.attachShot,
   shotFor: (id) => annotations.shotFor(id),
   ready: () => !editing.value && Boolean(outbox.ready()),
@@ -4433,7 +4433,7 @@ watch(
     variants.value = null
     pageErrors.value = drop.value.errors ?? []
     pageDrafts.clear()
-    autoShot = null
+    autoShot.value = null
     listBefore = pushedChanges = false
   },
   { flush: "sync" },
@@ -4476,7 +4476,7 @@ watch(
   </DefineCommentTarget>
   <DefineList v-slot="{ shown }">
     <LazyViewerComments
-      v-if="!popover && !siteRef?.pending"
+      v-if="(!popover || chatPick) && !siteRef?.pending"
       v-show="shown"
       ref="commentsRef"
       :class="sidePanel && '[&_[data-slot=comment-panel-title]]:sr-only'"
