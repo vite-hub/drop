@@ -464,7 +464,6 @@ const annotations = useViewerAnnotations({
       if (!chatBeside.value) commentsOpen.value = false
     },
   }),
-  draftOpen: computed(() => commentMode.value || commentsOpen.value),
   shot: (file) => {
     const { images } = reviewDraft
     const before = images.picks.value.find((pick) => pick.file === autoShot.value)
