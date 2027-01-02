@@ -68,6 +68,18 @@ test("chat shows the publishing session as closed, listening, then working until
   assert.equal((await current()).state, "closed")
 })
 
+test("chat asks again when the oldest claim runs out, not the latest", async () => {
+  await release()
+  await write()
+  await write()
+  const { pending } = await run(sessions, { key })
+  for (const { id: delivery } of pending) await run(sessions, { key, action: "claim", delivery })
+  sql.prepare("UPDATE agent_deliveries SET claimed_at = claimed_at - 600000 WHERE id = ?").run(pending[0].id)
+  const { state: working, endsIn } = await current()
+  assert.equal(working, "working")
+  assert.ok(endsIn > 0 && endsIn <= 5 * 60_000)
+})
+
 test("connecting a listening agent to a browser publish refreshes open chat once", async () => {
   await listen()
   await settle()
