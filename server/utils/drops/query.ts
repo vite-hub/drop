@@ -591,7 +591,6 @@ function toReviewRaw(drop: ReviewDropProjection): Raw {
     contentType: null,
     size: 0,
     version: 1,
-    publicUntil: null,
     actorKind: "browser",
     actorName: "",
     agent: null,
@@ -610,7 +609,6 @@ function toReviewRaw(drop: ReviewDropProjection): Raw {
     decisions: null,
     decisionsRevisedAt: null,
     pageActions: null,
-    agentProject: null,
   }
 }
 
