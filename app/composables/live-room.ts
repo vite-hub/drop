@@ -1,7 +1,7 @@
 import { Placeholder } from "@tiptap/extension-placeholder"
 import { createEditorCodec, uploadKey } from "comark-ui/editor"
 import { Editor } from "@tiptap/vue-3"
-import { LIVE_EDITOR_KIT } from "#shared/live-editor"
+import { FRONTMATTER_FIELD, LIVE_EDITOR_KIT } from "#shared/live-editor"
 import type { Viewer } from "#shared/types"
 
 export function useLiveRoom(documentId: Ref<string | undefined>, me: () => Viewer | null | undefined) {
@@ -11,7 +11,10 @@ export function useLiveRoom(documentId: Ref<string | undefined>, me: () => Viewe
       const viewer = me()
       return viewer && { id: viewer.id, name: viewer.name, email: viewer.email, image: viewer.image ?? undefined }
     },
-    editor: createEditorCodec({ kit: LIVE_EDITOR_KIT }),
+    editor: createEditorCodec({
+      kit: LIVE_EDITOR_KIT,
+      onFrontmatter: (source) => void realtime.fields.value?.set(FRONTMATTER_FIELD, source),
+    }),
     carets: {
       selectionRender: (user) => ({
         class: "ProseMirror-yjs-selection",

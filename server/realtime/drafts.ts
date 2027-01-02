@@ -2,6 +2,7 @@ import type { H3Event } from "vite-hub/server"
 import { defineRealtime } from "vite-hub/realtime"
 import { draftOf, draftPath } from "#shared/draft-paths"
 import { joinFrontmatter, splitFrontmatter } from "#shared/frontmatter"
+import { FRONTMATTER_FIELD } from "#shared/live-editor"
 import { identify, identityOf } from "../utils/identity"
 import { deleteDrafts, readDraft } from "../utils/live-drafts"
 import { liveRoom } from "../utils/drops/revision"
@@ -44,7 +45,11 @@ export default defineRealtime({
       if (!drop?.blobKey || drop.blobKey !== ifDigest) throw new Error("A newer version was published.")
       if (!who || !liveEditable(drop, who)) throw new Error("You can't edit this drop anymore.")
       const source = await readText(drop.blobKey)
-      const content = joinFrontmatter(splitFrontmatter(source).frontmatter, body)
+      const { [FRONTMATTER_FIELD]: pasted, ...kept } = fields ?? {}
+      const { frontmatter } = splitFrontmatter(typeof pasted === "string" ? pasted : source)
+      // Once saved, the pasted front matter leaves the room, so it can't undo a later change to the document's.
+      const stored = pasted === undefined ? {} : { stored: { body, fields: kept } }
+      const content = joinFrontmatter(frontmatter, body)
       if (content === source) {
         if (fields && Object.keys(fields).length) {
           const { commentAnchorWrites } = await import("../utils/drops/comment-anchors")
@@ -52,7 +57,7 @@ export default defineRealtime({
           const [first, ...rest] = commentAnchorWrites(drop.id, drop.version, ifDigest, fields)
           if (first) await db.batch([first, ...rest])
         }
-        return { digest: ifDigest }
+        return { digest: ifDigest, ...stored }
       }
       const next = await createDocDrop(who, {
         supersedes: drop.id,
@@ -62,7 +67,7 @@ export default defineRealtime({
         bytes: new TextEncoder().encode(content),
       })
       if (!drop.publishToken) await deleteDrafts([drop])
-      return { digest: next.blobKey! }
+      return { digest: next.blobKey!, ...stored }
     },
   },
   editor: async () => (await import("../utils/live-editor")).liveEditor,

@@ -179,6 +179,18 @@ test("a grouped save invalidates stale agent publications and approvals even wit
   assert.equal((await publish(current.revision)).version, 3)
 })
 
+test("front matter pasted with a whole file replaces the document's once, then leaves the room", async () => {
+  await state.blob.put(`${id}.md`, "---\nstatus: old\n---\n\n# Source")
+  const fields = { "anchor:one": null, frontmatter: "---\nname: secretary\n---\n" }
+  const publish = (ifDigest, body, fields) =>
+    drafts.document.save(room, { body, fields }, { ifDigest, user: { id: who.userId }, editors: [{ id: who.userId }] })
+  const first = await publish((await drafts.document.load(room)).digest, "# Pasted", fields)
+  assert.equal(await source(2), "---\nname: secretary\n---\n\n# Pasted")
+  assert.deepEqual(first.stored, { body: "# Pasted", fields: { "anchor:one": null } })
+  await publish(first.digest, "# Edited", first.stored.fields)
+  assert.equal(await source((await findDrop(id)).version), "---\nname: secretary\n---\n\n# Edited")
+})
+
 test("live publication stores comment positions with each version, including the last save on leave", async () => {
   const { addThread, listComments, readerOf } = await import("../../server/utils/comments.ts")
   const thread = await addThread(await findDrop(id), {
