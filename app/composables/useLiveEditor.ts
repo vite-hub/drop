@@ -131,8 +131,8 @@ export function useLiveEditor(
   }
 
   watch(
-    () => realtime.value?.saveStatus.value?.digest,
-    async (digest, before) => {
+    [() => realtime.value?.saveStatus.value?.digest, () => realtime.value?.saveStatus.value?.savedAt?.getTime()],
+    async ([digest], [before]) => {
       if (!editing.value || saving.value || !digest || !before) return
       await options.refreshDetail()
     },

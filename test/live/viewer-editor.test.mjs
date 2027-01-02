@@ -85,6 +85,18 @@ test("automatic saves refresh the published detail without closing, re-focusing 
   assert.equal(save.mock.calls.length, 0)
 })
 
+test("a link-only autosave refreshes resources once even when the digest stays the same", async () => {
+  const { live, saveStatus, refresh } = setup()
+  await live.open()
+  await nextTick()
+  saveStatus.value = { digest: "initial", savedAt: new Date(1000), error: null }
+  await nextTick()
+  assert.equal(refresh.mock.calls.length, 1)
+  saveStatus.value = { digest: "initial", savedAt: new Date(1000), error: "Save failed" }
+  await nextTick()
+  assert.equal(refresh.mock.calls.length, 1)
+})
+
 test("page navigation saves pending edits before unmounting and keeps the text after a failed save", async () => {
   const { live, room, save } = setup()
   assert.equal(await live.flush(), true)
