@@ -25,6 +25,12 @@ const shown = transpileModule(
   source.match(/const visibility = createCommentVisibility\([\s\S]*?\nconst showSent = .*\n/)[0],
   {},
 ).outputText
+const frameKeys = transpileModule(
+  source.match(/function frameShortcut\([\s\S]*?\n\}/)[0] +
+    "\n" +
+    annotationSource.match(/function pressed\([\s\S]*?\n  \}/)[0],
+  {},
+).outputText
 const build = new Function(
   "ref",
   "reactive",
@@ -41,20 +47,139 @@ const build = new Function(
   const annotations = { beginFocus() {} }, reviewDock = ref(null), pageTab = ref(null)
   const hasComments = ref(true), editing = ref(false), shareOpen = ref(false), detailsPop = ref(null)
   const canMarkArea = ref(true), canUseCommentMode = ref(false), trashed = ref(false), commentMode = ref(false)
-  const docked = ref(false)
+  const docked = ref(false), chatBeside = computed(() => commentsOpen.value && panelTab.value === "chat")
+  const marking = computed(() => tool.value === "mark"), dropShot = () => {}, restoreToolFocus = () => {}
+  ${source.match(/watch\(commentMode, \(on\) => \{[\s\S]*?\n\}\)/)[0]}
+  const listShown = computed(() => commentsOpen.value && panelTab.value === "comments")
+  const canvasShown = ref(false), pickMode = computed(() => marking.value && "draw")
+  const Element = class {}, recovery = { open: ref(false) }, lightbox = ref(null)
+  const inPhoneQuestion = () => false, fromWidget = inPhoneQuestion, inLayer = inPhoneQuestion, leaveZen = inPhoneQuestion
+  const closeChanges = () => {}
+  annotations.dismiss = () => { tool.value = "browse" }
+  ${source.match(/function stopPicking\(\) \{[\s\S]*?\n\}/)[0]}
+  const browse = ${source.match(/  v: (\(\) => \{[\s\S]*?\n  \}),/)[1]}
+  const escape = ${source.match(/onKeyStroke\("Escape", (\(event\) => \{[\s\S]*?\n\})\)/)[1]}
+  const isApp = ref(false), draftMode = ref(false), folderKey = () => false
+  const options = { reviewOpen: listShown }, dismiss = annotations.dismiss, beginFocus = annotations.beginFocus
+  ${frameKeys}
+  function frameEscape() {
+    const message = isApp.value ? { type: "key", key: "Escape" } : { type: "key", key: "Escape", tool: tool.value }
+    if (!frameShortcut(message.key, message.tool)) pressed(message.key, message.tool)
+  }
+  const finishTyping = async () => true, chatPick = computed(() => popover.value?.type === "new")
+  const annotationsEnabled = ref(true), chatAvailable = ref(true), chatRef = ref(null)
+  const showChat = () => showPanel("chat")
+  ${source.match(/const selectionBarShown = computed\([\s\S]*?\n\)/)[0]}
+  ${source.match(/async function commentOnPage\(\) \{[\s\S]*?\n\}/)[0]}
+  let listBefore = false
+  ${source.match(/async function toggleAllComments\(\) \{[\s\S]*?\n\}/)[0]}
+  ${source.match(/function toggleComments\(\) \{[\s\S]*?\n\}/)[0]}
   ${hide}
   ${close}
   ${show}
   ${toggleArea}
   ${select}
   ${shown}
-  return { commentsOpen, reviewOpen, popover, showSent, overlays, shownWhileHidden, closeComments, showComments, selection, commentOnSelection, toggleCommentArea }
+  return { selectionBarShown, commentOnPage, isApp, frameEscape, toggleAllComments, listShown, browse, escape, showPanel, commentMode, tool, commentsOpen, reviewOpen, popover, showSent, overlays, shownWhileHidden, closeComments, showComments, selection, commentOnSelection, toggleCommentArea }
 `,
 )
 const setup = () =>
   effectScope().run(() =>
     build(ref, reactive, computed, shallowRef, watch, nextTick, onScopeDispose, createCommentVisibility),
   )
+
+test("selected text can replace a Chat pick and a whole-page comment clears it", async () => {
+  const state = setup()
+  state.showPanel("chat")
+  state.popover.value = { type: "new", pending: { kind: "area" } }
+  state.selection.value = { quote: "new words", rect: { left: 1, bottom: 2 } }
+  assert.equal(state.selectionBarShown.value, true)
+  state.commentOnSelection()
+  assert.equal(state.popover.value.pending.quote, "new words")
+  await state.commentOnPage()
+  assert.equal(state.popover.value, null)
+})
+
+test("Browse closes All comments and preserves pending Chat picks", () => {
+  const state = setup()
+  state.popover.value = null
+  state.browse()
+  assert.equal(state.commentsOpen.value, false)
+  assert.equal(state.tool.value, "browse")
+  state.showPanel("chat")
+  state.popover.value = { type: "new" }
+  state.browse()
+  assert.equal(state.commentsOpen.value, true)
+  assert.equal(state.popover.value.type, "new")
+})
+
+test("All comments from the menu keeps the Chat attachment", async () => {
+  const state = setup()
+  state.showPanel("chat")
+  state.popover.value = { type: "new" }
+  const pick = state.popover.value
+  await state.toggleAllComments()
+  assert.equal(state.listShown.value, true)
+  assert.equal(state.popover.value, pick)
+  state.escape({})
+  assert.equal(state.commentsOpen.value, false)
+  state.showPanel("chat")
+  assert.equal(state.popover.value, pick)
+})
+
+for (const kind of ["document", "app"]) {
+  test(`${kind} frame Escape closes Details and preserves the Chat attachment`, () => {
+    const state = setup()
+    state.isApp.value = kind === "app"
+    state.showPanel("chat")
+    state.popover.value = { type: "new" }
+    const pick = state.popover.value
+    state.showPanel("details")
+    state.frameEscape()
+    assert.equal(state.commentsOpen.value, false)
+    state.showPanel("chat")
+    assert.equal(state.popover.value, pick)
+  })
+
+  test(`${kind} Escape closes another tab without ending a drawing`, () => {
+    for (const tab of ["details", "comments"]) {
+      const state = setup()
+      state.isApp.value = kind === "app"
+      state.popover.value = null
+      state.showPanel("chat")
+      state.tool.value = "mark"
+      state.showPanel(tab)
+      state.frameEscape()
+      assert.equal(state.commentsOpen.value, false)
+      assert.equal(state.tool.value, "mark")
+    }
+  })
+}
+test("switching tabs and closing the panel keeps the drawing active when Chat reopens", () => {
+  const state = setup()
+  state.showPanel("chat")
+  state.tool.value = "mark"
+  state.showPanel("details")
+  assert.equal(state.tool.value, "mark")
+  state.popover.value = null
+  state.escape({})
+  assert.equal(state.commentsOpen.value, false)
+  state.showPanel("chat")
+  assert.equal(state.tool.value, "mark")
+})
+
+test("leaving desktop Chat exits Box without closing the selected tab", async () => {
+  const state = setup()
+  state.showPanel("chat")
+  state.commentMode.value = true
+  await nextTick()
+  state.showPanel("activity")
+  await nextTick()
+  assert.equal(state.commentMode.value, false)
+  assert.equal(state.commentsOpen.value, true)
+  state.closeComments()
+  assert.equal(state.commentMode.value, false)
+})
 
 test("the live-site area shortcut reports success only when it opens comments", () => {
   const state = setup()
@@ -132,6 +257,7 @@ test("a sent pin comment leaves focus alone, so Comments' tooltip doesn't open o
       `
       const commentsOpen = ref(true), popover = ref({ type: 'new' }), floating = ref(true), tool = ref('comment')
       const selection = ref(null), annotations = { beginFocus() {} }, hasComments = ref(true)
+      const chatBeside = ref(false), marking = ref(false)
       const reviewDock = ref({ focusTrigger: () => focused.push('Comments') })
       let listBefore = false
       ${hide}
@@ -165,6 +291,7 @@ test("Escape returns focus from either floating composer without stealing focus 
     `
     const popover = ref({ type: 'new' }), floatRef = ref({ contains: (element) => element === textarea })
     const textarea = document.activeElement
+    const chatPick = ref(false)
     const editing = ref(false), shareOpen = ref(false), lightbox = ref(false), detailsPop = ref(false)
     const recovery = { open: ref(false) }
     const inPhoneQuestion = () => false, fromWidget = () => false, inLayer = () => false, leaveZen = () => false

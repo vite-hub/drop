@@ -107,15 +107,16 @@ test("a suggestion strikes its quote and shows the new words after it, and the p
   assert.equal(drawn.margin, 1, "the plain comment keeps its anchor highlight")
   assert.equal(drawn.text, before, "the new words are generated, so quotes are still found in the page's own text")
 
-  // With text selected, C and E go to Drop, which comments on it or suggests an edit; without a selection they don't.
+  // C always goes to Drop: it comments on the selected text, or turns Box on. E suggests an edit, so it needs a selection.
   await frame.click("h1")
+  await page.keyboard.press("e")
   await page.keyboard.press("c")
   await frame.evaluate(() => getSelection().selectAllChildren(document.querySelector("h1")))
   await frame.waitForTimeout(300)
   await page.keyboard.press("e")
   await page.keyboard.press("c")
-  await page.waitForFunction(() => window.keys?.length >= 2)
-  assert.deepEqual(await page.evaluate(() => window.keys), ["e", "c"])
+  await page.waitForFunction(() => window.keys?.length >= 3)
+  assert.deepEqual(await page.evaluate(() => window.keys), ["c", "e", "c"])
 
   await send([])
   assert.equal(

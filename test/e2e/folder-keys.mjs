@@ -192,14 +192,14 @@ async function pressAndPaint(key, title, at, turn = "") {
   check(after <= PAINT_MS, `${turn}${key.toUpperCase()} paints ${title}'s page within ${PAINT_MS} ms (${after} ms)`)
   return moved
 }
-const comments = () => page.locator(`${BAR} [data-usage="comments"]`).getAttribute("aria-label", { timeout: 2000 })
+const comments = () => page.getByRole("button", { name: /comments? on the whole page/ }).count()
 const blur = () => page.evaluate(() => document.activeElement instanceof HTMLElement && document.activeElement.blur())
 const history = () => page.locator('[aria-label^="What changed in v"]').count()
 
 await until("Alpha's frame", async () => (await heading()).text === "Alpha")
-// Alpha's own state: one open comment in the bar, its frame scrolled down.
-await until("Alpha's comment count", async () => (await comments())?.includes("1 open"))
-check((await comments())?.includes("1 open"), `Alpha counts its own comment (${await comments()})`)
+// Alpha's own state: one open comment above the bar, its frame scrolled down.
+await until("Alpha's comment count", async () => (await comments()) === 1)
+check((await comments()) === 1, "Alpha counts its own comment")
 await (await heading()).frame?.evaluate(() => scrollTo(0, 2000))
 await blur()
 
@@ -236,9 +236,9 @@ await zen.close()
 await context.clearCookies({ name: "drop-zen" })
 await page.bringToFront()
 
-const marker = page.locator("[data-marker]")
-const done = marker.getByRole("button", { name: "Done", exact: true })
-const undo = marker.getByRole("button", { name: "Undo", exact: true })
+const tray = page.getByRole("group", { name: "Point at the page" })
+const attach = tray.getByRole("button", { name: "Attach", exact: true })
+const undo = tray.getByRole("button", { name: "Undo", exact: true })
 async function drawMark() {
   const layer = (await heading()).frame?.locator(".draw.mark")
   const box = await layer?.boundingBox({ timeout: WAIT })
@@ -249,7 +249,7 @@ async function drawMark() {
   await page.mouse.down()
   await page.mouse.move(x + 75, y + 20, { steps: 8 })
   await page.mouse.up()
-  await until("a stroke enables Done", () => done.isEnabled({ timeout: 500 }))
+  await until("a stroke enables Attach", () => attach.isEnabled({ timeout: 500 }))
 }
 await page.keyboard.press("b")
 await drawMark()
@@ -260,12 +260,12 @@ if (await pressAndPaint("j", "Bravo", 2)) {
     `J moves the URL to Bravo (${new URL(page.url()).pathname})`,
   )
   check(await page.evaluate((bar) => document.querySelector(bar) === window.__bar, BAR), "J keeps the same bar element")
-  check(!(await comments())?.includes("open"), `J leaves Alpha's comment count behind (${await comments()})`)
+  check((await comments()) === 0, "J leaves Alpha's comment count behind")
   const { frame } = await heading()
   check((await frame?.evaluate(() => scrollY)) === 0, "Bravo's frame starts at the top")
   await page.keyboard.press("b")
-  await done.waitFor({ timeout: WAIT })
-  check((await done.isDisabled()) && (await undo.isDisabled()), "Bravo starts with no strokes to finish or undo")
+  await attach.waitFor({ timeout: WAIT })
+  check((await attach.isDisabled()) && (await undo.isDisabled()), "Bravo starts with no strokes to finish or undo")
   await drawMark()
   await blur()
   await page.keyboard.press("v")
@@ -288,8 +288,8 @@ await blur()
 if (await pressAndPaint("k", "Alpha", 1)) {
   check(page.url().includes("alpha"), `K moves the URL back to Alpha (${new URL(page.url()).pathname})`)
   check(await page.evaluate((bar) => document.querySelector(bar) === window.__bar, BAR), "K keeps the same bar element")
-  await until("Alpha's comment count again", async () => (await comments())?.includes("1 open"))
-  check((await comments())?.includes("1 open"), "K counts Alpha's comment again")
+  await until("Alpha's comment count again", async () => (await comments()) === 1)
+  check((await comments()) === 1, "K counts Alpha's comment again")
   await blur()
   await page.keyboard.press("h")
   check(await until("Alpha's history", async () => (await history()) > 0), "Alpha's history opens with H")

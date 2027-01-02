@@ -46,11 +46,12 @@ function viewer(kind = "markdown", optionsOverride = {}) {
   const scope = effectScope()
   scopes.push(scope)
   const shots = []
+  const reviewOpen = ref(false)
   const options = {
     drop: ref({ kind, canComment: true }),
     editing: ref(false),
     enabled: ref(true),
-    reviewOpen: ref(false),
+    reviewOpen,
     shot: (file) => shots.push(file),
     shots,
     ...optionsOverride,
@@ -283,7 +284,7 @@ test("closing Comments or pressing Escape restores browsing and keeps an unsent 
   const pending = state.popover.value
   state.reviewOpen.value = false
   assert.equal(state.frameTool.value, "browse")
-  assert.equal(state.draftingArea.value, false)
+  assert.equal(state.draftingArea.value, true)
   assert.equal(state.popover.value, pending)
   state.reviewOpen.value = true
   state.receive({ type: "key", key: "Escape", tool: "comment" }, frame)
@@ -440,13 +441,19 @@ test("text, mentions and attached images survive plain/area composer replacement
   draft.body.value = "Ada's own draft"
   app.unmount()
 
+  const page = ref("shared-drop")
   const reload = renderer.createApp({
     setup() {
-      draft = provideReviewDraft(() => "shared-drop")
+      draft = provideReviewDraft(() => page.value)
       return () => h("div")
     },
   })
   reload.mount(node())
+  assert.equal(draft.body.value, "Ada's own draft")
+  page.value = "another-page"
+  assert.equal(draft.body.value, "")
+  draft.body.value = "Another page"
+  page.value = "shared-drop"
   assert.equal(draft.body.value, "Ada's own draft")
   author.value = null
   assert.equal(draft.body.value, "")
@@ -686,4 +693,52 @@ test("editing the first picture keeps the second picture and its preview in plac
   images.files.value = [edit, second]
   assert.equal(images.files.value[0], edit)
   assert.equal(images.picks.value[1], retained)
+})
+
+test("failed pins track the restored screenshot until removal or replacement and respect page changes", async () => {
+  const { usePinSubmit } = await import("../../app/composables/usePinSubmit.ts")
+  const state = viewer("html")
+  state.reviewOpen.value = true
+  const files = ref([])
+  const draft = {
+    scope: ref("a"),
+    body: ref(""),
+    mentions: ref([]),
+    images: { files, add: (items) => files.value.push(...items) },
+    clear: () => {
+      files.value = []
+    },
+  }
+  const { submit } = usePinSubmit({
+    draft,
+    popover: state.popover,
+    page: () => draft.scope.value,
+    ready: () => true,
+    shown: () => state.shots.at(-1),
+    restoreShot: state.attachShot,
+    addComment: async () => ({}),
+    closed() {},
+    fail() {},
+  })
+  for (const action of ["remove", "replace", "navigate"]) {
+    const file = new File([action], "screenshot.png")
+    state.receive(area, frame)
+    state.attachShot(file)
+    await nextTick()
+    void submit("", [file])
+    if (action === "navigate") draft.scope.value = "b"
+    await nextTick()
+    if (action === "navigate") {
+      assert.equal(state.popover.value, null)
+      assert.deepEqual(files.value, [])
+      break
+    }
+    assert.equal(state.shots.at(-1), file)
+    assert.equal(state.popover.value.type, "new")
+    await nextTick()
+    if (action === "remove") state.popover.value = null
+    else state.receive(area, frame)
+    await nextTick()
+    assert.equal(state.shots.at(-1), null)
+  }
 })

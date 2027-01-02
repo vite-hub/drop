@@ -95,14 +95,14 @@ Find drops across folders with [Search](/docs/features#search).
 
 | To comment on | Do this |
 | --- | --- |
-| Text | Select it and pick **Comment**. |
+| Text | Select it and pick **Comment** to quote it in **Chat**. |
 | Text you'd word differently | Select it and pick **Suggest**, then enter replacement text (or clear it to suggest deletion). Editors click **Accept** to publish a new version and resolve it; **Undo** restores the prior text and reopens it. |
-| An image | On a Markdown doc or image drop, click to zoom, then click a spot or drag an area. On HTML/apps, use the Comment tool. |
+| An image | On a Markdown doc or image drop, click to zoom, then click a spot or drag an area. On HTML/apps, use **Box**. |
 | A video's frame | Click **Comment on this frame** in the player, then click or drag on the still. A seek-bar marker reopens the frame and thread; agents receive the frame image. |
 | A PDF's page | Click **Comment on page** in the bar, then click or drag on the page. The pin stays on that page; agents receive page number and image. |
-| An element or area | Pick **Comment** in the toolbar (or press :kbd[R]). Click an element or drag a rectangle; the tool stays active. |
-| Freehand markup | Pick **Marker** (or press :kbd[B] while hovering). See [Marker](#marker). |
-| The whole page | Turn on **Comments** and type in the box above the toolbar (turn it off to see questions and open page count again). Where comment mode isn't shown, click **Page**. |
+| An element or area | Choose **Box** above the chat message or press :kbd[C]. Click an element or drag a rectangle. A new pick replaces the previous one. Click **X** to remove it. |
+| Freehand markup | Pick **Draw** in **Chat** (or press :kbd[B] while hovering). See [Draw](#marker). |
+| The whole page | Open **Chat** and write a message. |
 
 Comments appear immediately with a clock icon until saved. **Offline**, they queue in the browser across reloads, show **Waiting to send** after a couple of seconds, and warn before closing the tab or signing out.
 
@@ -129,18 +129,18 @@ For running websites and previews, see [Review a live site](/docs/sites).
 
 ### Review toolbar {#toolbar}
 
-Docs and apps show a review pill at the bottom starting with **Comments**, **Share**, Inbox, and **More** (⋯ or :kbd[I]). The eye beside **Comments** hides pins; **Copy prompt** appears to its left when unresolved comments wait for an answer. **More** holds Activity, Download original, Copy as Markdown, Pin, Move to folder, Lifetime, Width, Marker, Rulers and guides, Measure, Design mode, X-ray, Device mode, Zen mode, All comments, and **Customize pill…** (pick bar actions, toggle labels with **Aa**, drag or arrow-reorder, or reset). Shortcuts work while the page has focus (in apps, only once a tool is active).
+Docs and apps show a review pill at the bottom starting with **Chat**, **Share**, Inbox, and **More** (⋯ or :kbd[I]). Click a picture or quote in chat to return to its spot. Read-only viewers see **Comments** in place of **Chat**. **Copy prompt** appears to the left of **Chat** when unresolved comments wait for an answer. **More** holds Activity, Download original, Copy as Markdown, Pin, Move to folder, Lifetime, Width, Marker, Rulers and guides, Measure, Design mode, X-ray, Device mode, Zen mode, All comments, and **Customize pill…** (pick bar actions, toggle labels with **Aa**, drag or arrow-reorder, or reset). Shortcuts work while the page has focus (in apps, only once a tool is active).
 
 | Tool | Key | What it does |
 | --- | --- | --- |
 | Browse | :kbd[V] | Page handles its own clicks. |
-| Comment | :kbd[R] | Highlight elements; click to pin or drag an area. |
-| Marker | :kbd[B] | Freeze the page and draw on a snapshot. See [Marker](#marker). |
+| Box | :kbd[C] :kbd[R] | Click a highlighted element or drag an area to attach a picture. |
+| Draw | :kbd[B] | Freeze the page and draw on a snapshot. See [Draw](#marker). |
 | Measure | :kbd[S] | Inspect size, padding, margin, font, colors, gap, and radius. Click one element and hover another for distances. |
 | Design mode | :kbd[M] | Move, restyle, and reword HTML/app elements as a comment ([Design mode](#move)). On Markdown docs, copies as Markdown. |
 | Rulers and guides | :kbd[U] | Top/left pixel rulers (works on images and Markdown). Drag guides out; drag back or double-click to remove. |
 | X-ray | :kbd[X] | Outline every element without shifting layout. |
-| Hide comments | | Eye beside **Comments**; hides pins and highlights. |
+| Hide comments | | Choose it under **More** to hide pins and highlights. |
 
 :kbd[Esc] unpicks Measure, closes an open comment box, then returns to Browse.
 
@@ -148,9 +148,9 @@ Docs and apps show a review pill at the bottom starting with **Comments**, **Sha
 - **Export as PDF** (Markdown header or :kbd[⌘K]): waits for lazy images, videos, embeds, and PDFs to load, then opens print in light colors without pins (browser :kbd[⌘P] does not wait for unloaded media).
 - **Include comments** (menu beside **Copy** on Markdown docs with open comments): appends open threads and replies to Copy as Markdown, download, and Export as PDF (excludes resolved threads; resets off on reopen).
 
-### Marker {#marker}
+### Draw {#marker}
 
-Press :kbd[B] while hovering what you want to mark to freeze the page (including open menus or tooltips) and draw:
+Press :kbd[B] while hovering what you want to mark to freeze the page (including open menus or tooltips) and draw. **Chat** shows three colors and **Undo**. On phones or with chat closed, the toolbar shows all drawing tools.
 
 | Tool | Key | What it does |
 | --- | --- | --- |
@@ -161,16 +161,16 @@ Press :kbd[B] while hovering what you want to mark to freeze the page (including
 | Size | :kbd[[] :kbd[]] | Cycle four tool sizes. |
 | Undo | :kbd[⌘Z] | Undo last stroke or label. |
 
-Click **Done** (:kbd[Enter], or :kbd[⌘Enter] while typing a label) to open a comment with the marked snapshot and quoted underlying text (note optional). Strokes stay visible on the page and agents read both text and image via `read_drop`. :kbd[Esc] or **Cancel** discards the snapshot.
+Click **Attach** in chat or **Done** in the toolbar (:kbd[Enter], or :kbd[⌘Enter] while typing a label) to add to your message the marked snapshot and quoted underlying text (note optional). Strokes stay visible on the page and agents read both text and image via `read_drop`. :kbd[Esc] or **Cancel** discards the snapshot.
 
 ### Design mode {#move}
 
-On an HTML doc or app, choose **Design mode** under **More** (⋯) or press :kbd[M]:
+On an HTML doc or app, choose **Design** above the chat message or press :kbd[M]:
 
 - Drag text, headings, or buttons to reposition or reorder (click a card or section first to move it whole).
 - Double-click text to reword; press :kbd[Backspace] on a picked element to remove it (:kbd[⌘Z] / :kbd[⌘⇧Z] undo/redo).
 - Choose **Close**, :kbd[Esc], or :kbd[M] to use the page with your edits in place. Reopen Design mode to edit or undo.
-- Choose **Send design** (:kbd[⌘Enter]) to preview a comment listing all changes since publication. If more than 20 elements differ, undo edits until 20 or fewer remain. The before/after image numbers each change. Dashed boxes and lines show where elements moved from. Removed elements appear only in the before image.
+- Choose **Attach** (:kbd[⌘Enter]) to add a picture and a list of all changes since publication to your message. If more than 20 elements differ, undo edits until 20 or fewer remain. The before/after image numbers each change. Dashed boxes and lines show where elements moved from. Removed elements appear only in the before image.
 - Add an optional note and press :kbd[Enter] to send. Sending or canceling keeps your edits. Confirm **Reset design** to restore the published page and start a new batch.
 
 Only you see your edits. They never save to the drop. Reloading clears them. A new version waits until you send, reset, or choose **See changes**, then loads without your edits.
@@ -179,7 +179,7 @@ Agents read each element's old and new position via `read_drop` and update the m
 
 ### Questions and pull requests {#decisions}
 
-Agents ask review questions via `::poll` in Markdown or `decisions` on other drops. Open questions appear in the **Questions** tab on the review pill (answers reveal after you respond; `decide` records one team decision).
+Agents ask review questions via `::poll` in Markdown or `decisions` on other drops. Open questions appear in **Chat** (answers reveal after you respond; `decide` records one team decision).
 
 Pull request docs using `::pull` show a file tree beside single-file diffs. When a drop links to a GitHub PR and [GitHub reviews are configured](/docs/self-host#github-review), instance admins see a **Review** button on the pill: connect GitHub once, choose **Comment**, **Approve**, or **Request changes**, and submit unsent comments (including diff line comments) as one GitHub review. Multiple drops can link to one PR (each submits its own review; the panel lists sibling drops with pending comments). On a site review with [PR-mapped previews](/docs/sites#create), **Review** targets only the active preview's comments.
 
@@ -208,7 +208,7 @@ Open **Inbox** from the Drops list or document toolbar for `@` mentions, comment
 
 Reply, comment or answer a card's questions in the Inbox and it moves to **Done** a few seconds after you go to another item. Go back to it before then to keep it, or press :kbd[⌘Z] to restore it. A card with several questions waits until you have answered them all, unless you comment on it.
 
-Beside a card, the panel opens on **Chat**. **Details** has its folder, pin and link, who can open it, its width and lifetime, what the drop is, and **Move to Trash**; **Activity** has its versions. Right-click the document for **Share**, **Copy link**, **Marker**, **Rulers and guides** and **Zen mode**. Links, fields and selected text keep the browser's own menu.
+Inbox cards hide the toolbar. Use the top-right button to hide or show the panel. A dot signals unread replies. The panel opens on **Chat**, with **Box**, **Draw**, and **Design** where available. Click a pin to jump to its message. **Details** has its folder, pin and link, who can open it, its width and lifetime, what the drop is, and **Move to Trash**; **Activity** has its versions. Right-click the document for **Comment here**, **Share**, **Copy link**, **Marker**, **Rulers and guides** and **Zen mode**. Links, fields and selected text keep the browser's own menu.
 
 ## Who's here {#presence}
 

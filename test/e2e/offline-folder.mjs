@@ -143,11 +143,8 @@ if (walked) {
     .first()
     .click({ timeout: WAIT })
   check(await shown("Foxtrot", 6), "offline, the folder list opens Foxtrot")
-  const comments = page.locator(`${BAR} [data-usage="comments"]`)
-  check(
-    await until("Foxtrot's comment", async () => (await comments.getAttribute("aria-label")) === "Comments, 1 open"),
-    "offline, Foxtrot shows its comment",
-  )
+  const comments = page.getByRole("button", { name: /^1 comment on the whole page/ })
+  check(await until("Foxtrot's comment", () => comments.isVisible()), "offline, Foxtrot shows its comment")
 }
 check(reached.length === 0, `no API request was answered offline (${reached.length})`)
 

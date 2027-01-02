@@ -25,6 +25,7 @@ function viewer(inbox = false) {
     const live = { opening: ref(false) }, commentsOpen = ref(false), popover = ref(null)
     const notify = { say: (message) => pressed.push(message) }
     const inFolder = { press: (key) => (pressed.push(key), true) }
+    const viewerShortcuts = { v: () => pressed.push("browse"), r: () => pressed.push("box"), c: () => pressed.push("comment") }
     const copyLink = () => pressed.push("copy")
     const focusOption = (key) => (pressed.push("focus " + key), true)
     ${handlers}
@@ -70,7 +71,7 @@ test("Escape leaves Draft mode when the framed page has focus", () => {
 
 test("Share starts on the pill, named, while Draft waits in ⋯", async () => {
   const { PILL_DEFAULT } = await import("../../app/utils/pill-layout.ts")
-  assert.deepEqual(PILL_DEFAULT.bar, ["copy-prompt", "comments", "agent", "share", "done"])
+  assert.deepEqual(PILL_DEFAULT.bar, ["copy-prompt", "comments", "share", "done"])
   assert.deepEqual(PILL_DEFAULT.named, ["comments", "share", "done"])
   assert.match(source, /label: "Share", icon: SHARE_ICONS\[d\.share\], \.\.\.pick\("share"/)
   assert.match(source, /id === "share" \? openShare\(event\)/)
@@ -123,4 +124,17 @@ test("each ⋯ action counts under its own usage id and shows its shortcut", asy
     "Human only": "D",
   }))
     assert.match(menu, new RegExp(`label: "${label}",(?:\\n\\s+(?!label:).*){0,4}\\n\\s+kbds: \\["${key}"\\]`), label)
+})
+
+test("framed R and unselected C use the viewer handlers", () => {
+  const { frameShortcut, pressed } = viewer()
+  assert.equal(frameShortcut("r", "browse"), true)
+  assert.equal(frameShortcut("c", "browse"), true)
+  assert.deepEqual(pressed, ["box", "comment"])
+})
+
+test("V in the frame routes through the viewer Browse shortcut", () => {
+  const { frameShortcut, pressed } = viewer()
+  assert.equal(frameShortcut("v", "comment"), true)
+  assert.deepEqual(pressed, ["browse"])
 })

@@ -2,7 +2,8 @@
 import { CommentTrigger } from "vite-hub/ui"
 
 const on = defineModel<boolean>("on", { required: true })
-defineProps<{
+const { chat = undefined } = defineProps<{
+  chat?: boolean
   hideTrigger?: boolean
   iconOnly?: boolean
   shortcut?: string
@@ -42,7 +43,30 @@ const emit = defineEmits<{ toggle: []; pins: [] }>()
       </button>
     </UiTooltip>
     <UiTooltip
-      v-if="!hideTrigger"
+      v-if="chat !== undefined && !hideTrigger"
+      :disabled="!iconOnly"
+      text="Chat"
+      :kbds="shortcut ? [shortcut] : undefined"
+      :content="{ side: 'top', sideOffset: 8 }"
+    >
+      <button
+        aria-controls="drop-review"
+        :aria-expanded="chat"
+        :aria-keyshortcuts="shortcut"
+        :aria-label="unseen ? `Chat, ${unseen} unread` : 'Chat'"
+        class="relative shrink-0"
+        :data-chosen="chat || undefined"
+        data-review-trigger
+        data-usage="comments"
+        type="button"
+        @click="emit('toggle')"
+      >
+        <Icon name="i-mingcute-chat-1-line" /><span v-if="!iconOnly">Chat</span>
+        <span v-if="unseen" class="size-1.5 rounded-full bg-info" />
+      </button>
+    </UiTooltip>
+    <UiTooltip
+      v-else-if="!hideTrigger"
       :text="on ? 'Stop commenting' : canUseMode ? 'Comment on the page' : 'Show comments'"
       :kbds="shortcut ? [shortcut] : undefined"
       :content="{ side: 'top', sideOffset: 8 }"

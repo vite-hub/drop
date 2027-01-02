@@ -40,7 +40,7 @@ export const OWN_MENU =
   "a[href], input, textarea, select, [contenteditable]:not([contenteditable='false']), video, audio"
 export const PILL_DEFAULT: PillLayout = {
   order: PILL_ACTIONS,
-  bar: ["copy-prompt", "comments", "agent", "share", "done"],
+  bar: ["copy-prompt", "comments", "share", "done"],
   named: ["comments", "share", "done"],
 }
 
@@ -79,20 +79,20 @@ function dropDraftDefault(layout: PillLayout): PillLayout {
   return { ...layout, bar: withoutDraft(layout.bar), named: withoutDraft(layout.named) }
 }
 
-const CHAT_DEFAULT_BAR = "comments,share,done"
+const SIDEBAR_DEFAULT_BAR = "comments,agent,share,done"
 
-function addChatToDefault(layout: PillLayout): PillLayout {
+function dropSidebarDefault(layout: PillLayout): PillLayout {
   if (
-    layout.bar.join() !== CHAT_DEFAULT_BAR ||
-    layout.named.join() !== CHAT_DEFAULT_BAR ||
+    ![SIDEBAR_DEFAULT_BAR, `copy-prompt,${SIDEBAR_DEFAULT_BAR}`].includes(layout.bar.join()) ||
+    layout.named.join() !== PILL_DEFAULT.named.join() ||
     Object.keys(layout.shortcuts ?? {}).length
   )
     return layout
-  return { ...layout, bar: ["comments", "agent", "share", "done"] }
+  return { ...layout, bar: layout.bar.filter((id) => id !== "agent") }
 }
 
 export function currentPill(saved: PillLayout, inbox = false): PillLayout {
-  let layout = addChatToDefault(dropDraftDefault(saved))
+  let layout = dropSidebarDefault(dropDraftDefault(saved))
   if (
     inbox &&
     ((layout.order.join() === ["done", "copy-prompt", ...ORIGINAL_ACTIONS.slice(0, -1)].join() &&

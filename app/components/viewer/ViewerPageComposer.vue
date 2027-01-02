@@ -7,10 +7,14 @@ const {
   label = "Comment on this item",
   placeholder,
   deliver,
+  draft,
+  pin,
 } = defineProps<{
   label?: string
   placeholder?: string
   deliver?: (body: string, files: File[], mentions: string[]) => Promise<Sent<unknown>>
+  draft?: Pick<NonNullable<ReturnType<typeof injectReviewDraft>>, "images" | "mentions" | "scope">
+  pin?: (body: string, files: File[], mentions: string[]) => void
 }>()
 const body = defineModel<string>({ default: "" })
 const emit = defineEmits<{ draftChange: [id: string, pending: boolean] }>()
@@ -18,9 +22,9 @@ const draftId = useId()
 const { addPageComment, people, user, users } = injectDropComments()!
 const fields = injectSiteCommentFields()
 const missing = computed(() => (deliver ? [] : (fields?.missing.value ?? [])))
-const images = useImagePicks()
+const images = draft?.images ?? useImagePicks()
 const files = images.files
-const mentions = ref<string[]>([])
+const mentions = draft?.mentions ?? ref<string[]>([])
 const error = ref<string>()
 const root = useTemplateRef<HTMLElement>("root")
 const empty = computed(() => !body.value.trim() && !files.value.length)
@@ -28,7 +32,7 @@ const sending = ref(0)
 watch(
   () => !empty.value || sending.value > 0,
   (pending) => emit("draftChange", draftId, pending),
-  { flush: "sync" },
+  { flush: "sync", immediate: true },
 )
 onBeforeUnmount(() => emit("draftChange", draftId, false))
 watch(missing, () => (error.value = undefined))
@@ -39,13 +43,15 @@ async function send(sent: CommentComposerSubmit) {
     return
   }
   error.value = undefined
+  if (pin) return pin(sent.body, sent.files, sent.mentions)
+  const scope = draft?.scope.value
   sending.value++
   body.value = ""
   mentions.value = []
   images.clear()
   try {
     const saved = await (deliver ?? addPageComment)(sent.body, sent.files, sent.mentions)
-    if ("value" in saved) return
+    if ("value" in saved || draft?.scope.value !== scope) return
     body.value = [sent.body, body.value].filter(Boolean).join("\n")
     mentions.value = [...new Set([...sent.mentions, ...mentions.value])]
     images.add(sent.files)
@@ -54,7 +60,10 @@ async function send(sent: CommentComposerSubmit) {
     sending.value--
   }
 }
-defineExpose({ focus: () => root.value?.querySelector("textarea")?.focus({ preventScroll: true }) })
+defineExpose({
+  focus: () => root.value?.querySelector("textarea")?.focus({ preventScroll: true }),
+  fail: (reason = "Couldn't send. Try again.") => (error.value = reason),
+})
 </script>
 
 <template>
