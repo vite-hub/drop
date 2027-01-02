@@ -381,8 +381,10 @@ test("a failed acknowledgement restores only previously unread messages", async 
     view.unreadMessages.value = new Set(["first", "other"])
     fetch.mockRejectedValueOnce(new Error("offline"))
     view.markSeen(["first", "read"])
-    assert.deepEqual([...view.unreadMessages.value], ["other"])
+    const pending = view.unreadMessages.value
+    assert.deepEqual([...pending], ["other"])
     await vi.waitFor(() => assert.deepEqual([...view.unreadMessages.value].sort(), ["first", "other"]))
+    assert.notEqual(view.unreadMessages.value, pending, "Chat clears its local acknowledgement cache")
   } finally {
     scope.stop()
   }

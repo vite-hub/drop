@@ -421,15 +421,18 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
   const draftAt = (el) => el ? el.closest("section.drop-draft[data-draft]") : null;
   const wholeArea = (m) => !m.ink && m.ox <= 5 && m.oy <= 5 && m.ow >= 990 && m.oh >= 990;
   let draftThreads = new Map(), pointedDraft = null;
+  function visibleDraftThreads(block) {
+    const threads = draftThreads.get(block) || [];
+    return view.pins ? threads : threads.filter((m) => view.only.has(m.id));
+  }
   function markDrafts() {
     for (const block of document.querySelectorAll("section.drop-draft[data-draft]")) {
-      const all = draftThreads.get(block) || [];
-      const threads = view.pins ? all : all.filter((m) => view.only.has(m.id));
+      const threads = visibleDraftThreads(block);
       block.toggleAttribute("data-draft-picked", block === pointedDraft || Boolean(drawn && drawn.own && drawn.el === block) || threads.some((m) => m.id === opened || m.id === active));
       const button = block.querySelector(":scope > .drop-draft-actions > .drop-draft-thread");
       if (!button) continue;
       const count = threads.reduce((sum, m) => sum + 1 + (m.replies || 0), 0), unread = threads.some((m) => m.unread);
-      const title = threads.length > 1 ? "Choose from " + threads.length + " threads" : count ? "Open the thread" : all.length ? "Comment" : "Start a thread";
+      const title = threads.length > 1 ? "Choose from " + threads.length + " threads" : count ? "Open the thread" : view.pins ? "Start a thread" : "Comment";
       const label = title + (count ? ", " + count + (count === 1 ? " message" : " messages") : "") + (unread ? ", new replies" : "");
       if (button.getAttribute("aria-label") === label) continue;
       button.setAttribute("aria-label", label);
@@ -1323,7 +1326,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     if (!block) return;
     e.preventDefault();
     e.stopPropagation();
-    const threads = draftThreads.get(block) || [];
+    const threads = visibleDraftThreads(block);
     const at = button.getBoundingClientRect(), r = block.getBoundingClientRect();
     const openThread = (thread) => post({ type: "marker", id: thread.id, clientX: at.right, clientY: at.top });
     if (!threads.length) return finishArea(r.left, r.top, r.right, r.bottom, true);

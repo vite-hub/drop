@@ -7,7 +7,7 @@ import { transpileModule } from "typescript"
 
 // Execute the actual viewer handlers with Vue's reactive state, without Nuxt services.
 const source = readFileSync(new URL("../../app/components/DropViewer.vue", import.meta.url), "utf8")
-const hide = source.match(/function hideComments\(\) \{[\s\S]*?\n\}/)[0]
+const hide = source.match(/function hideComments\([^)]*\) \{[\s\S]*?\n\}/)[0]
 const close = source.match(/function closeComments\(\) \{[\s\S]*?\n\}/)[0]
 const show = transpileModule(
   ["showPanel", "showComments"]
@@ -79,13 +79,14 @@ const build = new Function(
   ${source.match(/^watch\(\n  threadTab,[\s\S]*?\n\)/m)[0]}
   ${source.match(/async function toggleAllComments\(\) \{[\s\S]*?\n\}/)[0]}
   ${source.match(/function toggleComments\(\) \{[\s\S]*?\n\}/)[0]}
+  ${source.match(/function escapeEditor\(\) \{[\s\S]*?\n\}/)[0]}
   ${hide}
   ${close}
   ${show}
   ${toggleArea}
   ${select}
   ${shown}
-  return { activeComment, selectionBarShown, commentOnPage, isApp, frameEscape, toggleAllComments, listShown, browse, escape, showPanel, commentMode, tool, commentsOpen, reviewOpen, popover, showSent, overlays, shownWhileHidden, closeComments, showComments, selection, commentOnSelection, toggleCommentArea }
+  return { escapeEditor, threadTab, activeComment, selectionBarShown, commentOnPage, isApp, frameEscape, toggleAllComments, listShown, browse, escape, showPanel, commentMode, tool, commentsOpen, reviewOpen, popover, showSent, overlays, shownWhileHidden, closeComments, showComments, selection, commentOnSelection, toggleCommentArea }
 `,
 )
 const setup = () =>
@@ -280,6 +281,7 @@ test("a sent pin comment leaves focus alone, so Comments' tooltip doesn't open o
       const chatBeside = ref(false), marking = ref(false)
       const reviewDock = ref({ focusTrigger: () => focused.push('Comments') })
       let listBefore = false
+      const threadTab = ref(undefined), panelTab = ref("comments")
       ${hide}
       ${close}
       ${watcher}
@@ -431,4 +433,14 @@ test("picked replies validate the entire message and leave screenshot restoratio
   assert.equal(failed.automaticShot, shot)
   assert.equal(attachShot.mock.calls.length, 1)
   assert.equal(popover.value, null)
+})
+
+test("Escape in the editor dismisses the thread as a reply target", () => {
+  const state = setup()
+  state.popover.value = null
+  state.showPanel("thread:other")
+  assert.equal(state.threadTab.value, "other")
+  state.escapeEditor()
+  assert.equal(state.commentsOpen.value, false)
+  assert.equal(state.threadTab.value, undefined)
 })

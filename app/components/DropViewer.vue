@@ -421,7 +421,8 @@ function toggleChat() {
   if (chatShown.value) closeComments()
   else void showChat()
 }
-function hideComments() {
+function hideComments(keepThread = false) {
+  if (!keepThread && threadTab.value) panelTab.value = "chat"
   if (popover.value?.type === "thread") popover.value = null
   if (chatBeside.value) commentMode.value = false
   commentsOpen.value = false
@@ -432,7 +433,6 @@ function hideComments() {
 function closeComments() {
   hideComments()
   const fromChat = inChat(panelTab.value)
-  if (fromChat) panelTab.value = "chat"
   void nextTick(() => {
     if (docked.value) document.querySelector<HTMLElement>("[data-phone-lip]")?.focus({ preventScroll: true })
     else if (hasComments.value && !fromChat) reviewDock.value?.focusTrigger()
@@ -467,7 +467,7 @@ async function toggleCommentMode() {
 }
 watch(commentMode, (on) => {
   if (on) {
-    if (commentsOpen.value && !chatBeside.value) hideComments()
+    if (commentsOpen.value && !chatBeside.value) hideComments(true)
     shareOpen.value = false
     tool.value = "browse"
   }
@@ -2956,7 +2956,7 @@ watch(shownVersion, (version) => {
   if (version) {
     tool.value = "browse"
     annotations.dismiss()
-    if (phone.value || panelTab.value !== "activity") commentsOpen.value = false
+    if (phone.value || panelTab.value !== "activity") hideComments()
   }
 })
 
@@ -3771,8 +3771,8 @@ watch(seenList, (messages, previous) => {
 function markSeen(messages: string[]) {
   if (!messages.length) return
   const { id, version } = drop.value
-  const unread = unreadMessages.value
-  const removed = messages.filter((message) => unread.delete(message))
+  const removed = messages.filter((message) => unreadMessages.value.has(message))
+  unreadMessages.value = new Set([...unreadMessages.value].filter((message) => !messages.includes(message)))
   void $fetch(`/api/drops/${id}/seen`, { method: "PUT", body: { messages } })
     .then(() => {
       const current = state.drop.data.value
@@ -3780,8 +3780,8 @@ function markSeen(messages: string[]) {
     })
     .catch(() => {
       const current = state.drop.data.value
-      if (current?.id === id && current.version === version && unreadMessages.value === unread)
-        for (const message of removed) unread.add(message)
+      if (current?.id === id && current.version === version && removed.length)
+        unreadMessages.value = new Set([...unreadMessages.value, ...removed])
     })
 }
 const visibleUnseen = computed(() => {
@@ -5038,7 +5038,7 @@ watch(
               :reviewing="listShown && !threadComment && canCommentOnPage"
               :screenshots="screenshots"
               @copy-image="copyCommentImage"
-              @browse="hideComments"
+              @browse="hideComments()"
               @commit="site?.identify($event)"
               @comment="commentOnPage"
               @navigate="navigateSite"

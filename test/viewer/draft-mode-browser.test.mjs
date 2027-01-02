@@ -217,7 +217,12 @@ test("the thread button on a Human only block starts a thread about it, then ope
   await page.evaluate(() => window.toFrame({ type: "view", pins: false }))
   await block.getByRole("button", { name: "Comment", exact: true }).waitFor()
   assert.equal(await block.locator(".drop-draft-thread[data-count], .drop-draft-thread > i").count(), 0)
-  await page.evaluate(() => window.toFrame({ type: "view", pins: true }))
+  await block.getByRole("button", { name: "Comment", exact: true }).click()
+  assert.equal((await nextPost("area", 1)).start, true)
+  await page.evaluate(() => {
+    window.toFrame({ type: "clear-area" })
+    window.toFrame({ type: "view", pins: true })
+  })
   for (const [index, id] of ["about", "another"].entries()) {
     await block.getByRole("button", { name: "Choose from 2 threads" }).click()
     const before = (await posted("marker")).length
