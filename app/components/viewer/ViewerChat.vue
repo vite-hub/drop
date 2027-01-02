@@ -281,6 +281,7 @@ function letGo() {
 defineExpose({
   choose: (index: number, option: number) => polls.get(index)?.choose(option),
   focus: () => composer.value?.focus(),
+  clearReply: () => (replyId.value = undefined),
   fail: (reason?: string) => composer.value?.fail(reason),
   show,
   composing: computed(() => Boolean(editing.value)),

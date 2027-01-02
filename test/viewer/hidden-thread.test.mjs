@@ -67,6 +67,10 @@ const build = new Function(
     if (!frameShortcut(message.key, message.tool)) pressed(message.key, message.tool)
   }
   const finishTyping = async () => true, chatPick = computed(() => popover.value?.type === "new")
+  const annotationsEnabled = ref(true), chatAvailable = ref(true), chatRef = ref(null)
+  const showChat = () => showPanel("chat")
+  ${source.match(/const selectionBarShown = computed\([\s\S]*?\n\)/)[0]}
+  ${source.match(/async function commentOnPage\(\) \{[\s\S]*?\n\}/)[0]}
   let listBefore = false
   ${source.match(/async function toggleAllComments\(\) \{[\s\S]*?\n\}/)[0]}
   ${source.match(/function toggleComments\(\) \{[\s\S]*?\n\}/)[0]}
@@ -76,13 +80,25 @@ const build = new Function(
   ${toggleArea}
   ${select}
   ${shown}
-  return { isApp, frameEscape, toggleAllComments, listShown, browse, escape, showPanel, commentMode, tool, commentsOpen, reviewOpen, popover, showSent, overlays, shownWhileHidden, closeComments, showComments, selection, commentOnSelection, toggleCommentArea }
+  return { selectionBarShown, commentOnPage, isApp, frameEscape, toggleAllComments, listShown, browse, escape, showPanel, commentMode, tool, commentsOpen, reviewOpen, popover, showSent, overlays, shownWhileHidden, closeComments, showComments, selection, commentOnSelection, toggleCommentArea }
 `,
 )
 const setup = () =>
   effectScope().run(() =>
     build(ref, reactive, computed, shallowRef, watch, nextTick, onScopeDispose, createCommentVisibility),
   )
+
+test("selected text can replace a Chat pick and a whole-page comment clears it", async () => {
+  const state = setup()
+  state.showPanel("chat")
+  state.popover.value = { type: "new", pending: { kind: "area" } }
+  state.selection.value = { quote: "new words", rect: { left: 1, bottom: 2 } }
+  assert.equal(state.selectionBarShown.value, true)
+  state.commentOnSelection()
+  assert.equal(state.popover.value.pending.quote, "new words")
+  await state.commentOnPage()
+  assert.equal(state.popover.value, null)
+})
 
 test("Browse closes All comments and preserves pending Chat picks", () => {
   const state = setup()
