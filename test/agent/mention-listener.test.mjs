@@ -203,6 +203,15 @@ test("retrying a partial registration keeps the first target without starting a 
   )
 })
 
+test("disconnecting after a failed connect starts over with a new key", async () => {
+  const drop = simulatedDrop()
+  drop.fail = ({ params }) => params.arguments?.id === "missing" && new Response("", { status: 404 })
+  await assert.rejects(connect(drop, "codex", CODEX, ["--drop", "doc", "--drop", "missing"]), /404/)
+  await assert.rejects(mentions(["disconnect", CODEX]), /is not connected/)
+  const key = await connect(drop, "codex", CODEX, ["--drop", "doc"])
+  assert.notEqual(key, drop.registered[0].key)
+})
+
 test("a session disconnected during harness discovery never starts a turn", async () => {
   const drop = simulatedDrop()
   program("claude", [agents()])

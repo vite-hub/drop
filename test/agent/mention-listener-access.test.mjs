@@ -10,6 +10,7 @@ const { mcpFor } = await import("../../server/mcp/index.ts")
 const { listenerMcp } = await import("../../server/mcp/listener.ts")
 const { default: sessions } = await import("../../server/mcp/tools/agent_mentions.ts")
 const { default: chat } = await import("../../server/mcp/tools/chat.ts")
+const { revokeAgentClient } = await import("../../server/utils/oauth-resources.ts")
 const { default: reply } = await import("../../server/api/comments/[id]/replies.post.ts")
 
 migrate()
@@ -118,6 +119,16 @@ test("disconnecting the agent, or losing the account, ends the listener's access
   delete state.identities.ada
   assert.ok(await refused())
   sql.exec("DELETE FROM oauth_client WHERE id = 'codex'")
+})
+
+test("connecting a disconnected agent again doesn't bring its old listeners back", async () => {
+  await mentioned()
+  const consent = sql.prepare("SELECT client_id, scopes FROM oauth_consent WHERE user_id = 'ada'").get()
+  await revokeAgentClient("ada", consent.client_id)
+  sql
+    .prepare("INSERT INTO oauth_consent (id, client_id, user_id, scopes) VALUES ('again', ?, 'ada', ?)")
+    .run(consent.client_id, consent.scopes)
+  assert.ok(await refused())
 })
 
 test("another account that uses the key doesn't take over its listener", async () => {

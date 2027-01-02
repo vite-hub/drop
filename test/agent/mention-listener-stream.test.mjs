@@ -5,6 +5,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { setTimeout as sleep } from "node:timers/promises"
 import { afterEach, beforeEach, test, vi } from "vite-plus/test"
+import { fileStore } from "../../scripts/inbox.mjs"
 import { listen, newKey, sessionStore } from "../../scripts/mentions.mjs"
 
 const EVENTS = "io.modelcontextprotocol/events"
@@ -37,6 +38,8 @@ const bind = (pair = newKey(), session = SESSION) => {
   store.set({ agent: "codex", session, cwd: root, origin: ORIGIN, key: pair.key })
   return pair.key
 }
+const signIn = () =>
+  fileStore(env).set(ORIGIN, { accessToken: "saved-sign-in", clientId: "client", expiresAt: Date.now() + 60 * MINUTE })
 const until = (check) => vi.waitUntil(check, { timeout: 5000, interval: 5 })
 /** Long enough for the listener to act on what it was sent. */
 const quiet = () => sleep(120)
@@ -102,12 +105,12 @@ function simulatedDrop() {
   drop.fetch = async (url, { headers, body }) => {
     const message = JSON.parse(body)
     const { method, params } = message
-    assert.equal(String(url), `${ORIGIN}/mcp/events`)
-    if (params.arguments)
-      assert.equal(
-        headers.authorization,
-        `Bearer ${store.secret(store.list().find(({ key }) => key === params.arguments.key))}`,
-      )
+    const binding = store.list().find(({ key }) => key === params.arguments?.key)
+    const secret = binding ? store.secret(binding) : undefined
+    if (params.arguments) {
+      assert.equal(String(url), `${ORIGIN}${secret ? "/mcp/events" : "/mcp"}`)
+      assert.equal(headers.authorization, `Bearer ${secret ?? "saved-sign-in"}`)
+    }
     assert.equal(headers["mcp-method"], method)
     assert.equal(headers["mcp-name"], params.name)
     drop.requests.push(message)
@@ -506,13 +509,14 @@ test("a session Drop doesn't know yet, or no longer, is tried again within a min
   await woke(listener, 1)
 })
 
-test("a session an older version connected waits for its new key", async () => {
-  store.set({ ...store.get(SESSION), key: crypto.randomUUID() })
+test("a session an older version connected keeps its key and listens with the saved sign-in", async () => {
+  key = crypto.randomUUID()
+  store.set({ ...store.get(SESSION), key })
   const listener = start()
   await until(() => listener.lines.length === 1)
-  assert.match(listener.lines[0], /older version.+drop-mentions connect/)
+  assert.match(listener.lines[0], /Not signed in/)
   assert.equal(drop.requests.length, 0)
-  key = bind()
+  signIn()
   await opened()
   drop.mention("d1")
   await woke(listener, 1)

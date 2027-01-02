@@ -213,5 +213,5 @@ tail ~/.config/drop/listener/listener.log
 - **You can see a mention, but the session didn't wake.** The listener checks pending items every five minutes. Only you and your teammates can wake it; mentions from anyone else wait until the session lists its mentions.
 - **Drop or the agent fails.** The listener logs the reason once and retries with backoff up to five minutes.
 - **"Drop has no connected agent for this session."** The agent hasn't published or written with this session's key yet, or was disconnected. It wakes again once its agent writes on Drop.
-- **"This session was connected by an older version."** Publish from it again, or run `drop-mentions connect` in it.
+- **"Not signed in. Run: drop-inbox login."** An older version connected this session, and it still listens with your sign-in. Sign in, or run `drop-mentions connect` in it to start over with a new key.
 - **"This Drop does not offer MCP Events yet."** Update your Drop server first.

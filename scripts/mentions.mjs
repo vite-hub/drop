@@ -104,6 +104,9 @@ export function sessionStore(env) {
     async remove(session) {
       rmSync(file(session), { force: true })
       rmSync(secretFile(session), { force: true })
+      const pending = join(folder, "pending")
+      if (existsSync(pending))
+        for (const origin of readdirSync(pending)) rmSync(join(pending, origin, `${session}.json`), { force: true })
       await withLock(lock(session), () => {
         if (!existsSync(file(session))) rmSync(stateFile(session), { force: true })
       })
@@ -497,15 +500,7 @@ async function follow(session, { store, client, discover, wake, log, signal, now
     try {
       binding = store.get(session)
       if (!binding) return
-      const secret = store.secret(binding)
-      if (!secret) {
-        say(
-          "This session was connected by an older version. It reconnects when it publishes, or with: drop-mentions connect",
-        )
-        while (!signal.aborted && bound(binding)) await wait(BUSY_RETRY, signal)
-        continue
-      }
-      const drop = client(new URL(binding.origin), secret)
+      const drop = client(new URL(binding.origin), store.secret(binding))
       if (supported?.origin !== binding.origin)
         supported = { origin: binding.origin, delivery: await discover(binding.origin, drop) }
       delay = await (supported.delivery === "push" ? stream : poll)(binding, drop)
@@ -529,8 +524,12 @@ async function follow(session, { store, client, discover, wake, log, signal, now
 
 const pauseFor = (ms, signal) => sleep(ms, undefined, { signal }).catch(() => {})
 
-export async function listen({ fetch, store, wake, log, signal, now = Date.now, wait = pauseFor }) {
-  const client = (base, secret) => dropClient(base, { path: "/mcp/events", token: () => secret, fetch, signal })
+export async function listen({ env, fetch, store, wake, log, signal, now = Date.now, wait = pauseFor }) {
+  // A session that an older version connected has no secret, and listens with the saved sign-in as before.
+  const client = (base, secret) =>
+    secret
+      ? dropClient(base, { path: "/mcp/events", token: () => secret, fetch, signal })
+      : dropClient(base, { token: signedIn(base, { env, fetch }), fetch, signal })
   const discovering = new Map()
   function discover(origin, drop) {
     if (!discovering.has(origin))
@@ -596,10 +595,8 @@ async function disconnect({ args, env, store, service, out }) {
   const session = args[0] ?? currentSession(env)[1]
   if (args.length > 1 || !UUID.test(session)) throw new UsageError("Usage: drop-mentions disconnect [<session-id>]")
   const connected = Boolean(store.get(session))
-  if (connected) {
-    await store.remove(session)
-    out(`Disconnected ${session}.`)
-  }
+  await store.remove(session)
+  if (connected) out(`Disconnected ${session}.`)
   let removed
   try {
     ;({ removed } = await service.reconcile())
@@ -631,15 +628,18 @@ async function bind({ agent, session, cwd, base, env, store, webhook, manual }) 
     const home = env[HOME_VARIABLE[agent]] || undefined
     const hosted = hostedBy({ agent, session, env, before })
     if (!manual && before && (before.origin !== base.origin || before.agent !== agent)) return undefined
-    const secret = before?.origin === base.origin && store.secret(before)
-    if (!manual && secret) {
+    const here = before?.origin === base.origin ? before : undefined
+    const secret = here && store.secret(here)
+    // Drop files mentions under the key, so an older session keeps its key while its sign-in can still listen.
+    const kept = secret || (here && fileStore(env).get(base.origin))
+    if (!manual && kept) {
       if (before.hosted === hosted) return before
       const moved = { ...before, cwd, home, hosted }
       store.set(moved)
       return moved
     }
     const left = readJson(pending)
-    const pair = secret ? { key: before.key, secret } : left?.secret ? left : newKey()
+    const pair = kept ? { key: here.key, secret } : left?.secret ? left : newKey()
     const { key } = pair
     if (manual?.ids) {
       const { fetch } = manual
@@ -648,7 +648,7 @@ async function bind({ agent, session, cwd, base, env, store, webhook, manual }) 
       for (const id of manual.ids)
         await drop.mentions({ action: "connect", key, agent: { harness: HARNESS[agent] ?? "Agent" }, id })
     }
-    store.saveSecret(session, pair)
+    if (pair.secret) store.saveSecret(session, pair)
     const binding = {
       agent,
       session,
@@ -796,7 +796,7 @@ export async function run(argv, { env = process.env, fetch = globalThis.fetch, s
     }
     case "listen":
       err(`Listening for ${store.list().length} connected sessions. Stop with Ctrl+C.`)
-      return listen({ fetch, store, signal, log, wake: commandWaker({ env, store, fetch }) })
+      return listen({ env, fetch, store, signal, log, wake: commandWaker({ env, store, fetch }) })
     default:
       throw new UsageError(`Unknown command "${command}". Run: drop-mentions help`)
   }
