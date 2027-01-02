@@ -180,8 +180,8 @@ test("the publishing hook ignores other tools, nested sessions and other endpoin
   assert.deepEqual(connected(), [CLAUDE])
   assert.ok(!running())
   fileStore(env).set(ORIGIN, undefined)
-  await assert.rejects(hook("codex"), /drop-inbox login/)
-  assert.deepEqual(connected(), [CLAUDE])
+  await hook("codex")
+  assert.deepEqual(connected().sort(), [CODEX, CLAUDE].sort())
 })
 
 test("the first connection starts one systemd service, and the last disconnection removes all of it", async () => {
@@ -323,18 +323,11 @@ test("a service that cannot be stopped keeps its files, and disconnecting again 
   await assert.rejects(mentions(["disconnect", CODEX]), /is not connected/)
 })
 
-test("without a supported manager or a saved sign-in, the session stays connected and nothing is installed", async () => {
+test("without a supported manager, the session stays connected and nothing is installed", async () => {
   assert.match(await connect("codex", { system: { platform: "win32" } }), /only on Linux with systemd and on macOS/)
   rmSync(at("bin/systemctl"))
   env.PATH = at("bin")
   assert.match(await connect(), /Could not run systemctl: ENOENT/)
-
-  fileStore(env).set(ORIGIN, undefined)
-  env.DROP_TOKEN = "temporary-token"
-  assert.match(await connect(), /did not start: Not signed in\. Run: drop-inbox login/)
-  await assert.rejects(mentions(["autostart", "on"]), /Not signed in/)
-  fileStore(env).set(ORIGIN, { accessToken: "refused", expiresAt: Date.now() + 3_600_000 })
-  assert.match(await connect(), /did not start: Drop refused tools\/call: Sign in again/)
   assert.deepEqual(connected(), [CODEX])
   assert.ok(!existsSync(unit()) && !existsSync(copy()))
 })
@@ -415,28 +408,6 @@ test("a shell without codex keeps its folder through on, off and a failed update
   assert.match(await connect("claude"), /Autostart is off/)
   await mentions(["autostart", "on"])
   assert.ok(!path().includes(at("agents/codex")))
-})
-
-test("with a DROP_TOKEN, the listener starts only when the saved sign-in sees the same registrations", async () => {
-  env.DROP_TOKEN = "temporary-token"
-  const seen = (token, saved) => async (_, init) =>
-    registered(...(init.headers.authorization === "Bearer temporary-token" ? token : saved))
-  for (const [token, saved] of [
-    [["agent:one"], []],
-    [["agent:one", "agent:two"], ["agent:one"]],
-    [[], ["agent:one"]],
-    [[], []],
-  ]) {
-    const said = await connect("codex", { fetch: seen(token, saved) })
-    assert.match(said, /did not start: Could not confirm .+ same account/)
-    assert.match(said, /connect again without DROP_TOKEN/)
-    assert.ok(![...SECRETS, sessionStore(env).get(CODEX).key].some((secret) => said.includes(secret)))
-    assert.deepEqual(changes(), [])
-  }
-  assert.match(await connect("codex", { fetch: seen(["agent:one"], ["agent:two", "agent:one"]) }), /listener wakes it/)
-  await mentions(["disconnect", CODEX])
-  delete env.DROP_TOKEN
-  assert.match(await connect("codex", { fetch: seen([], []) }), /listener wakes it/)
 })
 
 test("the saved PATH keeps every connected agent's program, and changes only when one moves", async () => {

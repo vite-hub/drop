@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { spawn } from "node:child_process"
+import { createHash, randomBytes } from "node:crypto"
 import { once } from "node:events"
 import { existsSync, readdirSync, rmSync, statSync } from "node:fs"
 import { basename, dirname, join, resolve } from "node:path"
@@ -13,7 +14,7 @@ import { mentionService } from "./mention-service.mjs"
 const HELP = `Usage: drop-mentions <command> [options]
 
 Wakes an agent session when someone mentions it or replies to it on Drop.
-Sign in once first: drop-inbox login
+No sign-in needed. Only publish and connect --drop use the one from: drop-inbox login
 
 Commands:
   publish                                 Read MCP publish arguments as JSON from stdin and connect this session
@@ -22,7 +23,6 @@ Commands:
       --drop <id>                         Receive feedback after a browser publish (repeatable)
       --webhook <url>                     Wake it by posting here. For a session inside another app
       --cwd <folder>                      The session's folder (default: this one)
-      --key-stdin                         Read the agentKey the session already uses from stdin
   list                                    The connected sessions
   disconnect [<session-id>]               Stop waking a session and forget its key
   autostart off|on                        Stop the background listener and keep it off, or start it again
@@ -57,6 +57,7 @@ const STARTED = 10_000
 const SERVER_START = 5 * 60_000
 const BUSY_RETRY = 30_000
 const MAX_PAUSE = 5 * 60_000
+const UNKNOWN_RETRY = 60_000
 const REQUEST = 30_000
 const HEARTBEAT = 30_000
 const SETTLE = 250
@@ -65,10 +66,24 @@ const MAX_QUIET = 90_000
 
 const clamp = (ms, min, max) => Math.min(Math.max(Number(ms) || min, min), max)
 
+export function newKey() {
+  const secret = randomBytes(32).toString("hex")
+  const digest = createHash("sha256").update(secret).digest("hex")
+  const parts = [
+    [0, 8],
+    [8, 12],
+    [13, 16],
+    [17, 20],
+    [20, 32],
+  ].map(([from, to]) => digest.slice(from, to))
+  return { secret, key: `${parts[0]}-${parts[1]}-4${parts[2]}-8${parts[3]}-${parts[4]}` }
+}
+
 export function sessionStore(env) {
   const folder = join(dirname(fileStore(env).file), "sessions")
   const file = (session) => join(folder, `${session}.json`)
   const stateFile = (session) => join(folder, "state", `${session}.json`)
+  const secretFile = (session) => join(folder, "secrets", `${session}.json`)
   const lock = (session) => `${file(session)}.lock`
   return {
     file,
@@ -76,6 +91,11 @@ export function sessionStore(env) {
     pendingFile: (session, origin) => join(folder, "pending", encodeURIComponent(origin), `${session}.json`),
     get: (session) => readJson(file(session)),
     set: (binding) => writeJson(file(binding.session), binding),
+    secret({ session, key }) {
+      const saved = readJson(secretFile(session))
+      return saved?.key === key ? saved.secret : undefined
+    },
+    saveSecret: (session, pair) => writeJson(secretFile(session), pair),
     state({ session, origin, key }) {
       const saved = readJson(stateFile(session))
       return saved?.key === key && saved.origin === origin ? saved.state : {}
@@ -83,6 +103,10 @@ export function sessionStore(env) {
     saveState: ({ session, origin, key }, state) => writeJson(stateFile(session), { origin, key, state }),
     async remove(session) {
       rmSync(file(session), { force: true })
+      rmSync(secretFile(session), { force: true })
+      const pending = join(folder, "pending")
+      if (existsSync(pending))
+        for (const origin of readdirSync(pending)) rmSync(join(pending, origin, `${session}.json`), { force: true })
       await withLock(lock(session), () => {
         if (!existsSync(file(session))) rmSync(stateFile(session), { force: true })
       })
@@ -131,15 +155,18 @@ async function* messagesOf(body, signal) {
   }
 }
 
-function dropClient(base, { env, fetch, signal: stop, store = fileStore(env), now = Date.now }) {
-  const token = async () => {
+const signedIn =
+  (base, { env, fetch }) =>
+  async () => {
     if (env.DROP_TOKEN?.trim() && endpoint(env).origin === base.origin) return env.DROP_TOKEN.trim()
-    const saved = await savedToken({ base, fetch, store, now })
+    const saved = await savedToken({ base, fetch, store: fileStore(env), now: Date.now })
     if (!saved) throw new UsageError("Not signed in. Run: drop-inbox login")
     return saved
   }
+
+function dropClient(base, { path = "/mcp", token, fetch, signal: stop }) {
   const send = async (method, params, { id, signal }) =>
-    fetch(new URL("/mcp", base), {
+    fetch(new URL(path, base), {
       method: "POST",
       redirect: "error",
       signal,
@@ -213,6 +240,14 @@ function dropClient(base, { env, fetch, signal: stop, store = fileStore(env), no
       const result = await rpc("tools/call", { name: "agent_mentions", arguments: input })
       if (result.isError) throw new Error(result.content.map((block) => block.text).join(" "))
       return result.structuredContent
+    },
+    async pending(key) {
+      const pending = new Map()
+      for (let cursor = "0", page; ; cursor = page.cursor) {
+        page = await rpc("events/poll", { name: EVENT, arguments: { key, backlog: true }, cursor })
+        for (const { eventId, data } of page.events) pending.set(data.delivery, { ...data, eventId })
+        if (!page.hasMore || page.cursor === cursor) return [...pending.values()]
+      }
     },
     async requireDelivery() {
       const { capabilities } = await rpc("server/discover")
@@ -313,7 +348,7 @@ export function commandWaker({ env, store, fetch = globalThis.fetch, started = S
   }
 }
 
-const ripe = (woken, now) => !woken || (woken.tries < MAX_WAKES && now - woken.at >= LEASE * 2 ** (woken.tries - 1))
+const ripe = ({ tries, at }, now) => tries < MAX_WAKES && now - at >= LEASE * 2 ** (tries - 1)
 async function drain(seen, { drop, key }) {
   for (;;) {
     const page = await drop.rpc("events/poll", { name: EVENT, arguments: { key }, cursor: seen.cursor })
@@ -336,24 +371,14 @@ async function check(binding, state, seen, { drop, wake, full, now, current, mor
   let listedAt
   do {
     listedAt = seen.cursor
-    pending = (await drop.mentions({ key })).pending
+    pending = await drop.pending(key)
     await more?.(seen)
   } while (seen.cursor !== listedAt)
 
-  const eventOf = ({ id, eventId }) => eventId ?? seen.events.get(id)
-  const renewed = (item) => {
-    const last = state.woken?.[item.id]
-    const event = eventOf(item)
-    return Boolean(last && event && event !== last.event && (last.event || now - last.at >= LEASE))
-  }
   const woken = {}
-  for (const item of pending) {
-    const last = state.woken?.[item.id]
-    if (last) woken[item.id] = renewed(item) ? last : { ...last, event: last.event ?? eventOf(item) }
-  }
-  const due = pending.filter(
-    (item) => item.wake !== false && !item.claimed && (renewed(item) || ripe(woken[item.id], now)),
-  )
+  for (const { delivery } of pending) if (state.woken?.[delivery]) woken[delivery] = state.woken[delivery]
+  const again = ({ delivery, eventId }) => woken[delivery]?.event === eventId
+  const due = pending.filter((item) => !item.claimed && (!again(item) || ripe(woken[item.delivery], now)))
   const next = { state: { cursor: seen.cursor, woken }, listed: true }
   if (!due.length) return next
 
@@ -362,13 +387,13 @@ async function check(binding, state, seen, { drop, wake, full, now, current, mor
   if (result.obsolete) return result
   if (result.waiting) return { waiting: result.waiting }
   for (const item of due) {
-    const last = woken[item.id]
-    woken[item.id] = { at: now, tries: renewed(item) ? 1 : (last?.tries ?? 0) + 1, event: eventOf(item) ?? last?.event }
+    const tries = again(item) ? woken[item.delivery].tries + 1 : 1
+    woken[item.delivery] = { at: now, tries, event: item.eventId }
   }
   return { ...next, wokeFor: due.length, note: result.note }
 }
 
-async function follow(session, { store, signIn, client, discover, wake, log, signal, now, wait }) {
+async function follow(session, { store, client, discover, wake, log, signal, now, wait }) {
   let full = true
   let supported
   let failures = 0
@@ -472,33 +497,30 @@ async function follow(session, { store, signIn, client, discover, wake, log, sig
     busyUntil = 0
     let binding
     let delay
-    let signedIn
     try {
       binding = store.get(session)
       if (!binding) return
-      signedIn = signIn(binding.origin)
-      const drop = client(new URL(binding.origin))
+      const secret = store.secret(binding)
+      const drop = client(new URL(binding.origin), secret)
       if (supported?.origin !== binding.origin)
-        supported = { origin: binding.origin, delivery: await discover(binding.origin, signedIn, drop) }
+        supported = {
+          origin: binding.origin,
+          delivery: await discover(`${secret ? "own key" : "sign-in"} ${binding.origin}`, drop),
+        }
       delay = await (supported.delivery === "push" ? stream : poll)(binding, drop)
       if (!delay) continue
     } catch (error) {
       if (signal.aborted) return
       full = true
       if (binding && !bound(binding)) continue
+      const unknown = error?.code === FORBIDDEN
       const text = field(String(error?.message ?? error))
-      say(binding ? text.replaceAll(binding.key, "[key]") : text)
-      if (error?.code === FORBIDDEN) {
-        say(
-          "Drop no longer lets this agent in. Sign in again with: drop-inbox login. With a DROP_TOKEN, restart with a new one",
-        )
-        while (!signal.aborted && bound(binding) && isDeepStrictEqual(signIn(binding.origin), signedIn))
-          await wait(BUSY_RETRY, signal)
-        continue
-      }
-      delay = Math.min(5000 * 2 ** failures++, MAX_PAUSE)
+      if (!unknown) say(binding ? text.replaceAll(binding.key, "[key]") : text)
+      else if (failures > 2)
+        say("Drop has no connected agent for this session. It wakes again once its agent publishes or writes on Drop")
+      delay = Math.min(5000 * 2 ** failures++, unknown ? UNKNOWN_RETRY : MAX_PAUSE)
       if (supported?.delivery === "push") delay *= 1 - Math.random() / 2
-      if (error?.code !== undefined) supported = undefined
+      if (error?.code !== undefined && !unknown) supported = undefined
     }
     await wait(Math.max(delay, busyUntil - now()), signal)
   }
@@ -507,19 +529,20 @@ async function follow(session, { store, signIn, client, discover, wake, log, sig
 const pauseFor = (ms, signal) => sleep(ms, undefined, { signal }).catch(() => {})
 
 export async function listen({ env, fetch, store, wake, log, signal, now = Date.now, wait = pauseFor }) {
-  const client = (base) => dropClient(base, { env, fetch, now, signal })
-  const signIn = (origin) => fileStore(env).get(origin)
+  const client = (base, secret) =>
+    secret
+      ? dropClient(base, { path: "/mcp/events", token: () => secret, fetch, signal })
+      : dropClient(base, { token: signedIn(base, { env, fetch }), fetch, signal })
   const discovering = new Map()
-  function discover(origin, signedIn, drop) {
-    const current = discovering.get(origin)
-    if (current && isDeepStrictEqual(current.signedIn, signedIn)) return current.delivery
-    const delivery = drop.requireDelivery().finally(() => {
-      if (discovering.get(origin)?.delivery === delivery) discovering.delete(origin)
-    })
-    discovering.set(origin, { signedIn, delivery })
-    return delivery
+  function discover(access, drop) {
+    if (!discovering.has(access))
+      discovering.set(
+        access,
+        drop.requireDelivery().finally(() => discovering.delete(access)),
+      )
+    return discovering.get(access)
   }
-  const context = { store, signIn, client, discover, wake, log, signal, now, wait }
+  const context = { store, client, discover, wake, log, signal, now, wait }
   const active = new Map()
   while (!signal.aborted) {
     for (const { session } of store.list())
@@ -543,45 +566,26 @@ function currentSession(env) {
 
 const BY_HAND = "Keep this running to wake it: drop-mentions listen"
 
-async function startListener({ service, env, fetch, base, key }) {
-  const { DROP_TOKEN, ...signedIn } = env
-  const temporary = Boolean(DROP_TOKEN?.trim())
-  const verify = async () => {
-    if (!temporary) return
-    const [mine, saved] = await Promise.all(
-      [env, signedIn].map(async (one) => (await dropClient(base, { env: one, fetch }).mentions({ key })).agents),
-    )
-    if (!mine.length || !mine.every(({ id }) => saved.some((agent) => agent.id === id)))
-      throw new Error("Could not confirm that DROP_TOKEN and the saved sign-in use the same account")
-  }
+async function startListener(service) {
   try {
-    const { state } = await service.reconcile({ verify })
+    const { state } = await service.reconcile({ start: true })
     return state === "on"
       ? "A background listener wakes it, also after you log in again. To stop that: drop-mentions autostart off"
       : `Autostart is off. ${BY_HAND}`
   } catch (error) {
     return [
-      `The background listener did not start: ${field(error.message).replaceAll(key, "[key]")}`,
-      temporary
-        ? "The session stays connected. To start it, connect again without DROP_TOKEN"
-        : "The session stays connected. To try again: drop-mentions autostart on",
+      `The background listener did not start: ${field(error.message)}`,
+      "The session stays connected. To try again: drop-mentions autostart on",
       BY_HAND,
     ].join("\n")
   }
 }
 
-async function autostart({ args, env, store, service, out }) {
+async function autostart({ args, service, out }) {
   const [choice] = args
   if (args.length !== 1 || !["on", "off"].includes(choice))
     throw new UsageError("Usage: drop-mentions autostart off|on")
-  const signIn = fileStore(env)
-  const { state } = await service.reconcile({
-    choice,
-    verify() {
-      if (!store.list().some(({ origin }) => signIn.get(origin)))
-        throw new UsageError("Not signed in. Run: drop-inbox login")
-    },
-  })
+  const { state } = await service.reconcile({ choice, start: true })
   const said = {
     on: "The background listener is running. It starts again when you log in.",
     idle: "Autostart is on. The background listener starts when you connect a session.",
@@ -593,11 +597,12 @@ async function autostart({ args, env, store, service, out }) {
 async function disconnect({ args, env, store, service, out }) {
   const session = args[0] ?? currentSession(env)[1]
   if (args.length > 1 || !UUID.test(session)) throw new UsageError("Usage: drop-mentions disconnect [<session-id>]")
-  const connected = Boolean(store.get(session))
-  if (connected) {
+  const connected = await withLock(`${store.file(session)}.connect.lock`, async () => {
+    const found = Boolean(store.get(session))
     await store.remove(session)
-    out(`Disconnected ${session}.`)
-  }
+    return found
+  })
+  if (connected) out(`Disconnected ${session}.`)
   let removed
   try {
     ;({ removed } = await service.reconcile())
@@ -622,30 +627,33 @@ const unreachable = ({ hosted, webhook, session }, store) =>
     ? `Comments cannot reach this session yet, because it runs inside another app. ${webhookSteps(store.file(session))}`
     : undefined
 
-async function bind({ agent, session, cwd, base, env, store, given, webhook, manual }) {
+async function bind({ agent, session, cwd, base, env, store, webhook, manual }) {
   return withLock(`${store.file(session)}.connect.lock`, async () => {
     const pending = store.pendingFile(session, base.origin)
     const before = store.get(session)
     const home = env[HOME_VARIABLE[agent]] || undefined
     const hosted = hostedBy({ agent, session, env, before })
-    if (!manual && before) {
-      if (before.origin !== base.origin || before.agent !== agent) return undefined
+    if (!manual && before && (before.origin !== base.origin || before.agent !== agent)) return undefined
+    const here = before?.origin === base.origin ? before : undefined
+    const secret = here && store.secret(here)
+    const kept = secret || (here && fileStore(env).get(base.origin))
+    if (!manual && kept) {
       if (before.hosted === hosted) return before
       const moved = { ...before, cwd, home, hosted }
       store.set(moved)
       return moved
     }
-    const key = given ?? (before?.origin === base.origin ? before.key : (readJson(pending)?.key ?? crypto.randomUUID()))
-    if (store.list().some((other) => other.session !== session && other.key === key))
-      throw new UsageError("Another connected session uses this key. Each session needs its own.")
-    if (manual) {
-      const drop = dropClient(base, { env, fetch: manual.fetch })
-      if (manual.ids) writeJson(pending, { key })
-      for (const id of manual.ids ?? [undefined])
-        await drop.mentions(
-          id ? { action: "connect", key, agent: { harness: HARNESS[agent] ?? "Agent" }, id } : { key },
-        )
+    const left = readJson(pending)
+    const pair = kept ? { key: here.key, secret } : left?.secret ? left : newKey()
+    const { key } = pair
+    if (manual?.ids) {
+      const { fetch } = manual
+      const drop = dropClient(base, { token: signedIn(base, { env, fetch }), fetch })
+      writeJson(pending, pair)
+      for (const id of manual.ids)
+        await drop.mentions({ action: "connect", key, agent: { harness: HARNESS[agent] ?? "Agent" }, id })
     }
+    if (pair.secret) store.saveSecret(session, pair)
     const binding = {
       agent,
       session,
@@ -671,7 +679,7 @@ async function publishDrop({ args, env, stdin, store, service, fetch, out, err }
   const binding = await bind({ agent, session, cwd: process.cwd(), base, env, store })
   if (!binding) throw new UsageError("This session is connected to another Drop or harness.")
   const { key } = binding
-  const client = dropClient(base, { env, fetch })
+  const client = dropClient(base, { token: signedIn(base, { env, fetch }), fetch })
   const result = await client.rpc("tools/call", { name: "publish", arguments: { ...input, agentKey: key } })
   if (result.isError)
     throw new Error(
@@ -681,7 +689,7 @@ async function publishDrop({ args, env, stdin, store, service, fetch, out, err }
         .replaceAll(key, "[key]"),
     )
   out(JSON.stringify(result.structuredContent))
-  const listener = await startListener({ service, env, fetch, base, key })
+  const listener = await startListener(service)
   err(unreachable(binding, store) ?? listener)
 }
 
@@ -699,16 +707,12 @@ async function publishHook({ args, env, stdin, store, service, out, err }) {
   const base = endpoint(env)
   const expectedEndpoint = new URL("/mcp", base).href
   if (gateway && input.expectedEndpoint && input.expectedEndpoint !== expectedEndpoint) return
-  const signedIn = () => {
-    if (!fileStore(env).get(base.origin)) throw new Error("Drop cannot wake this session. Run: drop-inbox login")
-  }
-  signedIn()
 
   const own = { ...env, [SESSION_VARIABLE[agent]]: session }
   const binding = await bind({ agent, session, cwd, base, env: own, store })
   if (!binding) return
   try {
-    await service.reconcile({ verify: signedIn })
+    await service.reconcile({ start: true })
   } catch {
     err("Drop could not start the listener. Run: drop-mentions autostart on")
   }
@@ -735,7 +739,7 @@ function webhookUrl(text) {
   return url.href
 }
 
-async function connect({ args, values, env, fetch, stdin, store, service, out }) {
+async function connect({ args, values, env, fetch, store, service, out }) {
   const webhook = values.webhook === undefined ? undefined : webhookUrl(values.webhook)
   const outside = webhook && !Object.values(SESSION_VARIABLE).some((name) => env[name])
   const [agent, session] = args.length ? args : outside ? [APP, crypto.randomUUID()] : currentSession(env)
@@ -746,16 +750,19 @@ async function connect({ args, values, env, fetch, stdin, store, service, out })
     )
   const cwd = resolve(values.cwd ?? ".")
   if (!statSync(cwd, { throwIfNoEntry: false })?.isDirectory()) throw new UsageError(`There is no folder ${cwd}.`)
-  const given = values["key-stdin"] ? ((await stdin?.()) ?? "").trim() : undefined
-  if (given !== undefined && !UUID.test(given)) throw new UsageError("Send the session's agentKey, a UUID, on stdin.")
   const base = endpoint(env)
   const manual = { fetch, ids: values.drop }
-  const binding = await bind({ agent, session, cwd, base, env, store, given, webhook, manual })
-  const listener = await startListener({ service, env, fetch, base, key: binding.key })
+  const binding = await bind({ agent, session, cwd, base, env, store, webhook, manual })
+  const listener = await startListener(service)
   out(
     [
       `Connected ${HARNESS[agent] ?? "app"} session ${session}.`,
       `Its key is in ${store.file(session)}. The session passes it as agentKey to publish, reply, chat and comment, and to no other tool.`,
+      ...(values.drop
+        ? []
+        : [
+            "For a version published in the browser, call Drop's agent_mentions with action connect, this key and the drop's id.",
+          ]),
       unreachable(binding, store) ?? listener,
     ].join("\n"),
   )
@@ -769,7 +776,6 @@ export async function run(argv, { env = process.env, fetch = globalThis.fetch, s
       drop: { type: "string", multiple: true },
       cwd: { type: "string" },
       webhook: { type: "string" },
-      "key-stdin": { type: "boolean" },
       help: { type: "boolean", short: "h" },
     },
   })
@@ -777,7 +783,7 @@ export async function run(argv, { env = process.env, fetch = globalThis.fetch, s
   if (!command || command === "help" || values.help) return void out(HELP)
   const store = sessionStore(env)
   const service = mentionService({ env, sessions: store.list, ...system })
-  if (command === "connect") return connect({ args, values, env, fetch, stdin, store, service, out })
+  if (command === "connect") return connect({ args, values, env, fetch, store, service, out })
   if (Object.keys(values).length) throw new UsageError(`"${command}" takes no options. Run: drop-mentions help`)
   const log = (session, text) => err(`${new Date().toISOString()} ${session.slice(0, 8)} ${text}`)
   switch (command) {
@@ -788,7 +794,7 @@ export async function run(argv, { env = process.env, fetch = globalThis.fetch, s
     case "disconnect":
       return disconnect({ args, env, store, service, out })
     case "autostart":
-      return autostart({ args, env, store, service, out })
+      return autostart({ args, service, out })
     case "list": {
       const lines = store.list().map(({ agent, session, cwd, origin }) => `${agent} ${session}  ${cwd}  ${origin}`)
       return void out(lines.join("\n") || "No sessions are connected.")

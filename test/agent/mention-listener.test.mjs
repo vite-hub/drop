@@ -5,7 +5,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, beforeEach, test } from "vite-plus/test"
 import { withLock } from "../../scripts/inbox.mjs"
-import { commandWaker, listen, run, sessionStore, wakeMessage } from "../../scripts/mentions.mjs"
+import { commandWaker, listen, newKey, run, sessionStore, wakeMessage } from "../../scripts/mentions.mjs"
 
 const EVENTS = "io.modelcontextprotocol/events"
 const ORIGIN = "https://drop.example"
@@ -96,18 +96,18 @@ function simulatedDrop() {
       assert.equal(name, "agent.mentioned")
       const head = String(drop.log.length)
       if (cursor === null) return { events: [], cursor: head, truncated: false, hasMore: false, nextPollMs: 10_000 }
-      const truncated = Number(cursor) < drop.oldest
+      const truncated = cursor !== "0" && Number(cursor) < drop.oldest
       const from = truncated ? drop.log.length : Number(cursor)
       const page = drop.log.slice(from, from + drop.pageSize)
       return {
         events: page
           .map((entry, index) => ({ ...entry, seq: from + index }))
-          .filter((entry) => entry.key === key && drop.pending.has(entry.id))
+          .filter((entry) => entry.key === key && (drop.pending.get(entry.id) ?? { wake: false }).wake !== false)
           .map(({ id, seq }) => ({
             eventId: `${id}:${seq}`,
             name,
             timestamp: new Date(drop.now).toISOString(),
-            data: { delivery: id },
+            data: { delivery: id, ...(drop.pending.get(id).claimed ? { claimed: true } : {}) },
           })),
         cursor: String(from + page.length),
         truncated,
@@ -117,17 +117,19 @@ function simulatedDrop() {
     },
     "tools/call": ({ name, arguments: input }) => {
       assert.equal(name, "agent_mentions")
-      if (input.id) drop.registered.push(input)
-      const pending = [...drop.pending.values()].filter((one) => one.key === input.key)
-      const structuredContent = { agents: [], pending: pending.map(({ id, claimed, wake }) => ({ id, claimed, wake })) }
-      return { content: [{ type: "text", text: "" }], structuredContent }
+      drop.registered.push(input)
+      return { content: [{ type: "text", text: "" }], structuredContent: { agents: [], pending: [] } }
     },
   }
   drop.fetch = async (url, { method, headers, body }) => {
     const message = JSON.parse(body)
-    assert.equal(String(url), `${ORIGIN}/mcp`)
+    const tool = message.method === "tools/call"
+    assert.equal(String(url), `${ORIGIN}/mcp${tool ? "" : "/events"}`)
     assert.equal(method, "POST")
-    assert.equal(headers.authorization, `Bearer ${TOKEN}`)
+    const { arguments: input } = message.params
+    const { session } = store.list().find(({ key }) => key === input?.key) ?? {}
+    if (tool) assert.equal(headers.authorization, `Bearer ${TOKEN}`)
+    else if (session) assert.equal(headers.authorization, `Bearer ${store.secret({ session, key: input.key })}`)
     assert.equal(headers["mcp-method"], message.method)
     assert.equal(headers["mcp-name"], message.params.name)
     const meta = message.params._meta
@@ -201,6 +203,15 @@ test("retrying a partial registration keeps the first target without starting a 
   )
 })
 
+test("disconnecting after a failed connect starts over with a new key", async () => {
+  const drop = simulatedDrop()
+  drop.fail = ({ params }) => params.arguments?.id === "missing" && new Response("", { status: 404 })
+  await assert.rejects(connect(drop, "codex", CODEX, ["--drop", "doc", "--drop", "missing"]), /404/)
+  await assert.rejects(mentions(["disconnect", CODEX]), /is not connected/)
+  const key = await connect(drop, "codex", CODEX, ["--drop", "doc"])
+  assert.notEqual(key, drop.registered[0].key)
+})
+
 test("a session disconnected during harness discovery never starts a turn", async () => {
   const drop = simulatedDrop()
   program("claude", [agents()])
@@ -239,11 +250,16 @@ test("connect registers the session on its drops and keeps the key in a private 
 
   await connect(drop, "claude")
   assert.equal(store.get(CLAUDE).key, key)
-  const own = crypto.randomUUID()
-  await mentions(["connect", "codex", CODEX, "--key-stdin"], { fetch: drop.fetch, stdin: async () => `${own}\n` })
-  assert.equal(store.get(CODEX).key, own)
-  const reuse = mentions(["connect", "claude", CLAUDE, "--key-stdin"], { fetch: drop.fetch, stdin: async () => own })
-  await assert.rejects(reuse, /Each session needs its own/)
+  const { secret } = JSON.parse(readFileSync(join(root, `config/drop/sessions/secrets/${CLAUDE}.json`), "utf8"))
+  assert.ok(!readFileSync(store.file(CLAUDE), "utf8").includes(secret) && !said.includes(secret))
+  assert.equal(statSync(join(root, `config/drop/sessions/secrets/${CLAUDE}.json`)).mode & 0o777, 0o600)
+  store.set({ ...store.get(CLAUDE), key: crypto.randomUUID() })
+  const requests = drop.requests.length
+  await connect(drop, "claude")
+  assert.notEqual(store.get(CLAUDE).key, key)
+  assert.ok(store.secret(store.get(CLAUDE)))
+  await mentions(["connect", "codex", CODEX])
+  assert.equal(drop.requests.length, requests)
   await assert.rejects(mentions(["connect"], { fetch: drop.fetch }), /Name the session/)
   await mentions(["disconnect", CODEX])
   assert.equal(await mentions(["list"]), `claude ${CLAUDE}  ${join(root, "work")}  ${ORIGIN}`)
@@ -291,7 +307,7 @@ test("a mention that arrives while the session's list is read is covered by the 
   const { fetch } = drop
   drop.fetch = async (url, init) => {
     const response = await fetch(url, init)
-    if (init.headers["mcp-method"] === "tools/call" && !drop.pending.has("d2")) drop.mention(key, "d2")
+    if (init.headers["mcp-method"] === "events/poll" && !drop.pending.has("d2")) drop.mention(key, "d2")
     return response
   }
   // Past the five-minute recheck and short of a claim's lease.
@@ -596,7 +612,7 @@ test("a delivery claimed while the list is read, or whose event is repeated, doe
   let late = true
   drop.fetch = async (url, init) => {
     const response = await fetch(url, init)
-    if (init.headers["mcp-method"] === "tools/call" && late) {
+    if (init.headers["mcp-method"] === "events/poll" && late) {
       late = false
       drop.mention(key, "d2", { claimed: true })
     }
@@ -620,7 +636,7 @@ test("a delivery claimed while the list is read, or whose event is repeated, doe
   assert.equal(wakes().length, 2)
 })
 
-test("a mention that may not wake the session waits, and one that becomes visible without an event is found", async () => {
+test("a mention that may not wake the session waits, and is found once it may", async () => {
   program("codex", [running])
   const drop = simulatedDrop()
   const key = await connect(drop)
@@ -634,13 +650,7 @@ test("a mention that may not wake the session waits, and one that becomes visibl
     () => assert.equal(wakes().length, 0),
     allow,
     () => assert.equal(wakes().length, 1),
-    () => {
-      drop.pending.set("restored", { id: "restored", key, claimed: false })
-      drop.now += 6 * MINUTE
-    },
-    nothing,
   ])
-  assert.equal(wakes().length, 2)
 })
 
 test("disconnect takes one session id and never another path", async () => {
@@ -658,7 +668,7 @@ function duringPoll(drop, key, change) {
   const { fetch } = drop
   drop.fetch = async (url, init) => {
     const { method, params } = JSON.parse(init.body)
-    if (method === "tools/call" && params.arguments.key === key && drop.fetch !== fetch) {
+    if (method === "events/poll" && params.arguments.key === key && drop.fetch !== fetch) {
       drop.fetch = fetch
       await change()
     }
@@ -692,11 +702,14 @@ test("connecting with another key during a poll wakes the session only for the n
   const drop = simulatedDrop()
   const old = await connect(drop)
   await listening(drop, [nothing])
-  const key = crypto.randomUUID()
+  const next = newKey()
+  const { key } = next
   drop.mention(key, "new")
   drop.mention(old, "d1")
-  const rebind = () =>
-    mentions(["connect", "codex", CODEX, "--key-stdin"], { fetch: drop.fetch, stdin: async () => key })
+  const rebind = () => {
+    store.saveSecret(CODEX, next)
+    store.set({ ...store.get(CODEX), key })
+  }
   await listening(duringPoll(drop, old, rebind), [nothing])
   assert.equal(wakes().length, 1)
   assert.equal(store.get(CODEX).key, key)

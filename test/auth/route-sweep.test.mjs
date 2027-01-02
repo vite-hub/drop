@@ -67,6 +67,7 @@ const OPEN = {
   "GET /d/x/y.md": "checks the drop's share",
   "GET /mcp": "MCP: checks its OAuth token",
   "* /mcp": "MCP: checks its OAuth token",
+  "* /mcp/events": "mention subscriptions check the session secret and the connected agent's OAuth consent",
   "GET /og/x": "checks the drop's share",
   "GET /review.js": "static script for reviewed sites",
   "GET /review-presence.js": "static script for reviewed sites",
