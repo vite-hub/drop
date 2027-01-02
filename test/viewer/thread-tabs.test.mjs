@@ -108,3 +108,23 @@ test("an Inbox link to another reply refreshes and reveals it in the active thre
   await open()
   assert.deepEqual(revealed, [{ id: "second" }])
 })
+
+test("an area reply without a screenshot keeps the pick instead of sending without context", async () => {
+  const open = { type: "new", pending: { kind: "area" } }
+  const popover = ref(open)
+  const reply = handler("DropViewer.vue", "replyInThread", {
+    popover,
+    threadTab: ref("one"),
+    draftScope: ref("scope"),
+    page: ref("/"),
+    autoShot: ref(null),
+    MAX_COMMENT_IMAGES: 4,
+    annotations: { shotFor: async () => null },
+    send() {},
+    changeLines: () => "",
+    sendToThread: () => assert.fail("sent without the selected area"),
+  })
+  const result = await reply("one", "Move this", [], [])
+  assert.match(result.error, /select the area again/)
+  assert.deepEqual(popover.value, open)
+})

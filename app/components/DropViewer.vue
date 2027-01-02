@@ -382,6 +382,8 @@ async function replyInThread(thread: string, body: string, files: File[], mentio
     .filter(Boolean)
     .join("\n\n")
   const deliver = () => {
+    if (pending.kind === "area" && !screenshot && !pending.quote && !pending.changes)
+      return { error: "Couldn’t attach the selected area. Leave room for a screenshot and select the area again." }
     const sending = sendToThread(
       thread,
       message,
