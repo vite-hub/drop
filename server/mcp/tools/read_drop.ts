@@ -340,7 +340,9 @@ export default defineMcpTool({
             `## In this folder\n${children.map((child) => `${dropLine(child)}${reviewMark(child, event.url.origin)}${child.unseen ? `; ${unseenLine(child.unseen)}` : ""}`).join("\n") || "Nothing yet."}${children.length ? "\nA task with no approval mark isn't approved." : ""}`,
           ]
         : []),
-      ...(meta.href ? [`## Link\nOpens ${inlineText(meta.href)}${drop.note ? `\n${frameUntrusted(drop.note, boundary)}` : ""}`] : []),
+      ...(meta.href
+        ? [`## Link\nOpens ${inlineText(meta.href)}${drop.note ? `\n${frameUntrusted(drop.note, boundary)}` : ""}`]
+        : []),
       `## Versions\n${versions.map((item) => `v${item.version}${item.note ? `: ${inlineText(item.note)}` : ""} (${[item.by, agentLabel(item.agent), sessionLabel(item.agent)].filter(Boolean).map(inlineText).join(" · ")})`).join("\n")}`,
       ...actionSections,
       ...decisionSections,
@@ -556,9 +558,7 @@ function appFiles(files: Record<string, string>, sizes: Record<string, number>, 
   const left = all.filter((path) => !(path in files))
   return [
     `## Files\n${all.map((path) => `- ${inlineText(path)} (${sizes[path]} bytes)`).join("\n")}`,
-    ...Object.entries(files).map(
-      ([path, content]) => `--- ${inlineText(path)}\n${frameUntrusted(content, boundary)}`,
-    ),
+    ...Object.entries(files).map(([path, content]) => `--- ${inlineText(path)}\n${frameUntrusted(content, boundary)}`),
     ...(left.length
       ? [
           `Not shown: ${left.length} binary or large files. Use read_file with this drop's id and an exact path for original bytes, up to 4 MiB per file.`,

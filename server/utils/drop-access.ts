@@ -12,8 +12,7 @@ function decoded(segment: string) {
   }
 }
 
-const NON_SANDBOXED_BLOB =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.(?:md|markdown|pdf)$/i
+const NON_SANDBOXED_BLOB = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.(?:md|markdown|pdf)$/i
 
 export async function checkDropAccess(event: H3Event) {
   if (event.url.pathname.startsWith("/f/")) {

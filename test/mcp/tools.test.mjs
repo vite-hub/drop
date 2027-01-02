@@ -2639,7 +2639,9 @@ test("read_drop leaves a doc's inline figure bytes out of its text and names eac
   assert.match(text, /!\[Figura 2 del PDF\]\(\[inline figure 2: image\/webp, 39 KB, left out\]\)/)
   // A small icon costs less than its placeholder, so it stays.
   assert.ok(text.includes(icon))
-  const framed = text.match(/## Content\n[\s\S]*?<<<drop-content-([0-9a-f]{12})>>>\n([\s\S]*)\n<<<\/drop-content-\1>>>$/)
+  const framed = text.match(
+    /## Content\n[\s\S]*?<<<drop-content-([0-9a-f]{12})>>>\n([\s\S]*)\n<<<\/drop-content-\1>>>$/,
+  )
   assert.ok(framed, "content is wrapped in matching boundary markers")
   assert.equal(read.structuredContent.content, framed[2])
   assert.deepEqual(read.structuredContent.inlineFigures[1], {
