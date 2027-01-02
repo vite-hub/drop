@@ -46,3 +46,8 @@ test("publication removes only the root supersedes from flow and indented mappin
     assert.deepEqual(parseYAML(frontmatterYaml(published)), { title: "Plan", nested: { supersedes: "keep" } })
   }
 })
+
+test("front matter that isn't valid YAML still loses its supersedes line", () => {
+  const source = "---\ntitle: [Plan\nsupersedes: old\n---\n\n# Plan"
+  assert.equal(joinFrontmatter(splitFrontmatter(source).frontmatter, "# Plan"), "---\ntitle: [Plan\n---\n\n# Plan")
+})

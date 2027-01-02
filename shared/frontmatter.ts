@@ -23,7 +23,7 @@ export function publishedFrontmatter(frontmatter: string) {
       return `---\n${stringifyYAML({ ...data })}\n---\n\n`
     }
   } catch {
-    return original
+    return original.replace(/^supersedes:.*\r?\n/m, "")
   }
   return original
 }
