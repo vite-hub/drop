@@ -20,6 +20,7 @@ async function settled<T>(sent: Promise<Sent<T>>) {
 
 function useDropComments(options: {
   source: () => DropComment[]
+  removeComment?: (id: string) => Promise<void>
   page: () => string | undefined
   prepareComment?: () => Promise<void> | undefined
   currentBuild?: () => DropComment["build"]
@@ -123,7 +124,7 @@ function useDropComments(options: {
     },
     async delete({ threadId, messageId }) {
       if (!messageId || state.findComment(threadId)?.messageId === messageId) {
-        await state.removeComment(threadId)
+        await (options.removeComment ?? state.removeComment)(threadId)
         return null
       }
       await state.removeReply(threadId, messageId)

@@ -2634,7 +2634,8 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     const anchor = node?.nodeType === 1 ? node : node?.parentElement;
     if (anchor) anchor.dispatchEvent(new Event("drop:reveal-anchor", { bubbles: true }));
     active = m.id; render();
-    const pinOf = () => (typeof m.id === "string" && (marks.querySelector('[data-slot="comment-mark-pin"][data-id="' + CSS.escape(m.id) + '"]') || bubbles.get(m.id))) || null;
+    const pinOf = () => (typeof m.id === "string" && (marks.querySelector('[data-slot="comment-mark-pin"][data-id="' + CSS.escape(m.id) + '"]') || bubbles.get(m.id)
+      || (draftThreads.get(anchor)?.includes(marker) && anchor))) || null;
     const dot = pinOf();
     pendingFocus = anchor || dot ? null : m;
     if (dot) scrollTo({ top: Math.max(0, dot.getBoundingClientRect().top + scrollY - innerHeight / 3), behavior: "smooth" });

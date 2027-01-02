@@ -198,6 +198,8 @@ test("the thread button on a Human only block starts a thread about it, then ope
   const thread = block.getByRole("button", { name: "Open the thread, 3 messages, new replies" })
   await thread.click()
   assert.equal((await nextPost("marker", 0)).id, "about")
+  await page.evaluate(() => window.toFrame({ type: "focus", id: "about", open: true }))
+  assert.equal((await nextPost("marker", 1)).focused, true)
   assert.equal((await posted("area")).length, 1)
   await page.close()
 })

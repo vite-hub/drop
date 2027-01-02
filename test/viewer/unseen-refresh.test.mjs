@@ -48,10 +48,11 @@ test("opening a pin or linked reply in Chat leaves hidden replies unread", async
       id: "pin",
       messageId: "root",
       version: 1,
-      replies: [{ id: "reply" }, { id: "hidden" }],
+      replies: [{ id: "earlier" }, { id: "reply" }, { id: "hidden" }],
     })
     state.items = [
       { kind: "message", id: "pin", threaded: true },
+      { kind: "message", id: "earlier", threaded: true },
       { kind: "message", id: "reply", thread: "pin" },
     ]
     const show = vi.fn((target) => view.markSeen([target === "pin" ? "root" : target]))
@@ -64,6 +65,8 @@ test("opening a pin or linked reply in Chat leaves hidden replies unread", async
     assert.deepEqual(fetch.mock.calls[0][1].body.messages, ["reply"])
     assert.equal(fetch.mock.calls.filter(([, options]) => options.method === "PUT").length, 1)
     fetch.mockClear()
+    await view.showMessage("earlier")
+    assert.deepEqual(inChat.mock.calls, [["earlier"]])
     await view.showMessage("pin")
     assert.deepEqual(fetch.mock.calls[0][1].body.messages, ["root"])
   } finally {

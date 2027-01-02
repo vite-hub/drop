@@ -359,7 +359,7 @@ test("a failed thread reply restores its attachment only on the page it came fro
       "page",
       "annotations",
       "sendToThread",
-      `const threadTab = { value: "a" }, draftScope = { value: undefined }, autoShot = { value: null }
+      `const MAX_COMMENT_IMAGES = 4, threadTab = { value: "a" }, draftScope = { value: undefined }, autoShot = { value: null }
       const send = () => {}, changeLines = () => "", markedScreenshot = async () => null
       ${reply}
       return replyInThread`,

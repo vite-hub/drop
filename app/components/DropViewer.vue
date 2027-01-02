@@ -42,7 +42,7 @@ import { sitePageUrl } from "#shared/review"
 import { resourceLabel } from "#shared/resources"
 import { SHARE_ICONS } from "#shared/share"
 import type { UiControl } from "#shared/ui-usage"
-import { MAX_MOVE_CHANGES } from "#shared/schemas"
+import { MAX_COMMENT_IMAGES, MAX_MOVE_CHANGES } from "#shared/schemas"
 import { MAX_DRAFT_NOTES } from "#shared/draft-blocks"
 import type { DraftPlace, DraftTarget } from "~/composables/useViewerFrame"
 import type { CommandPaletteItem, DropdownMenuItem } from "~/utils/controls"
@@ -251,7 +251,10 @@ const threads = computed<ChatThread[]>((before) => {
       thread.replies || startedThreads.value.has(thread.id) ? [[thread.id, thread]] : [],
     ),
   )
-  const kept = (before ?? []).flatMap(({ id }) => listed.get(id) ?? [])
+  // Keep the composer mounted between an outbox removal and the refresh with its server ID.
+  const kept = (before ?? []).flatMap(
+    (thread) => listed.get(thread.id) ?? (startedThreads.value.get(thread.id) ? thread : []),
+  )
   for (const { id } of kept) listed.delete(id)
   return [...kept, ...listed.values()]
 })
@@ -312,7 +315,8 @@ async function showThread(id: string, focus = false) {
   if (!chatPick.value || threadTab.value !== id) popover.value = null
   lightbox.value = null
   commentMode.value = false
-  startedThreads.value.set(id, comments.value.find((comment) => comment.id === id)?.requestId)
+  const root = comments.value.find((comment) => comment.id === id)
+  if (root) startedThreads.value.set(id, root.delivery ? root.requestId : undefined)
   await nextTick()
   showPanel(`thread:${id}`)
   await until(() => threadChats.has(id)).toBe(true)
@@ -361,7 +365,7 @@ async function replyInThread(thread: string, body: string, files: File[], mentio
   const scope = draftScope.value
   const from = page.value
   const taken = files.find((file) => file === autoShot.value)
-  const late = taken ? null : annotations.shotFor(shot)
+  const late = taken || files.length >= MAX_COMMENT_IMAGES ? null : annotations.shotFor(shot)
   popover.value = null
   send({ type: "clear-selection" })
   const picture = taken ?? (await late)
@@ -1107,7 +1111,7 @@ async function showMessage(id: string) {
   const thread = comments.value.find((comment) => comment.id === id || comment.replies.some((reply) => reply.id === id))
   if (!thread) return
   const inThread = chatItems({ comments: [thread], decisions: [], askedAt: 0, asker: { name: "" }, owner: false }).some(
-    (item) => item.id === id && item.kind === "message" && (item.thread || item.threaded),
+    (item) => item.id === id && item.kind === "message" && (item.thread || (id === thread.id && item.threaded)),
   )
   if (inThread) await showThread(thread.id)
   else await showChat(false)
@@ -2987,9 +2991,17 @@ async function accept(id: string) {
   await keepFocus()
 }
 
+async function deleteRoot(id: string) {
+  await state.removeComment(id)
+  if (startedThreads.value.get(id) && !state.findComment(id)) {
+    startedThreads.value.delete(id)
+    if (threadTab.value === id) panelTab.value = "chat"
+  }
+}
+
 async function removeComment(id: string) {
   popover.value = null
-  await state.removeComment(id)
+  await deleteRoot(id)
   await keepFocus()
 }
 
@@ -3759,6 +3771,7 @@ provideGitHubComments({
   subject: () => commentSubject(drop.value),
 })
 const { canResolve } = provideDropComments({
+  removeComment: deleteRoot,
   prepareComment: () => (editing.value ? saveForComment() : undefined),
   fields: siteFields,
   source: () => panelComments.value,
@@ -3782,7 +3795,13 @@ watch(comments, (listed) => {
     if (shown === id) panelTab.value = `thread:${landed}`
     if (draft) arrivingDrafts.set(landed, draft)
   }
-  if (shown && threadTab.value === shown && !listed.some((comment) => comment.id === shown)) panelTab.value = "chat"
+  if (
+    shown &&
+    threadTab.value === shown &&
+    !startedThreads.value.get(shown) &&
+    !listed.some((comment) => comment.id === shown)
+  )
+    panelTab.value = "chat"
   const open = popover.value
   if (open?.type !== "thread") return
   const id = landedId(open.id, open.requestId, listed)

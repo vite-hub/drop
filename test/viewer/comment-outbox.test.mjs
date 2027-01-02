@@ -1080,6 +1080,9 @@ test("a thread's tab follows its comment's delivery, and gives way to Chat once 
       arrivingDrafts,
     ),
   )
+  comments.value = []
+  await nextTick()
+  assert.equal(panelTab.value, "thread:pending")
   comments.value = [comment("saved", "Hello", "request")]
   await nextTick()
   assert.equal(panelTab.value, "thread:saved")
