@@ -20,7 +20,6 @@ export function createEditorHandoff(input: () => HTMLTextAreaElement | null, sta
     const field = input()
     const data = event.clipboardData
     if (!field || plainPaste || !data?.getData("text/plain") || data.files.length) return
-    // Browser clipboard access expires when the paste listener returns.
     const clipboard = new DataTransfer()
     for (const type of ["text/plain", "text/html", "vscode-editor-data"]) {
       const value = data.getData(type)

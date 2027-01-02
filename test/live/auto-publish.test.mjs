@@ -191,6 +191,22 @@ test("front matter pasted with a whole file replaces the document's once, then l
   assert.equal(await source((await findDrop(id)).version), "---\t\nname: secretary\n--- \n\n# Edited")
 })
 
+test("pasted resources are validated before publication and merged with existing links", async () => {
+  const { saveResources } = await import("../../server/utils/resources.ts")
+  const existing = { url: "https://example.com/old" }
+  await saveResources({ id }, [existing])
+  const { digest: ifDigest } = await drafts.document.load(room)
+  const paste = (url) =>
+    drafts.document.save(
+      room,
+      { body: "# Pasted", fields: { frontmatter: `---\nresources:\n  - ${url}\n---\n` } },
+      { ifDigest, user: { id: who.userId }, editors: [{ id: who.userId }] },
+    )
+  await assert.rejects(paste("invalid"), /isn't a link/)
+  await paste("https://example.com/new")
+  assert.deepEqual((await findDrop(id)).resources, [existing, { url: "https://example.com/new" }])
+})
+
 test("live publication stores comment positions with each version, including the last save on leave", async () => {
   const { addThread, listComments, readerOf } = await import("../../server/utils/comments.ts")
   const thread = await addThread(await findDrop(id), {
