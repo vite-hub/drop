@@ -72,6 +72,8 @@ async function editorBundle() {
       const firstKeys = document.querySelector("textarea")
       const buffer = createEditorHandoff(() => firstKeys, () => {})
       firstKeys.addEventListener("keydown", buffer.keydown)
+      firstKeys.addEventListener("keyup", buffer.keyup)
+      firstKeys.addEventListener("paste", buffer.paste)
       firstKeys.focus()
       window.navigate = async () => {
         if (await buffer.wait()) window.location.hash = "next"
@@ -143,6 +145,22 @@ test("the editor handles handoff, reconnect and refusal", { timeout: 60000 }, as
     return page
   }
   try {
+    const pasted = await openEditor()
+    await pasted.evaluate(() => {
+      const source = Object.assign(document.createElement("textarea"), { value: "## Plan\n\n- one\n- two" })
+      document.body.append(source)
+      source.select()
+      document.execCommand("copy")
+      source.remove()
+      document.querySelector("textarea").focus()
+    })
+    await pasted.keyboard.press("ControlOrMeta+V")
+    await pasted.evaluate(() => window.sync(true))
+    await pasted.waitForSelector(".ProseMirror h2")
+    assert.equal(await pasted.locator(".ProseMirror h2").textContent(), "Plan")
+    assert.equal(await pasted.locator(".ProseMirror li").count(), 2)
+    assert.equal(await pasted.evaluate(() => window.buffered), "## Plan\n\n- one\n- two")
+    await pasted.close()
     const shared = await openEditor(
       [{ id: "second", kind: "text", quote: "coast", selector: "article > p:nth-of-type(2)", resolved: false }],
       null,

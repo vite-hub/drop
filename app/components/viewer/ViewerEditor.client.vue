@@ -153,9 +153,11 @@ watch(
         emit("focused", false)
         return
       }
-      for (const { text, caret, key } of props.commands) {
+      for (const { text, caret, key, clipboard } of props.commands) {
         insertText(editor, text, caret)
-        applyCommand(editor, key)
+        if (clipboard)
+          editor.view.dispatchEvent(new ClipboardEvent("paste", { clipboardData: clipboard, cancelable: true }))
+        else applyCommand(editor, key)
       }
       const input = props.firstKeys
       if (input) {
@@ -166,7 +168,7 @@ watch(
       editor.view.focus()
     } else if (position === "end") {
       editor.commands.focus(position)
-    } else if (!props.firstKeys?.value && !props.commands.some(({ text }) => text)) {
+    } else if (!props.firstKeys?.value && !props.commands.some(({ text, clipboard }) => text || clipboard)) {
       notify.say("Draft differs from this version. Click where you want to type.")
     }
     emit("focused", typeof position === "number")
