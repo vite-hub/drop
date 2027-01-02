@@ -19,7 +19,8 @@ test("an older missing migration applies to a database with pins", async () => {
   const sessions = entries.find(({ name }) => name === "0071_drop_agent_sessions.sql")
   // Drops the tables 0071 creates, so a database without 0071 lacks it too.
   const sessionsGone = entries.find(({ name }) => name === "0082_drop_agent_sessions_and_feed.sql")
-  assert.ok(handoffs && liveKey && sessions && sessionsGone)
+  const unusedGone = entries.find(({ name }) => name === "0099_drop_unused_columns_and_tables.sql")
+  assert.ok(handoffs && liveKey && sessions && sessionsGone && unusedGone)
   const pins = "SELECT user_id, drop_id, at FROM drop_pins"
   const sends = "SELECT count(*) AS n FROM vitehub_comment_sends"
   const recorded = 'SELECT name FROM "__drizzle_migrations" WHERE name = ?'
@@ -28,7 +29,7 @@ test("an older missing migration applies to a database with pins", async () => {
       'CREATE TABLE "__drizzle_migrations" (id INTEGER PRIMARY KEY, hash TEXT NOT NULL, created_at NUMERIC, name TEXT, applied_at TEXT)',
     )
     for (const entry of entries) {
-      if (entry === handoffs || entry === liveKey || entry === sessions || entry === sessionsGone) continue
+      if ([handoffs, liveKey, sessions, sessionsGone, unusedGone].includes(entry)) continue
       db.exec(entry.sql)
       db.prepare('INSERT INTO "__drizzle_migrations" (hash, created_at, name) VALUES (?, ?, ?)').run(
         createHash("sha256").update(entry.sql).digest("hex"),
