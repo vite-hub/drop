@@ -226,7 +226,7 @@ Drop auto-publishes when you pause: your first edit starts a version and follow-
 
 Agents publish revisions via `publish` with `previous` (drop id, link, or `?v=` link) and a changelog up to 200 characters. Pass `base` (the version you read) so Drop rejects stale overwrites with a conflict instead of clobbering newer edits. Without `base`, the version goes on top of the latest. If two publish at once, one gets a conflict; it reads the latest version and publishes again. For small changes on long Markdown/HTML docs, pass `edits` instead of the full text.
 
-Owners' agents, admins' agents, and Markdown editors can publish versions. Sharing and lifetime carry over unless changed. One URL (`/d/<key>/<slug>`) always opens the latest version; `?v=2` pins a version; old slugs keep working.
+Owners' agents, admins' agents, and Markdown editors can publish versions. Sharing and lifetime carry over unless changed. One URL (`/d/<key>/<slug>`) always opens the latest version; `?v=2` pins a version. The agent picks the slug, a doc you start in Drop takes it from its heading, and old slugs keep working.
 
 **Activity** (:kbd[H]) lists versions newest first with changelogs, publishers, and folded activity lines (same person/agent and version within 30 minutes; click to open or filter threads, **Show all** to clear). Live readers get a "v5 published" notice with **See changes**. Versions include agent model, harness, and reasoning level when supplied; `agent.session` identifiers (`harness`, `thread`, `project`, `worktree`, `branch`) appear in `read_drop` only for the owner and their agents. Click a version to view its diff or copy its pinned link (:kbd[Esc] goes back). Open comments carry over; comments on removed text move under **From earlier versions**.
 

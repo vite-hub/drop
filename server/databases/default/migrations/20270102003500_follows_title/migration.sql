@@ -1,0 +1,1 @@
+ALTER TABLE `drops` ADD `follows_title` integer DEFAULT false NOT NULL;
