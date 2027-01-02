@@ -14,7 +14,7 @@ overrides:
   "@vite-hub/comments>@vite-hub/runtime": 0.17.1
   "@vite-hub/ui>@vite-hub/web-container": 0.17.1
   # Keep Content on the same preset as the app until onmax/comark-ui#720 ships.
-  "@vite-hub/content>comark-ui": https://pkg.pr.new/onmax/comark-ui/comark-ui@2bff21df5bd84d8f5da4cacf3064ebafb1a3483d
+  "@vite-hub/content>comark-ui": https://pkg.pr.new/onmax/comark-ui/comark-ui@83b70fcc1138768c4b298aae6a1e426718a959d1
   # Keep ViteHub auth and the app on one Better Auth type surface.
   better-auth: 1.7.30
   "@better-auth/oauth-provider": 1.7.30

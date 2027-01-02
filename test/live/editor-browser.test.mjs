@@ -147,14 +147,19 @@ test("the editor handles handoff, reconnect and refusal", { timeout: 60000 }, as
   try {
     const pasted = await openEditor()
     await pasted.evaluate(() => {
-      const clipboardData = new DataTransfer()
-      clipboardData.setData("text/plain", "## Plan")
-      document.querySelector("textarea").dispatchEvent(new ClipboardEvent("paste", { clipboardData, cancelable: true }))
-      window.sync(true)
+      const source = Object.assign(document.createElement("textarea"), { value: "## Plan\n\n- one\n- two" })
+      document.body.append(source)
+      source.select()
+      document.execCommand("copy")
+      source.remove()
+      document.querySelector("textarea").focus()
     })
+    await pasted.keyboard.press("ControlOrMeta+V")
+    await pasted.evaluate(() => window.sync(true))
     await pasted.waitForSelector(".ProseMirror h2")
     assert.equal(await pasted.locator(".ProseMirror h2").textContent(), "Plan")
-    assert.equal(await pasted.evaluate(() => window.buffered), "## Plan")
+    assert.equal(await pasted.locator(".ProseMirror li").count(), 2)
+    assert.equal(await pasted.evaluate(() => window.buffered), "## Plan\n\n- one\n- two")
     await pasted.close()
     const shared = await openEditor(
       [{ id: "second", kind: "text", quote: "coast", selector: "article > p:nth-of-type(2)", resolved: false }],
