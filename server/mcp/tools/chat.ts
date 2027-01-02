@@ -64,7 +64,7 @@ export default defineMcpTool({
   ) => {
     const who = await requireIdentity(event)
     const declared = agentMetadata(agent)
-    const { drop } = await findDropOrSite(id, who, event)
+    const { drop } = await findDropOrSite(id, who, event, message ? undefined : since)
     if (!drop || !permissions(drop, who).view) throw new HTTPError({ status: 404, message: `No drop with id ${id}.` })
     const text = message?.trim()
     if (message !== undefined && !text) throw new HTTPError({ status: 400, message: "Write the message." })
