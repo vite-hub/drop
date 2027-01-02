@@ -1,4 +1,4 @@
-const FRONTMATTER = /^---[ \t]*\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/
+const FRONTMATTER = /^---[ \t]*\r?\n(?:[\s\S]*?\r?\n)??---[ \t]*(?:\r?\n|$)/
 
 export function splitFrontmatter(markdown: string) {
   const frontmatter = markdown.match(FRONTMATTER)?.[0] ?? ""

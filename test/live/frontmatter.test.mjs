@@ -14,3 +14,10 @@ test("docs without front matter round-trip unchanged, and front matter left empt
   assert.equal(joinFrontmatter("", "# Plan\n"), "# Plan\n")
   assert.equal(joinFrontmatter("---\nsupersedes: abc\n---\n", "# Plan\n"), "# Plan\n")
 })
+
+test("empty padded front matter leaves the first section and horizontal rule in the body", () => {
+  const section = "# Important\n\n---\n\nEnd"
+  const { frontmatter, body } = splitFrontmatter(`--- \n--- \n\n${section}`)
+  assert.equal(body, section)
+  assert.equal(joinFrontmatter(frontmatter, body), section)
+})
