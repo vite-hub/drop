@@ -48,6 +48,8 @@ test("publication removes only the root supersedes from flow and indented mappin
 })
 
 test("front matter that isn't valid YAML still loses its supersedes line", () => {
-  const source = "---\ntitle: [Plan\nsupersedes: old\n---\n\n# Plan"
-  assert.equal(joinFrontmatter(splitFrontmatter(source).frontmatter, "# Plan"), "---\ntitle: [Plan\n---\n\n# Plan")
+  for (const line of ["supersedes: old", '"supersedes": old', "supersedes : old"]) {
+    const source = `---\ntitle: [Plan\n${line}\n---\n\n# Plan`
+    assert.equal(joinFrontmatter(splitFrontmatter(source).frontmatter, "# Plan"), "---\ntitle: [Plan\n---\n\n# Plan")
+  }
 })
