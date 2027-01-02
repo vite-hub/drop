@@ -10,9 +10,31 @@
 - **Dates** need no library: format with `Intl`. Temporal waits until stable Safari ships it; then load `temporal-polyfill/global` through a dynamic import.
 - **In plain-DOM code**, prefer `popover` with `popovertarget`, `<dialog>` with `showModal()`, `<details>`, and CSS anchor positioning to hand-written Escape, outside-click, focus and placement code. Vue components live in `app/components/ui`. Use ViteHub UI for shared product components, UI SDK for headless controls and Reka UI for positioning and focus in overlays.
 
+## UI rules
+
+Reach for the shared part first (`app/components/ui`, `EmptyState`, `PageShell`), then these values. Colors come from `shared/theme.css` and sizes from Tailwind's scale.
+
+- **Box on a page:** `rounded-lg border border-default`, with `p-4` when it holds content.
+- **Card alone on a screen**, such as sign-in: `rounded-xl border border-default bg-default p-6`.
+- **Floating surface** (menu, popover, dialog): `floatingPanel` in `app/utils/controls.ts`, with its own radius. Menus pad `p-1`.
+- **Menu, select and palette rows:** `menuRow`, beside `floatingPanel`. The highlighted row is where Enter goes, so it looks the same everywhere.
+- **Edges:** `border-default` groups things. `accented` marks a value someone can change: inputs, selects, checkboxes, radios.
+- **Focus:** the rule in `shared/ui.css` draws it, so add no classes. Where a parent clips it, use `outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-inverted`. Text fields darken their border instead.
+- **Disabled:** `opacity-50` and `cursor-not-allowed`.
+- **Rows in a `divide-y` box:** `px-4 py-3` on a page, `px-3 py-2.5` in a dialog, popover or narrow card. Links use `hover:bg-muted`.
+- **Nothing to show:** a whole empty view uses `EmptyState`, which says what to do next. An empty section gets one `text-sm text-muted` sentence and no box.
+- **Small text:** `text-sm` (14 px) for body text and controls, `text-xs` (12 px) for details, `text-2xs` (11 px) only for key hints, initials, pin numbers and `label-mono`. Nothing is smaller, so a circle of 20 px or less shows one initial. Document text keeps its own 15 px.
+- **Section headings:** `label-mono` above a list of things, `text-sm font-medium text-highlighted` above settings someone can change.
+- **Page titles:** `text-lg` or larger is always `font-semibold tracking-tight`.
+- **Icon sizes:** `size-3.5`, `size-4`, `size-5` or `size-6`. Use 3.5 beside 12 px text, 4 beside 14 px.
+- **Link and edit icons:** `arrow-right-up` goes to another site, `external-link` opens what is on screen in a new tab, `arrow-right` moves within Drop, `edit-2` renames, `pencil` edits.
+- **Spacing:** gaps of 1, 1.5, 2, 3, 4 or 6. Form fields `space-y-4`, page sections `mt-8`, page padding from `PageShell`.
+
+The landing page, `DropPreview` and `brainless` draw mock-ups at their own scale, so these rules skip them.
+
 ## ViteHub first
 
-Drop runs on ViteHub. Before writing auth, migrations, storage, realtime, skills, logging, rate limits, deploy or env code, look for the ViteHub built-in in [vitehub.dev/docs](https://vitehub.dev/docs) and in the skill ViteHub ships, `node_modules/vite-hub/dist/console/runtime/public/skills/vitehub/SKILL.md`.
+Drop runs on ViteHub. Before writing auth, migrations, storage, realtime, skills, logging, rate limits, deploy or env code, look for the ViteHub built-in in [vitehub.dev/docs](https://vitehub.dev/docs). Start from [vitehub.dev/llms.txt](https://vitehub.dev/llms.txt), open the raw page for the feature, such as `https://vitehub.dev/raw/docs/blob.md`, and check it against the types in `node_modules/vite-hub/dist`.
 
 - **When ViteHub falls short**, fix it in [vite-hub/vitehub](https://github.com/vite-hub/vitehub) and move Drop onto the fix.
 - **A workaround Drop needs meanwhile** names its issue in a comment, `// Workaround: vite-hub/vitehub#NNNN`, so the next ViteHub bump finds it.

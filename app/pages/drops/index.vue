@@ -167,7 +167,7 @@ function walk(event: KeyboardEvent) {
   const at = order.value.findIndex((drop) => drop.id === selected.value)
   const next = order.value[Math.min(order.value.length - 1, Math.max(0, at === -1 ? 0 : at + step))]!
   if (wide.value) selected.value = next.id
-  list.value?.querySelector<HTMLElement>(`[data-id="${next.id}"] a`)?.focus()
+  warm.focus(event, list.value?.querySelector<HTMLElement>(`[data-id="${next.id}"] a`))
 }
 async function trashOne(drop: DropSummary) {
   if ((await remove(drop)) && selected.value === drop.id) selected.value = null
@@ -207,7 +207,7 @@ async function newTeamFolder() {
                   v-for="item in VIEWS"
                   :key="item.value"
                   :aria-checked="current === item.value && !searching"
-                  class="flex h-7 cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-(--ui-border-inverted)"
+                  class="flex h-7 cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-inverted"
                   :class="
                     current === item.value && !searching
                       ? 'bg-default text-highlighted shadow-[0_0_0_1px_rgb(0_0_0/.05),0_1px_2px_rgb(0_0_0/.08)] dark:shadow-[0_0_0_1px_rgb(255_255_255/.09)]'
@@ -275,7 +275,7 @@ async function newTeamFolder() {
                   <button
                     :aria-checked="layout === item"
                     :aria-label="item === 'grid' ? 'Cards' : 'List'"
-                    class="grid h-7 w-8 cursor-pointer place-items-center rounded-md outline-none focus-visible:ring-2 focus-visible:ring-(--ui-border-inverted)"
+                    class="grid h-7 w-8 cursor-pointer place-items-center rounded-md outline-none focus-visible:ring-2 focus-visible:ring-inverted"
                     :class="
                       layout === item
                         ? 'bg-default text-highlighted shadow-[0_0_0_1px_rgb(0_0_0/.05),0_1px_2px_rgb(0_0_0/.08)] dark:shadow-[0_0_0_1px_rgb(255_255_255/.09)]'
@@ -319,62 +319,38 @@ async function newTeamFolder() {
               </li>
             </ul>
 
-            <div
+            <EmptyState
               v-else-if="showingPinned ? pinnedError : error"
-              class="rounded-lg border border-dashed border-default px-6 py-16 text-center"
-              role="alert"
+              error
+              icon="i-mingcute-warning-line"
+              :title="showingPinned ? `Couldn't load your pins` : `Couldn't load your drops`"
             >
-              <Icon name="i-mingcute-warning-line" class="size-6 text-error" />
-              <p class="mt-3 font-medium text-highlighted">
-                {{ showingPinned ? "Couldn't load your pins" : "Couldn't load your drops" }}
-              </p>
-              <UiButton
-                class="mt-5"
-                label="Try again"
-                variant="outline"
-                @click="showingPinned ? refreshPinned() : refresh()"
-              />
-            </div>
+              <UiButton label="Try again" variant="outline" @click="showingPinned ? refreshPinned() : refresh()" />
+            </EmptyState>
 
-            <div
+            <EmptyState
               v-else-if="place === 'trash' && !trash.length"
-              class="rounded-lg border border-dashed border-default px-6 py-16 text-center"
-            >
-              <Icon name="i-mingcute-delete-2-line" class="size-6 text-dimmed" />
-              <p class="mt-3 font-medium text-highlighted">The Trash is empty</p>
-              <p class="mx-auto mt-1 max-w-sm text-sm text-muted">
-                Deleted and expired drops stay here for {{ TRASH_DAYS }} days, then they're gone for good.
-              </p>
-            </div>
+              :description="`Deleted and expired drops stay here for ${TRASH_DAYS} days, then they're gone for good.`"
+              icon="i-mingcute-delete-2-line"
+              title="The Trash is empty"
+            />
 
-            <div
+            <EmptyState
               v-else-if="place === 'with-me' && !withMe.length"
-              class="rounded-lg border border-dashed border-default px-6 py-16 text-center"
+              :description="
+                team
+                  ? me?.role === 'admin'
+                    ? 'Make one per kind of thing, like meeting notes. Agents file drops by its description.'
+                    : 'Folders your admins make, and what teammates drop for the team, show up here.'
+                  : 'Public links you open while signed in show up here.'
+              "
+              :icon="team ? 'i-mingcute-group-2-line' : 'i-mingcute-folder-open-line'"
+              :title="team ? 'No team folders yet' : 'Nothing shared with you yet'"
             >
-              <Icon
-                :name="team ? 'i-mingcute-group-2-line' : 'i-mingcute-folder-open-line'"
-                class="size-6 text-dimmed"
-              />
-              <p class="mt-3 font-medium text-highlighted">
-                {{ team ? "No team folders yet" : "Nothing shared with you yet" }}
-              </p>
-              <p class="mx-auto mt-1 max-w-sm text-sm text-pretty text-muted">
-                {{
-                  team
-                    ? me?.role === "admin"
-                      ? "Make one per kind of thing, like meeting notes. Agents file drops by its description."
-                      : "Folders your admins make, and what teammates drop for the team, show up here."
-                    : "Public links you open while signed in show up here."
-                }}
-              </p>
-              <UiButton
-                v-if="team && me?.role === 'admin'"
-                class="mt-5"
-                icon="i-mingcute-new-folder-line"
-                label="New team folder"
-                @click="newTeamFolder"
-              />
-            </div>
+              <template v-if="team && me?.role === 'admin'" #default>
+                <UiButton icon="i-mingcute-new-folder-line" label="New team folder" @click="newTeamFolder" />
+              </template>
+            </EmptyState>
 
             <GetStarted
               v-else-if="!place && !searching && !showingPinned && !drops.length && !getStartedHidden && !uploading"
@@ -383,32 +359,25 @@ async function newTeamFolder() {
               @upload="openPicker()"
             />
 
-            <div
+            <EmptyState
               v-else-if="!place && !searching && !showingPinned && !drops.length && !uploading"
-              class="rounded-lg border border-dashed border-default px-6 py-16 text-center"
+              description="Plans, specs, and small apps from your agents land here. You can drop a file on this page too."
+              icon="i-mingcute-layers-line"
+              title="Nothing dropped yet"
             >
-              <Icon name="i-mingcute-layers-line" class="size-6 text-dimmed" />
-              <p class="mt-3 font-medium text-highlighted">Nothing dropped yet</p>
-              <p class="mx-auto mt-1 max-w-sm text-sm text-muted">
-                Plans, specs, and small apps from your agents land here. You can drop a file on this page too.
-              </p>
-              <div class="mt-5 flex justify-center gap-2">
-                <UiButton label="Connect an agent" to="/agents" />
-                <UiButton icon="i-mingcute-upload-2-line" label="Upload" variant="outline" @click="openPicker()" />
-              </div>
-            </div>
+              <UiButton label="Connect an agent" to="/agents" />
+              <UiButton icon="i-mingcute-upload-2-line" label="Upload" variant="outline" @click="openPicker()" />
+            </EmptyState>
 
-            <div
+            <EmptyState
               v-else-if="showingPinned && pinnedStatus === 'success' && !pinned.length && !showsUploads"
-              class="mb-8 rounded-lg border border-dashed border-default px-6 py-16 text-center"
+              class="mb-8"
+              description="Pin a drop from a card's menu, its page, or ⌘K."
+              icon="i-mingcute-pin-line"
+              title="Nothing pinned yet"
             >
-              <Icon name="i-mingcute-pin-line" class="size-6 text-dimmed" />
-              <p class="mt-3 font-medium text-highlighted">Nothing pinned yet</p>
-              <p class="mx-auto mt-1 max-w-sm text-sm text-pretty text-muted">
-                Pin a drop from a card's menu, its page, or ⌘K.
-              </p>
-              <UiButton class="mt-5" label="See recent drops" variant="outline" @click="show('recent')" />
-            </div>
+              <UiButton label="See recent drops" variant="outline" @click="show('recent')" />
+            </EmptyState>
 
             <p v-else-if="!visible.length && !showsUploads" class="py-16 text-center text-sm text-muted">
               {{ searching && searchStatus === "pending" ? "Searching…" : "No drops match." }}
@@ -442,6 +411,7 @@ async function newTeamFolder() {
               ref="list"
               @focusin="warm.focusin"
               @keydown="walk"
+              @keyup="warm.keyup"
               @pointerdown="warm.pointerdown"
               @pointerleave="warm.pointerleave"
               @pointerover="warm.pointerover"

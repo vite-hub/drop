@@ -3,6 +3,7 @@ import { feedbackThreadNumber, feedbackThreads, lastMessage } from "#shared/feed
 import { agentLabel, sessionLabel } from "#shared/agent"
 import { MAX_FILE_BYTES } from "#shared/quotas"
 import { tally } from "#shared/poll-results"
+import { toolInput } from "../input"
 import { toStandardJsonSchema } from "@valibot/to-json-schema"
 import { HTTPError } from "vite-hub/server"
 import { defineMcpTool } from "nitro-mcp-toolkit"
@@ -139,7 +140,7 @@ export default defineMcpTool({
     "Use this first to resolve or answer comments. Read content, version history, threads, errors and guidance by ID, link or reviewed URL. Owners see page buttons. Use read_file for bytes.",
   annotations: { readOnlyHint: true },
   inputSchema: toStandardJsonSchema(
-    v.object({
+    toolInput({
       id: v.pipe(
         v.string(),
         v.description(

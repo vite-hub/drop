@@ -1,5 +1,6 @@
 import tailwindcss from "@tailwindcss/vite"
-import { existsSync, readFileSync } from "node:fs"
+import { cpSync, existsSync, readFileSync, realpathSync } from "node:fs"
+import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { readForgeBuild } from "@vite-hub/forge/build/node"
 import evlog from "evlog/nitro/v3"
@@ -225,6 +226,8 @@ export default defineNuxtConfig({
           testSignin: env.boolean({ source: env.source("DROP_TEST_SIGNIN"), default: false }),
           shareApproval: env.boolean({ source: env.source("DROP_SHARE_APPROVAL"), default: false }),
           abuseEmail: env({ source: env.source("DROP_ABUSE_EMAIL"), default: "" }),
+          homeLinkLabel: env({ source: env.source("DROP_HOME_LINK_LABEL"), default: "" }),
+          homeLinkUrl: env({ source: env.source("DROP_HOME_LINK_URL"), default: "" }),
           expiryDays: env.number({ source: env.source("DROP_EXPIRY_DAYS"), default: DEFAULT_EXPIRY_DAYS }),
           customExpiry: env.boolean({ source: env.source("DROP_CUSTOM_EXPIRY"), default: true }),
           contentOrigin: env({ source: env.source("DROP_CONTENT_ORIGIN"), default: "" }),
@@ -475,6 +478,14 @@ export default defineNuxtConfig({
     },
     "nitro:build:before": async (nitro) => {
       if (!nitro.options.dev) await packMentions(mentionPackage)
+      nitro.hooks.hook("compiled", () => {
+        const modules = join(nitro.options.output.serverDir, "node_modules")
+        if (!existsSync(modules)) return
+        cpSync(join(dirname(realpathSync("node_modules/mdream")), "@mdream"), join(modules, "@mdream"), {
+          recursive: true,
+          dereference: true,
+        })
+      })
     },
   },
 })

@@ -24,6 +24,7 @@ import type {
   DropApproval,
   DropAttachment,
   DropCrumb,
+  DiffDetail,
   DropDetail,
   DropQuiz,
   DropGalleryItem,
@@ -60,7 +61,7 @@ import {
   withAncestors,
 } from "../nodes"
 import { modeFor, shareNow, sharePolicy } from "../share"
-import { searchDrops, searchWords } from "../search"
+import { searchDrops, searchTerms } from "../search"
 import { resourcesOf } from "../resources"
 import { labelsOf } from "../labels"
 import { decisionsOf, picksOf } from "../decisions"
@@ -287,9 +288,14 @@ type Moment = typeof drops.updatedAt | typeof drops.placedAt
 const newest = (where: SQL | undefined, limit: number, by: Moment = drops.updatedAt) =>
   db.select().from(drops).where(where).orderBy(desc(by)).limit(limit)
 
-async function dropsMatching(where: SQL | undefined, words: string[], limit: number, by?: Moment) {
-  if (!words.length) return { rows: await newest(where, limit, by), snippets: undefined }
-  const found = await searchDrops(where, words, limit)
+async function dropsMatching(
+  where: SQL | undefined,
+  terms: ReturnType<typeof searchTerms>,
+  limit: number,
+  by?: Moment,
+) {
+  if (!terms.words.length) return { rows: await newest(where, limit, by), snippets: undefined }
+  const found = await searchDrops(where, terms, limit)
   return { rows: found.map((item) => item.drop), snippets: new Map(found.map((item) => [item.drop.id, item.snippet])) }
 }
 
@@ -373,12 +379,12 @@ export async function listDrops(
     const summaries = await summarize(listed, days, appListing(who.userId, options.appPaths))
     return summaries.sort((a, b) => b.trashedAt! - a.trashedAt!)
   }
-  const words = searchWords(options.query)
-  const deep = words.length > 0 || Boolean(options.kinds?.length)
+  const terms = searchTerms(options.query)
+  const deep = terms.words.length > 0 || Boolean(options.kinds?.length)
   const scope = deep
     ? and(listedNode, ofKinds(options.kinds))
     : and(isNull(drops.parentId), eq(drops.teamFolder, false))
-  const found = await dropsMatching(and(owned, scope, not(inTrash(days))), words, options.limit ?? 500)
+  const found = await dropsMatching(and(owned, scope, not(inTrash(days))), terms, options.limit ?? 500)
   const rows = (await resolveRows(found.rows, days)).filter((row) => !row.expired)
   return summarize(rows, days, { ...appListing(who.userId, options.appPaths), path: deep, snippets: found.snippets })
 }
@@ -391,13 +397,19 @@ export async function listTree(who: Identity, event?: H3Event, open?: string, ap
     eq(drops.teamFolder, false),
     not(inTrash(days)),
   )
-  const recent = db.select({ id: drops.id }).from(drops).where(roots).orderBy(desc(drops.updatedAt)).limit(TREE_ROWS)
-  const [found, [summary]] = await db.batch([
-    open
-      ? newest(and(roots, or(inArray(drops.id, recent), eq(drops.id, open))), TREE_ROWS + 1)
-      : newest(roots, TREE_ROWS),
+  const [found, [summary], opened] = await db.batch([
+    newest(roots, TREE_ROWS),
     db.select({ total: count() }).from(drops).where(roots),
+    ...(open
+      ? [
+          db
+            .select()
+            .from(drops)
+            .where(and(eq(drops.id, open), roots)),
+        ]
+      : []),
   ])
+  if (opened?.[0] && !found.some((row) => row.id === open)) found.push(opened[0])
   const rows = await resolveRows(found, days)
   return { drops: await summarize(rows, days, appListing(who.userId, appPaths)), total: summary!.total }
 }
@@ -408,13 +420,13 @@ export async function listFolder(
   options: { appPaths?: AppPaths; query?: string; kinds?: DropKind[]; who?: Identity | null; limit?: number } = {},
 ): Promise<DropSummary[]> {
   const { days } = expiryPolicy(event)
-  const words = searchWords(options.query)
-  const deep = words.length > 0 || Boolean(options.kinds?.length)
+  const terms = searchTerms(options.query)
+  const deep = terms.words.length > 0 || Boolean(options.kinds?.length)
   const inside = deep ? inArray(drops.parentId, foldersUnder(folder.id)) : eq(drops.parentId, folder.id)
   const owned = folder.teamFolder ? undefined : eq(drops.ownerId, folder.ownerId)
   const found = await dropsMatching(
     and(owned, inside, ofKinds(options.kinds), isNull(drops.trashedAt)),
-    words,
+    terms,
     Math.min(options.limit ?? 500, deep ? 200 : 500),
     deep ? undefined : drops.placedAt,
   )
@@ -877,8 +889,14 @@ export async function setApproval(drop: DropRow, who: Identity, approved: boolea
 export async function listFolders(who: Identity, event?: H3Event): Promise<DropSummary[]> {
   const { days } = expiryPolicy(event)
   const mine = and(eq(drops.ownerId, who.userId), eq(drops.teamFolder, false))
+  const hasTeams = sharePolicy(event).mode === "team" || Object.keys(who.teams ?? {}).length > 0
   const rows = await resolveRows(
-    await newest(and(eq(drops.kind, "folder"), or(mine, teamFolderSql(`"drops"`, who, event))), 500),
+    await db
+      .select()
+      .from(drops)
+      .where(and(eq(drops.kind, "folder"), hasTeams ? or(mine, teamFolderSql(`"drops"`, who, event)) : mine))
+      .orderBy(desc(drops.updatedAt), sql`"drops".rowid`)
+      .limit(500),
     days,
   )
   return summarize(
@@ -1023,7 +1041,7 @@ export async function setPinned(dropId: string, who: Identity, pinned: boolean) 
 
 async function searchShared(
   who: Identity,
-  words: string[],
+  terms: ReturnType<typeof searchTerms>,
   kinds: DropKind[],
   limit: number,
   event?: H3Event,
@@ -1048,7 +1066,7 @@ async function searchShared(
       or(reachable(`"drops"`), inArray(drops.parentId, openFolders)),
       sql`EXISTS (SELECT 1 FROM user u WHERE u.id = ${drops.ownerId} AND coalesce(u.banned, 0) = 0)`,
     ),
-    words,
+    terms,
     limit,
   )
   const { days } = expiryPolicy(event)
@@ -1084,11 +1102,11 @@ export async function searchEverything(
   options: { kinds?: DropKind[]; limit?: number } = {},
 ): Promise<DropSummary[]> {
   const { kinds = [], limit = 30 } = options
-  const words = searchWords(query)
-  if (!words.length && !kinds.length) return []
+  const terms = searchTerms(query)
+  if (!terms.words.length && !kinds.length) return []
   const [own, shared] = await Promise.all([
     listDrops(who, event, { query, kinds, limit }),
-    searchShared(who, words, kinds, limit, event),
+    searchShared(who, terms, kinds, limit, event),
   ])
   return [...own, ...shared]
 }
@@ -1205,6 +1223,7 @@ async function ownerProfileOf(id: string) {
 
 export interface DropDetailOptions {
   omitContent?: boolean
+  omitExcerpt?: boolean
 }
 
 export async function dropDetail(
@@ -1355,6 +1374,27 @@ function onlyShown(quiz: DropQuiz, html: string): DropQuiz {
   return { ...quiz, answers: Object.fromEntries(Object.entries(quiz.answers).filter(([id]) => shown.has(id))) }
 }
 
+const rawFileUrl = (key: string, origin: string) => new URL(`/f/${key}?raw`, origin).href
+
+export async function diffDetail(
+  { kind, version, filename, size, blobKey }: DropRow,
+  origin: string,
+): Promise<DiffDetail> {
+  const detail: DiffDetail = { kind, version, filename, size }
+  if (blobKey && kind !== "app") {
+    detail.url = rawFileUrl(blobKey, origin)
+    if (TEXT_KINDS.has(kind)) detail.content = await readText(blobKey)
+  }
+  return detail
+}
+
+export async function embedDetail({ kind, title, filename, blobKey }: DropRow, origin: string) {
+  const detail = { kind, title, filename }
+  if (blobKey && kind === "html") return { ...detail, content: await readText(blobKey) }
+  if (blobKey && (kind === "image" || kind === "file")) return { ...detail, url: rawFileUrl(blobKey, origin) }
+  return detail
+}
+
 async function bodyOf(
   row: DropRow,
   who: Identity | null,
@@ -1412,8 +1452,12 @@ async function bodyOf(
       if (sheets.SPREADSHEET_EXTENSIONS.has(extension) && row.size <= MAX_FILE_BYTES)
         detail.html = await sheets.renderSpreadsheetCached(key, extension, () => readBytes(key), event)
     }
-    detail.url = new URL(`/f/${row.blobKey}?raw`, origin).href
+    detail.url =
+      row.kind === "board"
+        ? `${origin}/api/drops/${row.id}/board?raw&v=${row.version}`
+        : rawFileUrl(row.blobKey, origin)
   }
+  if (options.omitExcerpt) return detail
   if (cachedExcerpt === undefined) {
     const { dropExcerpt } = await import("../og")
     detail.excerpt = await dropExcerpt(row, detail.content)
@@ -1427,9 +1471,12 @@ export async function draftBody(
   origin: string,
   event?: H3Event,
 ) {
-  const [{ renderMarkdownBody, withDocProperties }, { absoluteFavicons }, { attachedImages, linkImages }] =
-    await Promise.all([import("../markdown-document"), import("../favicons"), import("../doc-images")])
-  const { markdown } = await linkImages(draft.markdown, await attachedImages(row, origin))
+  const [{ renderMarkdownBody, withDocProperties }, { absoluteFavicons }, { linkImages }] = await Promise.all([
+    import("../markdown-document"),
+    import("../favicons"),
+    import("../doc-images"),
+  ])
+  const { markdown } = await linkImages(draft.markdown, row, origin)
   const [rendered, labels] = await Promise.all([
     renderMarkdownBody(markdown, `previews/${row.id}.json`, event),
     labelsOf([row]),
@@ -1447,7 +1494,7 @@ function linkedSourceFolder(row: DropRow, who: Identity | null, days: number) {
   if (parent && parent.id === row.parentId) return { id: parent.id, title: parent.title }
 }
 
-function openableAncestors(row: DropRow, who: Identity | null, days: number): DropCrumb[] {
+export function openableAncestors(row: DropRow, who: Identity | null, days: number): DropCrumb[] {
   const above = row.ancestors ?? []
   return above
     .filter(

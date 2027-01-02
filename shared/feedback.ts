@@ -110,20 +110,16 @@ export function waitingForAnswer(comments: DropComment[], { me }: { me: string }
     .sort((a, b) => a.n - b.n)
 }
 
-export function commentPrompt(url: string, { n, mark }: WaitingThread) {
+export function commentPrompt(url: string, { n }: WaitingThread) {
   const link = new URL(url)
   link.searchParams.set("comment", String(n))
-  return `${mark === "ask" ? "Resolve only my comment" : "Answer only comment"} #${n} on ${link.href}`
+  return link.href
 }
 
-export function feedbackPrompt(url: string, comments: WaitingThread[], errors = 0) {
+export function feedbackPrompt(url: string, comments: WaitingThread[]) {
   const link = new URL(url)
   link.searchParams.set("threads", comments.map(({ n }) => n).join(","))
-  if (!comments.length) return `Fix the page errors on ${link.href}`
-  const mine = comments.some((comment) => comment.mark === "ask")
-  const others = comments.some((comment) => comment.mark === "quote")
-  const action = mine ? `Resolve my comments${others ? " and answer the others" : ""}` : "Answer the open comments"
-  return `${action}${errors ? " and fix the page errors" : ""} on ${link.href}`
+  return link.href
 }
 
 export function invitePrompt(url: string, { own, connected }: { own: boolean; connected: boolean }) {

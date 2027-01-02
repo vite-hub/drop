@@ -4,6 +4,7 @@ import { H3Event } from "vite-hub/server"
 import { mcpClient, toolResult } from "../mcp/client.mjs"
 import { sql, state, migrate, reset, insertDrop, who, objects, queries } from "../cost/harness.mjs"
 const { findDrop, listDrops, listSharedWithMe, permissions, toSummary } = await import("../../server/utils/drops.ts")
+const { uniqueSlug } = await import("../../server/utils/nodes.ts")
 const { updateDrop } = await import("../../server/utils/drop-update.ts")
 const { recordVisit } = await import("../../server/utils/expiry.ts")
 const { getUsage } = await import("../../server/utils/quotas.ts")
@@ -257,6 +258,18 @@ test("folders nest eight levels deep and never inside themselves", async () => {
   // Someone else's folder takes none of your drops.
   insertDrop("theirs", { kind: "folder", owner_id: "someone", blob_key: null, visibility: "private" })
   assert.match((await call(updateTool, { id: tall.id, folder: "theirs" })).message, /No folder you can add to/)
+})
+
+test("a crowded folder finds the first free slug without a round trip per ten names", async () => {
+  insertDrop("dir", { kind: "folder" })
+  for (let n = 1; n <= 500; n++) insertDrop(`doc-${n}`, { parent_id: "dir", slug: n === 1 ? "notes" : `notes-${n}` })
+
+  const start = queries.length
+  assert.equal(await uniqueSlug("dir", "notes"), "notes-501")
+  assert.ok(queries.length - start <= 2)
+  assert.equal(await uniqueSlug("dir", "notes", "doc-212"), "notes-212")
+  sql.prepare("UPDATE drops SET trashed_at = 1 WHERE id = 'doc-101'").run()
+  assert.equal(await uniqueSlug("dir", "notes"), "notes-101")
 })
 
 test("slugs are unique among a folder's drops, like file names", async () => {

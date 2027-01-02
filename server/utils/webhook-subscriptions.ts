@@ -3,8 +3,7 @@ import * as v from "valibot"
 import { db } from "vite-hub/database"
 import { listMemberDeliveries } from "vite-hub/webhooks"
 import type { MemberAuthorization, MemberAuthorizeRequest } from "vite-hub/webhooks"
-import { type ListWebhookDeliveriesOptions, webhookDeliveries } from "vite-hub/webhooks/database"
-import { listWebhookDeliveries } from "vite-hub/webhooks/runtime"
+import { webhookDeliveries } from "vite-hub/webhooks/database"
 import { webhookSends, webhooks } from "../databases/default/index"
 import { WEBHOOK_EVENTS, WEBHOOK_LIMITS } from "#shared/webhooks"
 import type { ActivityEvent } from "#shared/webhooks"
@@ -71,28 +70,13 @@ export async function authorizeMemberRequest(request: MemberAuthorizeRequest): P
 type Activation = Awaited<ReturnType<typeof matchingWebhooks>>[number]
 
 async function hasBacklog({ endpointId, activatedAt }: Activation) {
-  const cutoff = Date.now() - WEBHOOK_LIMITS.backlogMs
-  let before: ListWebhookDeliveriesOptions["before"]
-  let count = 0
-  while (count < WEBHOOK_LIMITS.queued) {
-    const limit = Math.min(500, WEBHOOK_LIMITS.queued - count)
-    const [error, pending] = await listWebhookDeliveries({
-      webhook: ledgerName(endpointId),
-      state: "pending",
-      limit,
-      before,
-    })
-    if (error) throw error
-    for (const item of pending) {
-      if (item.createdAt < activatedAt) return false
-      if (item.createdAt < cutoff) return true
-    }
-    if (pending.length < limit) return false
-    count += pending.length
-    const { id, createdAt } = pending[pending.length - 1]!
-    before = { id, createdAt }
-  }
-  return true
+  const [backlog] = await db.all(sql`SELECT count(*) FROM (
+      SELECT created_at FROM ${webhookDeliveries}
+      WHERE webhook = ${ledgerName(endpointId)} AND state = 'pending' AND body <> ''
+      ORDER BY key LIMIT -1
+    ) WHERE created_at >= ${activatedAt}
+    HAVING count(*) >= ${WEBHOOK_LIMITS.queued} OR min(created_at) < ${Date.now() - WEBHOOK_LIMITS.backlogMs}`)
+  return Boolean(backlog)
 }
 
 async function settledHealth({ managerId, endpointId, activatedAt }: Activation) {

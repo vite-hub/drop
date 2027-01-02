@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { usesCommandKey } from "../../utils/platform"
 import { computed, onMounted, reactive } from "vue"
-const props = defineProps<{ value: string; size?: string }>()
+const props = defineProps<{ value: string; size?: string; inverted?: boolean }>()
 const keys: Record<string, string> = reactive({
   meta: "Ctrl",
   alt: "Alt",
@@ -18,8 +18,8 @@ const text = computed(() => keys[props.value.toLowerCase()] ?? props.value)
 </script>
 <template>
   <kbd
-    class="inline-flex min-w-4 items-center justify-center rounded-md bg-default px-1 font-sans text-[11px] font-medium text-highlighted uppercase ring ring-accented ring-inset"
-    :class="size === 'sm' ? 'h-5 min-w-5' : 'h-5'"
+    class="inline-flex min-w-4 items-center justify-center rounded-md px-1 font-sans text-2xs font-medium uppercase"
+    :class="[size === 'sm' ? 'h-5 min-w-5' : 'h-5', inverted ? 'bg-current/15' : 'bg-inverted/7 text-highlighted']"
     >{{ text }}</kbd
   >
 </template>

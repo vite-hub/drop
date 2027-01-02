@@ -1,6 +1,7 @@
 import { dropPath } from "#shared/links"
 import type { DropDetail, FolderReviewItem } from "#shared/types"
 import type { Router } from "vue-router"
+import { loadHtmlRuntime } from "../lib/frame-runtime"
 
 const RENEW = 90_000
 const OFFLINE_ITEMS = 20
@@ -63,18 +64,20 @@ function warmFile(path: string, load: Load, priority: "low" | "auto") {
 
 type DropRef = Pick<FolderReviewItem, "id"> & { link?: string }
 
-export function readDropDetail(
+export async function readDropDetail(
   id: string,
   version: number | undefined,
   folder: string | undefined,
   priority: "low" | "auto",
   signal?: AbortSignal,
 ) {
-  return $fetch<DropDetail>(`/api/drops/${id}`, {
+  const detail = await $fetch<DropDetail>(`/api/drops/${id}`, {
     query: { prefetch: 1, in: folder, ...(version && { v: version }) },
     priority,
     ...(signal && { signal }),
   })
+  if (detail.kind === "html" && detail.content) void loadHtmlRuntime(detail.content).catch(() => {})
+  return detail
 }
 
 export function readDropComments(
@@ -286,7 +289,9 @@ export function useFolderReview(
     void warm(items.value[context.at + 1], context.folder.id, { renew })
     void warm(items.value[context.at - 1], context.folder.id, { renew })
   }
+  const mounted = shallowRef(false)
   onMounted(() => {
+    mounted.value = true
     visibleFolders.add(visibleFolder)
     warmAround(false)
     scheduleKeepFolder()
@@ -295,7 +300,7 @@ export function useFolderReview(
     if (visibility.value === "visible") warmAround(true)
   }, RENEW)
   watch(
-    () => shown.value && visibility.value === "visible",
+    () => mounted.value && shown.value && visibility.value === "visible",
     (active) => (active ? renewTimer?.resume() : renewTimer?.pause()),
     { immediate: true },
   )

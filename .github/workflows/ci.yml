@@ -51,10 +51,13 @@ jobs:
       # WebKit: Export as PDF has a test for Safari's video that stops before its first frame.
       # A no-op while the image's tag matches the lockfile. If they drift, this downloads the missing
       # browsers from Playwright's CDN (no apt) instead of failing the tests.
-      - name: Check Playwright browsers
+      - &browsers
+        name: Check Playwright browsers
         timeout-minutes: 5
         run: pnpm exec playwright install chromium firefox webkit
-      - run: pnpm test
+      # Split the suite across the two runners that already have Playwright and the workspace.
+      # Leave CPU for the Chromium and Firefox processes launched by each worker.
+      - run: pnpm test --shard=1/2 --maxWorkers=2
       - run: pnpm --filter @vite-hub/drop-extension typecheck
       - run: pnpm --filter @vite-hub/drop-extension test
       - name: Build
@@ -72,9 +75,6 @@ jobs:
     container:
       image: mcr.microsoft.com/playwright:v1.65.1-resolute
       options: --user 1001
-    env:
-      DROP_HOST: vps
-      DROP_DATABASE_URL: file:.data/database/drop.db
     steps:
       - uses: actions/checkout@v4
         with:
@@ -87,14 +87,16 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - *browsers
+      # Leave CPU for the Chromium and Firefox processes launched by each worker.
+      - run: pnpm test --shard=2/2 --maxWorkers=2
+      # Keep the VPS settings out of both test shards.
       - run: pnpm exec nuxt build
-      # As the Dockerfile does: Nitro's trace leaves out mdream's platform binding, which pnpm keeps out of the
-      # root node_modules, so publishing Markdown or HTML answered 500 without it.
-      - run: cp -rL "$(dirname "$(readlink -f node_modules/mdream)")/@mdream" .output/server/node_modules/
-      - name: Check Playwright's Chromium
-        timeout-minutes: 5
-        run: pnpm exec playwright install chromium
+        env: &vps
+          DROP_HOST: vps
+          DROP_DATABASE_URL: file:.data/database/drop.db
       - name: Live versions
+        env: *vps
         shell: bash
         run: |
           secret() { node -p 'crypto.randomBytes(32).toString("base64")'; }
@@ -112,7 +114,7 @@ jobs:
           # The built server's first sign-in made exactly one admin.
           node -e 'const { n } = new (require("node:sqlite").DatabaseSync)(".data/database/drop.db").prepare("SELECT count(*) AS n FROM user WHERE role = ?").get("admin"); if (n !== 1) throw new Error(`expected 1 admin after the first run, found ${n}`)'
           serve 'DROP_CONTENT_ORIGIN=http://*-drop.localhost:3027'
-          STEPS=12,13,14,15,16 node test/e2e/live-versions.mjs
+          STEPS=12,12b,13,14,15,16 node test/e2e/live-versions.mjs
           # A phone: the page keeps its size while a drop loads, and a pull from the bottom edge opens the chat.
           node test/e2e/phone-sheet.mjs
       - if: failure()

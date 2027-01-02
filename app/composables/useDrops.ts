@@ -112,6 +112,10 @@ const refreshAfterCreate = (parent?: Pick<DropSummary, "id">) => {
   void refreshNuxtData([...LISTS, keys.usage, ...(parent ? [keys.folder(parent.id), keys.drop(parent.id)] : [])])
 }
 
+function expiry({ lifetime, expiresAt, keepReason }: DropSummary) {
+  return { lifetime, expiresAt, keepReason }
+}
+
 export function useDropActions() {
   const { data: cached } = useNuxtData<DropSummary[]>(keys.drops)
   const { data: tree } = useNuxtData<DropTree>(keys.tree)
@@ -129,6 +133,11 @@ export function useDropActions() {
   const revisions = (id: string) =>
     Object.keys(nuxtApp.payload.data).filter((key) => key.startsWith(`${keys.drop(id)}@`))
   const details = (id: string) => [keys.drop(id), ...revisions(id)]
+  function refreshKeys(id: string, metadata: Partial<DropDetail>) {
+    if (!deferDropRefresh(nuxtApp, id)) return details(id)
+    editDetail(keys.drop(id), (detail) => ({ ...detail, ...metadata }))
+    return revisions(id)
+  }
 
   const patch = (id: string, change: Partial<DropSummary>) =>
     edit((list) => list.map((drop) => (drop.id === id ? { ...drop, ...change } : drop)))
@@ -139,7 +148,6 @@ export function useDropActions() {
     const before = data.value
     if (before) data.value = change(before)
     scope.stop()
-    return before
   }
 
   const parents = new Set<string>()
@@ -198,13 +206,9 @@ export function useDropActions() {
     }
   }
 
-  async function setShare(drop: Pick<DropSummary, "id">, share: Share) {
+  async function setShare(drop: Pick<DropSummary, "id">, share: Share, onError?: (error: unknown) => void) {
     const before = [...(cached.value ?? []), ...(tree.value?.drops ?? [])].find((item) => item.id === drop.id)?.share
     patch(drop.id, { share })
-    const shown = editDetail(keys.drop(drop.id), (detail) => ({
-      ...detail,
-      ...(detail.sharedFrom ? { ownShare: share } : { share }),
-    }))
     try {
       const { privateEmbeds, uncheckedEmbeds, embedCheckFailed, ...result } = await $fetch<DropSummary & EmbedCheck>(
         `/api/drops/${drop.id}`,
@@ -212,7 +216,20 @@ export function useDropActions() {
       )
       invalidatePrefetchedDrop(result)
       patch(drop.id, result)
-      editDetail(keys.drop(drop.id), (detail) => ({ ...detail, sharedFrom: undefined, ownShare: undefined, ...result }))
+      const held = deferDropRefresh(nuxtApp, drop.id)
+      editDetail(keys.drop(drop.id), (detail) => ({
+        ...detail,
+        sharedFrom: undefined,
+        ownShare: undefined,
+        ...(held
+          ? {
+              share: result.share,
+              shareReview: result.shareReview,
+              ownShare: result.ownShare,
+              sharedFrom: result.sharedFrom,
+            }
+          : result),
+      }))
       await refreshNuxtData([
         keys.sharedWithMe,
         keys.pinned,
@@ -224,18 +241,24 @@ export function useDropActions() {
       return true
     } catch (error) {
       if (before) patch(drop.id, { share: before })
-      if (shown) editDetail(keys.drop(drop.id), (detail) => ({ ...shown, pinned: detail.pinned }))
-      notify.fail("Couldn't change sharing", error)
+      if (onError) onError(error)
+      else notify.fail("Couldn't change sharing", error)
       return false
     }
   }
 
-  async function setLifetime(drop: Pick<DropSummary, "id">, change: { lifetime?: Lifetime; renew?: true }) {
+  async function setLifetime(
+    drop: Pick<DropSummary, "id">,
+    change: { lifetime?: Lifetime; renew?: true },
+    cardId = drop.id,
+  ) {
     try {
       const result = await $fetch<DropSummary>(`/api/drops/${drop.id}`, { method: "PATCH", body: change })
       invalidatePrefetchedDrop(result)
       patch(drop.id, result)
-      await refreshNuxtData([...details(drop.id), keys.pinned])
+      const targets = refreshKeys(drop.id, expiry(result))
+      if (cardId !== drop.id) targets.push(...refreshKeys(cardId, expiry(result)))
+      await refreshNuxtData([...targets, keys.pinned])
       return true
     } catch (error) {
       notify.fail("Couldn't change this drop's lifetime", error)
@@ -249,7 +272,7 @@ export function useDropActions() {
       invalidatePrefetchedDrop(result)
       patch(drop.id, result)
       await refreshNuxtData([
-        ...details(drop.id),
+        ...refreshKeys(drop.id, { title: result.title, slug: result.slug }),
         keys.sharedWithMe,
         keys.pinned,
         ...(drop.parentId ? [keys.folder(drop.parentId)] : []),
@@ -459,14 +482,30 @@ export function useDropActions() {
     folder: Pick<DropSummary, "id" | "title"> | null,
   ) {
     try {
-      const moved = await $fetch<DropSummary & EmbedCheck>(`/api/drops/${drop.id}`, {
-        method: "PATCH",
-        body: { folder: folder?.id ?? null },
-      })
+      const moved = await $fetch<DropSummary & EmbedCheck & Pick<DropDetail, "ancestors" | "lifetimeFixed">>(
+        `/api/drops/${drop.id}`,
+        {
+          method: "PATCH",
+          body: { folder: folder?.id ?? null },
+        },
+      )
       invalidatePrefetchedDrop(moved)
       useEventBus("drop:moved").emit()
       const around = [drop.parentId, folder?.id].flatMap((id) => (id == null ? [] : [keys.drop(id)]))
-      await refreshNuxtData([...LISTS, keys.pinned, ...details(drop.id), ...around, ...folders()])
+      const { parentId, ancestors, lifetimeFixed, share, sharedFrom, ownShare, team } = moved
+      const targets = refreshKeys(drop.id, {
+        parentId,
+        ancestors,
+        folderReview: undefined,
+        shareReview: moved.shareReview,
+        lifetimeFixed,
+        share,
+        sharedFrom,
+        ownShare,
+        team,
+        ...expiry(moved),
+      })
+      await refreshNuxtData([...LISTS, keys.pinned, ...targets, ...around, ...folders()])
       notify.done(folder ? `Moved to ${folder.title}` : "Moved to the top")
       notify.privateEmbeds(moved)
       return true
@@ -478,7 +517,6 @@ export function useDropActions() {
 
   return {
     upload,
-    refreshDetails: (id: string) => refreshNuxtData(details(id)),
     setShare,
     setLifetime,
     rename,

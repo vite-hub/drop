@@ -231,7 +231,11 @@ const menu = computed(() => {
   if (!child) return []
   return [
     [
-      { label: "Open", icon: "i-mingcute-arrow-right-up-line", onSelect: () => open(child) },
+      {
+        label: "Open",
+        icon: child.href ? "i-mingcute-arrow-right-up-line" : "i-mingcute-eye-2-line",
+        onSelect: () => open(child),
+      },
       child.href
         ? {
             label: "Open in Drop",
@@ -325,7 +329,7 @@ function walk(event: KeyboardEvent) {
   const at = ordered.value.findIndex((child) => child.id === selected.value)
   const next = Math.min(ordered.value.length - 1, Math.max(0, at === -1 ? 0 : at + step))
   if (wide.value) selected.value = ordered.value[next]!.id
-  rowOf(ordered.value[next]!.id)?.focus()
+  warm.focus(event, rowOf(ordered.value[next]!.id))
 }
 
 const { pending, uploading, uploadFiles, openPicker, isOverDropZone } = useUploads(useTemplateRef("root"), {
@@ -380,7 +384,7 @@ async function newBoard() {
         :style="listStyle"
       >
         <header class="mb-4">
-          <h1 class="text-xl font-semibold text-highlighted">{{ drop.title }}</h1>
+          <h1 class="text-xl font-semibold tracking-tight text-highlighted">{{ drop.title }}</h1>
           <p v-if="showDescription && drop.note" class="mt-1 max-w-2xl text-sm text-muted" data-folder-description>
             {{ drop.note }}
           </p>
@@ -388,7 +392,7 @@ async function newBoard() {
         <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
           <button
             v-if="searchable && palette"
-            class="flex h-8 w-full cursor-text items-center gap-2 rounded-md px-2.5 text-sm text-dimmed ring-1 ring-default ring-inset transition-colors hover:bg-elevated/50 hover:text-muted focus-visible:ring-2 focus-visible:ring-(--ui-border-inverted) focus-visible:outline-none sm:w-64"
+            class="flex h-8 w-full cursor-text items-center gap-2 rounded-md px-2.5 text-sm text-dimmed ring-1 ring-default ring-inset transition-colors hover:bg-elevated/50 hover:text-muted focus-visible:ring-2 focus-visible:ring-inverted focus-visible:outline-none sm:w-64"
             type="button"
             @click="searchFolder"
           >
@@ -447,7 +451,7 @@ async function newBoard() {
           <button
             v-for="entry in labelCounts"
             :key="entry.label.definitionId"
-            class="inline-flex items-center gap-1 rounded-md opacity-70 outline-none hover:opacity-100 focus-visible:ring-2 focus-visible:ring-(--ui-border-inverted) aria-pressed:opacity-100"
+            class="inline-flex items-center gap-1 rounded-md opacity-70 outline-none hover:opacity-100 focus-visible:ring-2 focus-visible:ring-inverted aria-pressed:opacity-100"
             :aria-pressed="labelFilter === entry.label.definitionId"
             type="button"
             @click="labelFilter = labelFilter === entry.label.definitionId ? null : entry.label.definitionId"
@@ -460,17 +464,12 @@ async function newBoard() {
           <DropUpload v-for="item in pending" :key="item.key" class="px-2 py-1.5" layout="row" :upload="item" />
         </ul>
         <ViewerFolderResults v-if="search.trim()" :folder="drop.id" :public-view="publicView" :query="search" />
-        <div
+        <EmptyState
           v-else-if="!children.length && !uploading"
-          class="rounded-lg border border-dashed border-default px-6 py-16 text-center"
-        >
-          <Icon name="i-mingcute-folder-open-line" class="size-6 text-dimmed" />
-          <p class="mt-3 font-medium text-highlighted">Nothing in this folder yet</p>
-          <p class="mx-auto mt-1 max-w-sm text-sm text-muted">
-            {{ adds ? "Drop or paste files here, upload them, ask" : "Ask" }} your agent to publish into
-            {{ drop.title }}, or move a drop here with Move to folder in its menu.
-          </p>
-        </div>
+          :description="`${adds ? 'Drop or paste files here, upload them, ask' : 'Ask'} your agent to publish into ${drop.title}, or move a drop here with Move to folder in its menu.`"
+          icon="i-mingcute-folder-open-line"
+          title="Nothing in this folder yet"
+        />
         <template v-else>
           <div class="folder-table -mx-2">
             <div aria-hidden="true" class="folder-row border-b border-default px-2 pb-1.5 text-xs text-dimmed">
@@ -494,6 +493,7 @@ async function newBoard() {
                 @drop="dragDrop"
                 @focusin="warm.focusin"
                 @keydown="walk"
+                @keyup="warm.keyup"
                 @pointerdown="warm.pointerdown"
                 @pointerleave="warm.pointerleave"
                 @pointerover="warm.pointerover"
@@ -508,7 +508,7 @@ async function newBoard() {
                 <template v-for="group in groups" :key="group.domain">
                   <li
                     v-if="group.domain"
-                    class="col-span-full px-2 pt-4 pb-1 text-xs font-medium text-muted first:pt-1"
+                    class="col-span-full px-2 pt-4 pb-1 label-mono first:pt-1"
                     data-domain
                     role="presentation"
                   >
@@ -545,7 +545,7 @@ async function newBoard() {
                     <NuxtLink
                       v-else
                       :aria-current="picked?.id === child.id ? 'true' : undefined"
-                      class="folder-row rounded-md px-2 py-1.5 outline-none select-none focus-visible:ring-2 focus-visible:ring-(--ui-border-inverted) focus-visible:ring-inset"
+                      class="folder-row rounded-md px-2 py-1.5 outline-none select-none focus-visible:ring-2 focus-visible:ring-inverted focus-visible:ring-inset"
                       :class="picked?.id === child.id ? 'bg-accented/70' : 'hover:bg-elevated'"
                       :data-id="child.id"
                       draggable="false"
@@ -560,7 +560,7 @@ async function newBoard() {
                         </span>
                         <ViewerFolderStatus v-if="statusOf(child)" :status="statusOf(child)!" />
                         <span v-else-if="child.harness" class="flex min-w-0 items-center gap-1 text-xs">
-                          <AgentIcon class="size-3" :kind="child.actorKind" :name="child.harness" />
+                          <AgentIcon class="size-3.5" :kind="child.actorKind" :name="child.harness" />
                           <span class="truncate text-muted"
                             >{{ child.harness }}<span class="text-dimmed"> via {{ child.actorName }}</span></span
                           >

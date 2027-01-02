@@ -112,7 +112,7 @@ function walk(event: KeyboardEvent) {
   const index = Math.min(list.length - 1, Math.max(0, at + step))
   const item = list[index]!
   next.value = item.kind === "folder" ? item : null
-  links[index]?.focus()
+  warm.focus(event, links[index])
   if (next.value) void showNext()
 }
 const about = computed(() =>
@@ -156,6 +156,7 @@ const about = computed(() =>
           class="flex flex-col gap-px"
           @focusin="warm.focusin"
           @keydown="walk"
+          @keyup="warm.keyup"
           @pointerdown="warm.pointerdown"
           @pointerleave="warm.pointerleave"
           @pointerover="warm.pointerover"
@@ -167,7 +168,7 @@ const about = computed(() =>
           >
             <NuxtLink
               :aria-current="next?.id === item.id ? 'true' : undefined"
-              class="flex items-center gap-2 rounded-md px-2 py-1 outline-none select-none focus-visible:ring-2 focus-visible:ring-(--ui-border-inverted) focus-visible:ring-inset"
+              class="flex items-center gap-2 rounded-md px-2 py-1 outline-none select-none focus-visible:ring-2 focus-visible:ring-inverted focus-visible:ring-inset"
               :class="
                 pinned?.id === item.id
                   ? 'z-20 bg-accented'

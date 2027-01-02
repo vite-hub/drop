@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import type { Editor } from "@tiptap/vue-3"
 import { EditorView, useMarkdownEditor, type MarkdownEditorUpload } from "@vite-hub/ui/editor"
-import { Toggle } from "@ui-sdk/vue/toggle"
+import { createEditorHandlers, runItem } from "@vite-hub/ui/editor/core"
+import type { EditorTool } from "~/utils/editor-tools"
+import { CommentSelectionBar } from "vite-hub/ui"
 import * as v from "valibot"
 
 const props = defineProps<{
@@ -9,17 +11,30 @@ const props = defineProps<{
   upload?: MarkdownEditorUpload
   accept: (file: File) => boolean
   toolbarHost?: HTMLElement
-  typeset?: boolean
+  canComment?: boolean
 }>()
+const emit = defineEmits<{ comment: [] }>()
 const prompt = usePrompt()
 const notify = useNotify()
-const { toolbarItems, menuItems } = useMarkdownEditor(ref(""), {
+const { menuItems } = useMarkdownEditor(ref(""), {
   editor: props.editor,
   upload: toRef(props, "upload"),
   accept: toRef(props, "accept"),
   onError: ({ error, file }) => notify.fail(`Couldn't upload ${file.name}`, error),
 })
-const tools = [...toolbarItems, [{ slot: "link" }]]
+const handlers = createEditorHandlers()
+function run(tool: EditorTool, event: Event) {
+  if (tool.kind === "link") void editLink()
+  else runItem(handlers, props.editor, tool, event)
+}
+defineExpose({ run })
+const toolbar = computed(() => ({
+  items: [...(props.canComment ? [[{ slot: "comment" }]] : []), ...EDITOR_TOOLS],
+  pluginKey: SELECTION_BAR,
+  appendTo: props.toolbarHost,
+  "data-slot": "comment-selection-bar",
+  class: "selection-tools pointer-events-auto",
+}))
 async function editLink() {
   const editor = props.editor
   const previous: string | undefined = editor.getAttributes("link").href
@@ -37,22 +52,17 @@ async function editLink() {
 </script>
 <template>
   <div class="vh-markdown-editor" data-slot="markdown-editor">
-    <EditorView
-      :editor="editor"
-      :typeset
-      :toolbar="{ items: tools, appendTo: toolbarHost, class: 'pointer-events-auto' }"
-      :menu="{ items: menuItems }"
-    >
-      <template #link>
-        <Toggle
-          aria-label="Link"
-          data-size="sm"
-          :pressed="editor.isActive('link')"
-          :disabled="!editor.isEditable"
-          @pressed-change="editLink"
-        >
-          <Icon name="i-mingcute-link-line" class="size-4" />
-        </Toggle>
+    <EditorView :editor="editor" :typeset="false" :toolbar="toolbar" :menu="{ items: menuItems }">
+      <template #comment>
+        <CommentSelectionBar @comment="emit('comment')" />
+      </template>
+      <template #item="{ item, isActive, isDisabled }">
+        <ViewerToolButton
+          :tool="item"
+          :pressed="item.kind === 'link' ? editor.isActive('link') : isActive(item)"
+          :disabled="item.kind === 'link' ? !editor.isEditable : isDisabled(item)"
+          @run="run(item, $event)"
+        />
       </template>
     </EditorView>
   </div>

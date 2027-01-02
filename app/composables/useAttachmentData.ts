@@ -42,7 +42,10 @@ const mediaPaths = (drop: Sources, host: string) =>
   )
 
 export function deferAttachments(drop: Sources, { host, origin }: { host: string; origin: string }) {
-  return deferPdfs(deferMedia(deferImages(drop.html ?? "", imagePaths(drop, host)), mediaPaths(drop, host)), origin)
+  let html = drop.html ?? ""
+  if (/<img/i.test(html)) html = deferImages(html, imagePaths(drop, host))
+  if (/<(?:video|audio)/i.test(html)) html = deferMedia(html, mediaPaths(drop, host))
+  return deferPdfs(html, origin)
 }
 
 export function useAttachmentData(drop: Ref<DropDetail>) {

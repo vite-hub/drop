@@ -1,9 +1,9 @@
 import { Buffer } from "node:buffer"
-import { and, eq, inArray, isNotNull, isNull, type SQL, sql } from "drizzle-orm"
+import { and, eq, inArray, isNotNull, isNull, or, type SQL, sql } from "drizzle-orm"
 import { blob } from "vite-hub/blob"
 import { db } from "vite-hub/database"
 import { drops, dropTexts, dropVersions } from "../databases/default/index"
-import { boardText, parseBoard } from "#shared/board"
+import { type Board, boardText, parseBoard } from "#shared/board"
 import { splitFrontmatter } from "#shared/frontmatter"
 import { markdownBodyText } from "./document-text"
 import { DROP_KINDS } from "#shared/types"
@@ -20,11 +20,11 @@ const ENTITIES = new Map([
   ["nbsp", " "],
 ])
 
-export function searchableText(kind: string, source: string) {
+export function searchableText(kind: string, source: string | Board) {
   let text = source
-  if (kind === "board") {
+  if (kind === "board" || typeof text !== "string") {
     try {
-      text = boardText(parseBoard(source))
+      text = boardText(typeof source === "string" ? parseBoard(source) : source)
     } catch {
       text = ""
     }
@@ -44,9 +44,11 @@ export function searchableText(kind: string, source: string) {
   } else {
     text = markdownBodyText(splitFrontmatter(text).body.replace(/^\s*#\s[^\n]*\n/, ""))
   }
-  text = text.replace(/\s+/g, " ").trim()
-  if (text.length <= MAX_SEARCH_TEXT) return text
-  return text.slice(0, MAX_SEARCH_TEXT).replace(/[\uD800-\uDBFF]$/, "")
+  for (let end = MAX_SEARCH_TEXT * 2; ; end *= 2) {
+    const prefix = text.slice(0, end).replace(/\s+/g, " ").trim()
+    if (prefix.length > MAX_SEARCH_TEXT) return prefix.slice(0, MAX_SEARCH_TEXT).replace(/[\uD800-\uDBFF]$/, "")
+    if (end >= text.length) return prefix
+  }
 }
 
 export const searchWords = (query?: string) =>
@@ -56,6 +58,11 @@ export const searchWords = (query?: string) =>
     .map((word) => word.replace(/^#(?=\d+$)/, ""))
     .filter(Boolean)
     .slice(0, 10) ?? []
+
+export const searchTerms = (query = "") => ({
+  query: query.trim().toLowerCase(),
+  words: searchWords(query),
+})
 
 export const searchKinds = (param?: string | null) => DROP_KINDS.filter((kind) => param?.split(",").includes(kind))
 
@@ -88,10 +95,18 @@ const named = sql`lower(${drops.title} || ' ' || ${drops.filename} || ' ' || coa
 const like = (text: SQL | typeof dropTexts.text | typeof dropVersions.note, pattern: string) =>
   sql`${text} LIKE ${pattern} ESCAPE '\\'`
 
+const labelMatch = (word: string) =>
+  /^[a-z]{4}-\d+$/.test(word)
+    ? sql`(${drops.labelKey} || '-' || ${drops.labelNumber}) IS ${word.toUpperCase()}`
+    : undefined
+
 const nameFlags = (words: string[]) =>
   words.length
     ? sql`(SELECT ${sql.join(
-        words.map((word, bit) => sql`((${like(sql`name`, namePattern(word))}) << ${sql.raw(`${bit}`)})`),
+        words.map((word, bit) => {
+          const match = or(labelMatch(word), like(sql`name`, namePattern(word)))
+          return sql`((${match}) << ${sql.raw(`${bit}`)})`
+        }),
         sql` | `,
       )} FROM (SELECT ${named} AS name))`
     : sql`0`
@@ -118,14 +133,22 @@ function cleanSnippet(snippet: string | null) {
   return `${prefix}${chars.slice(start, end).join("").trim()}${cut ? "…" : ""}`.trim()
 }
 
-export async function searchDrops(where: SQL | undefined, words: string[], limit: number) {
+export async function searchDrops(
+  where: SQL | undefined,
+  { query, words }: ReturnType<typeof searchTerms>,
+  limit: number,
+) {
   const every = sql.raw(`${2 ** words.length - 1}`)
+  const priority = sql`CASE
+    WHEN ${labelMatch(query) ?? sql`0`} THEN 3
+    WHEN lower(${drops.title}) = ${query} THEN 2
+    ELSE 1 END`
   const elsewhere = words.map(
     (word, bit) =>
       sql`(found.words >> ${sql.raw(`${bit}`)} & 1 OR ${like(dropTexts.text, likePattern(word))} OR EXISTS (SELECT 1 FROM ${dropVersions} WHERE ${dropVersions.dropId} = found.id AND ${like(dropVersions.note, likePattern(word))}))`,
   )
-  const hits = sql`(WITH found AS MATERIALIZED (SELECT ${drops.id} AS id, ${drops.updatedAt} AS at, ${nameFlags(words)} AS words FROM ${drops} WHERE ${where ?? sql`1`})
-    SELECT id, at, NULL AS snippet, 1 AS named FROM (SELECT id, at FROM found WHERE words = ${every} ORDER BY at DESC LIMIT ${limit})
+  const hits = sql`(WITH found AS MATERIALIZED (SELECT ${drops.id} AS id, ${drops.updatedAt} AS at, ${nameFlags(words)} AS words, ${priority} AS priority FROM ${drops} WHERE ${where ?? sql`1`})
+    SELECT * FROM (SELECT id, at, NULL AS snippet, priority FROM found WHERE words = ${every} ORDER BY priority DESC, at DESC LIMIT ${limit})
     UNION ALL
     SELECT id, at, snippet, 0 FROM (SELECT found.id, found.at, ${snippetOf(words)} AS snippet FROM found LEFT JOIN ${dropTexts} ON ${dropTexts.dropId} = found.id
       WHERE ${sql.join([sql`found.words <> ${every}`, ...elsewhere], sql` AND `)}
@@ -135,17 +158,26 @@ export async function searchDrops(where: SQL | undefined, words: string[], limit
     .from(hits)
     .crossJoin(drops)
     .where(eq(drops.id, sql`hits.id`))
-    .orderBy(sql`hits.named DESC`, sql`hits.at DESC`)
+    .orderBy(sql`hits.priority DESC`, sql`hits.at DESC`)
   return rows.map((row) => ({
     drop: row.drop,
     snippet: cleanSnippet(row.snippet),
   }))
 }
 
-export function textStatements(row: { id: string; kind: string }, source: string | undefined) {
+export function textStatements(row: { id: string; kind: string }, source: string | Board | undefined) {
   const remove = db.delete(dropTexts).where(eq(dropTexts.dropId, row.id))
   if (source === undefined || !SEARCH_KINDS.some((kind) => kind === row.kind)) return [remove] as const
   return [remove, db.insert(dropTexts).values({ dropId: row.id, text: searchableText(row.kind, source) })] as const
+}
+
+export function insertCurrentText(id: string, key: string, text: string) {
+  return db.insert(dropTexts).select((qb) =>
+    qb
+      .select({ dropId: drops.id, text: sql<string>`${text}`.as("text") })
+      .from(drops)
+      .where(and(eq(drops.id, id), eq(drops.blobKey, key))),
+  )
 }
 
 export async function indexMissingTexts(limit = 100) {
@@ -171,14 +203,7 @@ export async function indexMissingTexts(limit = 100) {
       failed.push({ drop: doc.id, error: failure instanceof Error ? failure.message : String(failure) })
       continue
     }
-    const added = await db
-      .insert(dropTexts)
-      .select((qb) =>
-        qb
-          .select({ dropId: drops.id, text: sql<string>`${searchableText(doc.kind, source)}`.as("text") })
-          .from(drops)
-          .where(and(eq(drops.id, doc.id), eq(drops.blobKey, key))),
-      )
+    const added = await insertCurrentText(doc.id, key, searchableText(doc.kind, source))
       .onConflictDoNothing()
       .returning({ id: dropTexts.dropId })
     indexed += added.length

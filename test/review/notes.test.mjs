@@ -27,6 +27,7 @@ const { default: session } = await import("../../server/api/review/notes/session
 const { default: commentsGet } = await import("../../server/api/review/comments.get.ts")
 const { default: commentsPost } = await import("../../server/api/review/comments.post.ts")
 const { default: presencePost } = await import("../../server/api/review/presence.post.ts")
+const { default: promptRefresh } = await import("../../server/api/review/prompt/refresh.post.ts")
 const { default: promptGet } = await import("../../server/api/review/prompt.get.ts")
 const { default: linkGet } = await import("../../server/api/review/link.get.ts")
 const { default: membersOnly } = await import("../../server/middleware/0.2.members-only.ts")
@@ -543,11 +544,11 @@ test("Copy prompt in the extension gets the prompt with its own token, and a pag
   assert.equal(sent.status, 200, await sent.clone().text())
   const copied = await prompt(token)
   assert.equal(copied.status, 200)
-  assert.equal(copied.body.prompt, "Resolve my comments on https://drop.example/d/site/site?threads=1")
+  assert.equal(copied.body.prompt, "https://drop.example/d/site/site?threads=1")
   const selected = (n) => reply(promptGet, request(`/api/review/prompt?comment=${n}`, { headers: bearer(token) }))
   assert.deepEqual((await selected(1)).body, {
     comment: 1,
-    prompt: "Resolve only my comment #1 on https://drop.example/d/site/site?path=%2Fpricing&comment=1",
+    prompt: "https://drop.example/d/site/site?path=%2Fpricing&comment=1",
   })
   assert.equal((await selected(2)).body.prompt, null)
   assert.equal((await selected("bad")).status, 400)
@@ -556,8 +557,29 @@ test("Copy prompt in the extension gets the prompt with its own token, and a pag
   const refused = await prompt(page, { origin: SITE })
   assert.equal(refused.status, 403, "the prompt carries the drop's link, which the page never learns")
   assert.equal(refused.body.prompt, undefined)
+  const collect = (headers) =>
+    reply(promptRefresh, request("/api/review/prompt/refresh?format=markdown", { method: "POST", headers }))
+  assert.equal((await collect({ origin: SITE, ...bearer(page) })).status, 403)
+  form.set("data", JSON.stringify({ ...JSON.parse(form.get("data")), page: "/cart", body: "Show the total" }))
+  form.append(
+    "screenshot",
+    new Blob([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10, 0, 0, 0, 13])]),
+    "screenshot",
+  )
+  const second = await answer(
+    commentsPost,
+    request("/api/review/comments", { method: "POST", headers: bearer(token), body: form }),
+  )
+  assert.equal(second.status, 200, await second.clone().text())
+  const { body } = await collect(bearer(token))
+  assert.ok(body.comments.includes(SITE))
+  assert.match(
+    body.comments,
+    /main > button.*Page: \/pricing.*Make the button bigger.*Page: \/cart.*Show the total.*Screenshot: https:\/\/drop\.example\/f\//s,
+  )
   state.members = "ada@example.com"
   assert.equal(await membersOnly(request("/api/review/prompt")), undefined)
+  assert.equal(await membersOnly(request("/api/review/prompt/refresh?format=markdown", { method: "POST" })), undefined)
 })
 
 test("Copy link in the extension gets the review's link with its own token, and a page's token never does", async () => {

@@ -184,3 +184,21 @@ test("CAPTURE resolves self-hosted modern-screenshot without referencing esm.sh"
   onMessage({ source: parentWin, origin: "https://drop.example", data: { __drop: true, type: "mode" } })
   assert.match(fromIframe.screenshotUrl(), /^https:\/\/drop\.example\/vendor\/modern-screenshot\/index\.mjs\?v=/)
 })
+
+test("deferring a document without image or media tags skips source and attachment discovery", async () => {
+  const { deferAttachments } = await import("../../app/composables/useAttachmentData.ts")
+  const html = '<p>Notes</p><a href="/f/photo.jpg">Photo</a>'
+  const drop = {
+    html,
+    get content() {
+      return assert.fail("scanned Markdown without an image or media tag in the rendered document")
+    },
+    get attachments() {
+      return assert.fail("read attachments without an image or media tag in the rendered document")
+    },
+  }
+  const url = new URL("https://drop.test")
+  assert.equal(deferAttachments(drop, url), html)
+  const path = "/F/00000000-0000-4000-8000-000000000000.PNG"
+  assert.ok(deferAttachments({ html: `<IMG src="${path}">` }, url).includes(`data-drop-image="${path}"`))
+})

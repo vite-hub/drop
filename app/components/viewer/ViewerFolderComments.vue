@@ -28,14 +28,14 @@ const to = (comment: FolderComment) => {
 <template>
   <section v-if="comments.length" aria-label="Open comments in this folder" class="mt-6" data-folder-comments>
     <h2 class="mb-1.5 flex items-baseline gap-2 border-b border-default pb-1.5 text-xs text-dimmed">
-      <span>Open comments</span>
+      <span class="label-mono">Open comments</span>
       <span class="tabular-nums">{{ comments.length }}</span>
       <span class="ml-auto">They stay on each drop</span>
     </h2>
     <ul class="-mx-2 flex flex-col gap-px">
       <li v-for="comment in comments" :key="comment.id">
         <NuxtLink
-          class="flex items-start gap-3 rounded-md px-2 py-1.5 outline-none hover:bg-elevated focus-visible:ring-2 focus-visible:ring-(--ui-border-inverted)"
+          class="flex items-start gap-3 rounded-md px-2 py-1.5 outline-none hover:bg-elevated focus-visible:ring-2 focus-visible:ring-inverted"
           :to="to(comment)"
         >
           <UiAvatar :alt="comment.author.name" size="2xs" :src="comment.author.image ?? undefined" />

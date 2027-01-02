@@ -1,3 +1,4 @@
+import { toolInput } from "../input"
 import { toStandardJsonSchema } from "@valibot/to-json-schema"
 import { HTTPError } from "vite-hub/server"
 import { defineMcpTool } from "nitro-mcp-toolkit"
@@ -19,7 +20,7 @@ export default defineMcpTool({
     "Create a personal folder when none in list_folders fits. Sharing, lifetime and Trash apply to its contents. Only admins create team folders in the browser.",
   annotations: { readOnlyHint: false, destructiveHint: false },
   inputSchema: toStandardJsonSchema(
-    v.object({
+    toolInput({
       agent: v.optional(WriterAgentInput),
       title: v.pipe(v.string(), v.minLength(1), v.maxLength(160)),
       slug: v.optional(

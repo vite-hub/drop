@@ -20,7 +20,7 @@ const groups = computed(() =>
   ),
 )
 const row =
-  "flex min-h-11 w-full items-center gap-3 px-4 text-left text-sm text-default outline-none focus-visible:bg-elevated active:bg-elevated disabled:opacity-50"
+  "flex min-h-11 lg:pointer-fine:min-h-8 w-full items-center gap-3 px-4 text-left text-sm text-default outline-none focus-visible:bg-elevated active:bg-elevated disabled:opacity-50"
 </script>
 
 <template>
@@ -55,7 +55,7 @@ const row =
         >
           <Icon
             v-if="item.icon"
-            class="size-4.5 shrink-0"
+            class="size-5 shrink-0"
             :class="item.color !== 'error' && 'text-muted'"
             :name="item.icon"
           />

@@ -1,16 +1,10 @@
-import { useServerEnv } from "vite-hub/env"
-import type { H3Event } from "vite-hub/server"
 import {
   createMemberEndpoint,
   disableMemberEndpoint,
   enableMemberEndpoint,
   removeMemberEndpoint,
 } from "vite-hub/webhooks"
-import { cancelWebhookDelivery, installedWebhooks, listPendingWebhookDeliveries } from "vite-hub/webhooks/runtime"
-import { parseWebhookHosts } from "#shared/webhooks"
-
-export const installationHosts = (event?: H3Event) =>
-  installedWebhooks()?.endpoints ? parseWebhookHosts(useServerEnv(event).drop.webhookHosts) : []
+import { cancelWebhookDelivery, listPendingWebhookDeliveries } from "vite-hub/webhooks/runtime"
 
 const ADDRESS = "drop-webhook:"
 

@@ -31,7 +31,7 @@ const detail = computed(() => {
 
 <template>
   <li
-    class="group relative grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-4 py-3 pr-4 transition-colors hover:bg-muted md:grid-cols-[auto_minmax(0,1fr)_8.5rem_8rem_auto]"
+    class="group relative grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-4 py-3 pr-4 transition-colors hover:bg-muted md:grid-cols-[auto_minmax(0,1fr)_8.5rem_12rem_auto]"
     :class="INDENT[Math.min(depth, INDENT.length - 1)]"
   >
     <button
@@ -42,13 +42,13 @@ const detail = computed(() => {
       type="button"
       @click="emit('toggle')"
     >
-      <Icon :name="open ? 'i-mingcute-folder-open-line' : 'i-mingcute-folder-line'" class="size-4.5" />
+      <Icon :name="open ? 'i-mingcute-folder-open-line' : 'i-mingcute-folder-line'" class="size-5" />
     </button>
     <span
       v-else
       class="grid size-9 shrink-0 place-items-center rounded-lg bg-elevated text-muted ring-1 ring-inset ring-default"
     >
-      <Icon :name="KIND_ICONS[drop.kind]" class="size-4.5" />
+      <Icon :name="KIND_ICONS[drop.kind]" class="size-5" />
     </span>
     <div class="min-w-0">
       <NuxtLink class="flex min-w-0 items-center gap-2 after:absolute after:inset-0" :to="`/drops/${drop.id}`">
@@ -83,7 +83,7 @@ const detail = computed(() => {
         class="flex min-w-0 items-center gap-1.5 text-sm text-highlighted"
         :title="drop.owner.name"
       >
-        <UiAvatar :alt="drop.owner.name" class="size-3.5 text-[8px]" :src="drop.owner.image ?? undefined" />
+        <UiAvatar :alt="drop.owner.name" size="3xs" :src="drop.owner.image ?? undefined" />
         <span class="truncate">{{ drop.owner.name }}</span>
       </span>
       <span
@@ -123,6 +123,7 @@ const detail = computed(() => {
       :class="shared ? 'text-highlighted' : 'text-muted'"
       :icon="SHARE_ICONS[drop.share]"
       :items="choices"
+      :ui="{ content: 'w-[min(21rem,calc(100vw-2rem))]', itemDescription: 'text-xs whitespace-normal' }"
       :model-value="drop.share"
       size="sm"
       variant="ghost"

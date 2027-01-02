@@ -165,6 +165,7 @@ const sheet = () =>
     return {
       top: Math.round(panel.getBoundingClientRect().top),
       open: review.hasAttribute("data-panel-open"),
+      tab: panel.querySelector('[role="tab"][aria-selected="true"]')?.dataset.tab,
       held: review.hasAttribute("data-sheet-held"),
       shown: getComputedStyle(panel).visibility === "visible",
     }
@@ -199,16 +200,20 @@ check(
   midway.held && midway.top > 500 && midway.top < 700,
   `a pull from the bottom 15% follows the finger (${midway.top})`,
 )
-check(await rests(true), "and lets go into an open chat")
+check(midway.tab === "chat", "the pull shows Chat under the finger")
+check(await rests(true), "and lets go into an open sheet")
 check((await scrolled()) === before, "without scrolling the page under it")
-check(await page.getByRole("log", { name: "Chat" }).isVisible(), "the chat is what opens")
+check((await sheet()).tab === "chat", "the sheet opens directly to Chat")
+await page.getByRole("log", { name: "Chat" }).waitFor({ state: "visible", timeout: WAIT })
 check(
   await page.evaluate(() => !document.activeElement?.matches("textarea, input, [contenteditable]")),
   "the keyboard stays down until a field is tapped",
 )
 await shot("3-chat")
 
-for (const name of ["All comments", "Actions"]) {
+for (const name of ["All comments", "Tools"]) {
+  await page.getByRole("button", { name: "Open tab" }).tap()
+  await page.getByRole("menuitem", { name }).tap()
   const tab = page.getByRole("tab", { name })
   await tab.tap()
   const box = await tab.boundingBox()
@@ -220,12 +225,12 @@ check(
   await page.locator("[data-phone-actions]").getByRole("button").first().isVisible(),
   "Actions lists what the drop can do",
 )
-await page.getByRole("tab", { name: "Chat" }).tap()
 
 await drag(22, 500, { steps: 10 })
 check(await rests(false), "a drag down from the sheet's top edge closes it")
 await lip.tap()
 check(await rests(true), "a tap on the bottom edge opens it")
+check((await sheet()).tab === "chat", "a tap reopens Chat even after leaving Actions selected")
 await page.getByRole("button", { name: "Close", exact: true }).tap()
 check(await rests(false), "Close closes it")
 await drag(VIEWPORT.height - 44, VIEWPORT.height - 84, { steps: 6, gap: 30 })

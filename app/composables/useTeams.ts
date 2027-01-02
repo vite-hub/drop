@@ -37,7 +37,10 @@ export function useTeams() {
     return team
   }
 
-  const full = (id: string) => unwrap(auth.organization.getFullOrganization({ query: { organizationId: id } }))
+  const full = (id: string) =>
+    unwrap(
+      auth.organization.getFullOrganization({ query: { organizationId: id, membersLimit: Number.MAX_SAFE_INTEGER } }),
+    )
 
   const invite = (id: string, email: string, role: "member" | "admin") =>
     unwrap(auth.organization.inviteMember({ organizationId: id, email, role }))

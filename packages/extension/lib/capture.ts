@@ -2,6 +2,7 @@ import { browser } from "wxt/browser"
 import { MAX_FILE_BYTES } from "../../../shared/quotas"
 import { assetSource, fill, shrink, storedAsset, type Asset, type Files, type LoadedScreen } from "./assets"
 import { crawl, MAX_PAGES, routerLinks, TooLarge, withFrames, type ReadTab } from "./crawl"
+import { designTarget } from "./design-frame"
 import { dropFor } from "./destinations"
 import { readDrawings } from "./drawings"
 import { linked } from "./oauth"
@@ -87,8 +88,8 @@ async function store(tabId: number, draft: Capture, screens: SavedScreen[], load
   Object.assign(draft, next)
 }
 
-async function append(tabId: number, draft: Capture, { files, ...screen }: LoadedScreen) {
-  if (!(await canRead(draft, new URL(screen.url))))
+async function append(tabId: number, draft: Capture, { files, ...screen }: LoadedScreen, viewer?: string) {
+  if (!(await canRead(draft, new URL(viewer ?? screen.url))))
     throw new Error("Return to the original site and Drop account to continue.")
   const sheets = new Map(draft.screens.flatMap((item) => item.css).map((css, index) => [css, index]))
   const css: string[] = []
@@ -117,7 +118,14 @@ async function inOrder<T>(tabId: number, task: () => Promise<T>) {
 
 const scans = new Map<number, AbortController>()
 
-export function captureScreen(tabId: number, origin: string, drop: string, depth = 0, temporary = false) {
+export function captureScreen(
+  tabId: number,
+  origin: string,
+  drop: string,
+  depth = 0,
+  temporary = false,
+  design?: string,
+) {
   const controller = new AbortController()
   if (depth) scans.set(tabId, controller)
   const started = Promise.withResolvers<void>()
@@ -140,30 +148,32 @@ export function captureScreen(tabId: number, origin: string, drop: string, depth
         throw new Error("Return to the original site and Drop account to continue.")
       const files = assetSource(ownCookies(source), controller.signal)
       const read: ReadTab = async (id, page, loading = false) => {
+        const frameTarget = design ? await designTarget(id, design) : undefined
+        const target = { tabId: id, frameIds: frameTarget?.frameIds }
         const look = async () => {
           const [frame] = await browser.scripting.executeScript({
-            target: { tabId: id },
+            target,
             func: readScreen,
-            args: [page, loading],
+            args: [frameTarget?.url ?? page, loading],
           })
           return frame?.result
         }
-        await browser.scripting.executeScript({ target: { tabId: id }, func: recordScenes })
+        await browser.scripting.executeScript({ target, func: recordScenes })
         let screen = await look()
         if (screen?.unpainted && id === tabId) {
-          const lost = await readDrawings(id, source.windowId, screen.unpainted)
+          const lost = await readDrawings(id, source.windowId, screen.unpainted, frameTarget)
           screen = await look()
           if (lost) screen?.unread.push(page)
         }
-        return screen && fill(screen, files.from(id), (asset) => asset in draft.assets)
+        return screen && fill(screen, files.from(id, frameTarget?.frameIds), (asset) => asset in draft.assets)
       }
       const add = async (screen: LoadedScreen) => {
-        await append(tabId, draft, screen)
+        await append(tabId, draft, screen, design ? url : undefined)
         files.forget(Object.keys(draft.assets))
       }
       const first = await read(tabId, url)
       if (!first) throw new Error("Couldn't capture this screen. Try again when it has loaded.")
-      draft.running = depth > 0
+      draft.running = !design && depth > 0
       await add(first)
       started.resolve()
       if (!draft.running) return
@@ -190,7 +200,7 @@ export function captureScreen(tabId: number, origin: string, drop: string, depth
       started.reject(error)
     } finally {
       if (scans.get(tabId) === controller) scans.delete(tabId)
-      if (temporary) await releaseSiteAccess(origin)
+      if (temporary) await releaseSiteAccess(design ?? origin)
     }
   })
   return started.promise

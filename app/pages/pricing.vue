@@ -40,7 +40,7 @@ const rows = computed(() => [
         v-for="tier in TIERS"
         :key="tier.name"
         :aria-labelledby="`tier-${tier.name}`"
-        class="flex flex-col rounded-lg border border-default p-5"
+        class="flex flex-col rounded-lg border border-default p-4"
       >
         <h2 :id="`tier-${tier.name}`" class="text-sm font-medium text-highlighted">{{ tier.name }}</h2>
         <p class="mt-3 flex items-baseline gap-1.5">

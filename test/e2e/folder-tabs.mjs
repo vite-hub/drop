@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { chromium } from "playwright"
 
-// DROP_URL=http://127.0.0.1:3027 node test/e2e/folder-tabs.mjs checks the tabs of a folder's drops against a local Drop
+// DROP_URL=http://127.0.0.1:3027 node test/e2e/folder-tabs.mjs checks folder navigation without tabs against a local Drop
 // built for VPS and served with DROP_TEST_SIGNIN=true (email sign-up) on an empty database. SHOTS=<dir> saves screenshots. Exit 1 when a
 // check failed.
 const origin = new URL(process.env.DROP_URL ?? "http://127.0.0.1:3027")
@@ -55,18 +55,16 @@ const page = await context.newPage()
 const shot = (name, from = page) => process.env.SHOTS && from.screenshot({ path: `${process.env.SHOTS}/${name}.png` })
 const errors = []
 page.on("pageerror", (error) => errors.push(error.message))
-const tabs = page.locator("nav[data-folder-nav]")
-const tab = (name) => tabs.getByRole("link", { name, exact: true })
-const current = (name) =>
-  tabs
-    .locator("[aria-current=page]", { hasText: name })
-    .waitFor()
-    .then(
-      () => true,
-      () => false,
-    )
+const tabs = page.getByRole("navigation", { name: "Related drops" })
+const counter = page.locator(".folder-counter")
+const list = page.locator("[data-folder-list]")
+const openList = async () => {
+  await counter.locator("[data-usage=folder-list]").click()
+  await list.waitFor()
+}
+const item = (name) => list.getByRole("link", { name })
 await page.goto(at(`/drops/${plan.id}`))
-await tabs.waitFor()
+await counter.waitFor()
 async function documentShown(name, from = page) {
   for (const end = Date.now() + 15_000; Date.now() < end; await from.waitForTimeout(100))
     for (const frame of from.frames())
@@ -80,79 +78,47 @@ async function documentShown(name, from = page) {
         return true
   return false
 }
-check(await documentShown("Launch plan"), "the document shows under the tabs")
-check(await current("Launch plan"), "the open drop's tab is current")
-console.log("tabs:", await tabs.getByRole("link").allTextContents())
-check((await page.locator(".folder-counter").count()) === 0, "the counter under the pill gives way to the tabs")
-await page.waitForTimeout(1500)
-await shot("1-tabs")
-
-await tab("Timeline").click()
+check(await documentShown("Launch plan"), "the folder document opens")
+check(!(await tabs.count()), "sharing a folder does not create tabs")
+await openList()
+await item(/Timeline/).click()
 await page.waitForURL((url) => !url.pathname.includes(plan.id))
-check((await current("Timeline")) && (await documentShown("Timeline")), "a click opens the drop in its tab")
+check(await documentShown("Timeline"), "the folder list opens a sibling")
 const timeline = page.url()
 await page.keyboard.press("j")
-await page.waitForURL((url) => url.href !== timeline)
-check(await current("Brand guide"), "J goes to the next tab")
+await page.waitForURL(/in=/)
+check(await documentShown("Brand guide"), "J opens a linked folder item")
 await page.goBack()
 await page.waitForURL(timeline)
-check(await current("Timeline"), "Back returns to the tab before")
-const [popup] = await Promise.all([context.waitForEvent("page"), tab("Budget").click({ modifiers: ["ControlOrMeta"] })])
-check(Boolean(popup) && (await current("Timeline")), "⌘+click opens a browser tab and leaves this one")
+check(await documentShown("Timeline"), "Back returns to the previous document")
+await openList()
+const [popup] = await Promise.all([
+  context.waitForEvent("page"),
+  item(/Budget/).click({ modifiers: ["ControlOrMeta"] }),
+])
+check(Boolean(popup) && page.url() === timeline, "modified click opens a browser tab")
 await popup.close()
-
-await tab("Brand guide").click()
-await page.waitForURL(/in=/)
-check(
-  (await current("Brand guide")) && (await documentShown("Brand guide")) && (await tab("Budget").count()) === 1,
-  "a drop from another folder opens in this folder's tabs",
-)
-await page.reload()
-check(await current("Brand guide"), "and keeps them after a reload")
-// The server's page has the tabs before its keys work.
-await page.waitForFunction(() => document.querySelector("#__nuxt")?.__vue_app__?.$nuxt?.isHydrating === false)
-await documentShown("Brand guide")
-await page.keyboard.press("[")
-await page.getByRole("link", { name: "Open folder" }).waitFor()
-await page.waitForTimeout(300)
-await shot("2-list")
 await page.keyboard.press("Escape")
-
-await tabs.getByRole("button", { name: "New" }).click()
+await page.keyboard.press("[")
+await list.getByRole("link", { name: "Open folder" }).waitFor()
+await shot("1-list")
+await item(/Brand guide/).click()
+await page.waitForURL(/in=/)
+await page.reload()
+check(await documentShown("Brand guide"), "a linked document survives reload")
+await counter.getByRole("button", { name: "New" }).click()
 await page.getByRole("menuitem", { name: /^Doc/ }).click()
 await page.waitForURL(/edit=1/)
-const editing = await page
-  .locator("[contenteditable=true]")
-  .first()
-  .waitFor()
-  .then(
-    () => true,
-    () => false,
-  )
-check(editing && (await current("Untitled doc")), "+ adds a doc to the folder, and its tab stays while it's edited")
-await shot("3-new-doc")
-await tab("Launch plan").click()
-await page.waitForURL((url) => url.pathname.includes(plan.id))
-check(await current("Launch plan"), "a click on a tab leaves the editor")
-check(await tab("Untitled doc").isVisible(), "the new tab stays after switching to a prefetched sibling")
-
-await page.goto(at(`/drops/${alone.id}`))
-await page.locator(".folder-counter").waitFor()
-check((await tabs.count()) === 0, "a drop alone in its folder has no tabs")
-
-for (let i = 1; i <= 14; i++) await publish(folder, `Research note ${i}`)
-await page.goto(at(`/drops/${plan.id}`))
-await tabs.waitFor()
-await page.waitForTimeout(1500)
-check(
-  await tabs.locator("[aria-current=page]").evaluate((link) => {
-    const box = link.getBoundingClientRect()
-    const list = link.closest("ul").getBoundingClientRect()
-    return box.left >= list.left - 1 && box.right <= list.right + 1
-  }),
-  "with twenty tabs, the current one is in view",
-)
-await shot("4-many")
+await page.locator("[contenteditable=true]").first().waitFor()
+check(!(await tabs.count()), "adding a document does not create related tabs")
+await page.goto(at("/drops/" + alone.id))
+check((await documentShown("Only one")) && !(await tabs.count()), "a single document has no tabs")
+for (let i = 1; i <= 14; i++) await publish(folder, "Research note " + i)
+await page.goto(at("/drops/" + plan.id))
+await openList()
+check(await item(/Launch plan/).isVisible(), "the current item is in the folder list")
+check(!(await tabs.count()), "a large folder still has no tabs")
+await shot("2-many")
 
 const guest = await browser.newContext({ viewport: { width: 1400, height: 900 }, colorScheme: "dark" })
 await api(`/api/drops/${folder.id}`, { share: "public" }, "PATCH").catch((error) =>
@@ -161,8 +127,9 @@ await api(`/api/drops/${folder.id}`, { share: "public" }, "PATCH").catch((error)
 const visitor = await guest.newPage()
 await visitor.goto(at(`/d/${plan.id}`))
 await visitor.waitForTimeout(2500)
-const theirs = visitor.locator("nav[data-folder-nav]")
-check((await theirs.count()) === 1, "a guest with the public link sees the folder's tabs")
+const theirs = visitor.locator(".folder-counter")
+await theirs.waitFor()
+check((await theirs.count()) === 1, "a guest sees folder navigation")
 check((await theirs.getByRole("button", { name: "New" }).count()) === 0, "a guest gets no +")
 check(await documentShown("Launch plan", visitor), "the document shows to a guest")
 await shot("5-guest-dark", visitor)

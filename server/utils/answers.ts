@@ -51,7 +51,9 @@ function ensureTable() {
 
 const reading = <T>(read: () => Promise<T>) =>
   read().catch(async (error: unknown) => {
-    if (!/no such (?:table|column)/i.test(`${String(error)} ${error instanceof Error ? String(error.cause) : ""}`))
+    if (
+      !/no such (?:table|column|index)/i.test(`${String(error)} ${error instanceof Error ? String(error.cause) : ""}`)
+    )
       throw error
     table = undefined
     await ensureTable()
@@ -217,7 +219,10 @@ const onlyAmong = (link: string, among: Among) =>
   among.question !== undefined
     ? sql` AND a.question = ${among.question}`
     : among.answeredBy !== undefined
-      ? sql` AND a.question IN (SELECT question FROM drop_answers WHERE link = ${link} AND user_id = ${among.answeredBy})`
+      ? sql` AND a.question IN (
+          SELECT question FROM drop_answers INDEXED BY drop_answers_user_idx
+          WHERE link = ${link} AND user_id = ${among.answeredBy}
+        )`
       : sql``
 
 export async function quizResults(link: string, among: Among = {}): Promise<Map<string, QuizTally>> {

@@ -5,7 +5,11 @@ const props = defineProps<{ reference?: HTMLElement; dropId?: string; threadId?:
 const route = useRoute()
 const { data: me } = useMe()
 const { unread: releaseUnread } = useReleaseNotice()
-const { items, unread, refresh, setDone } = useInbox()
+const inbox = useInbox()
+const { refresh, setDone } = inbox
+const mounted = useMounted()
+const items = computed(() => (mounted.value ? inbox.items.value : []))
+const unread = computed(() => (mounted.value ? inbox.unread.value : 0))
 
 const showRelease = useReleaseDialog()
 const toggle = useTemplateRef<{ $el: HTMLElement }>("toggle")
@@ -63,7 +67,7 @@ function open(item: InboxItem, close: () => void) {
     :content="{ side: reference ? 'top' : 'bottom', sideOffset: 10, onCloseAutoFocus: keepFrameFocus }"
     :ui="{
       content:
-        'z-[70] w-96 max-w-[calc(100vw-1rem)] max-h-(--reka-popover-content-available-height) overflow-y-auto overscroll-contain rounded-[12px] p-1.5',
+        'z-[70] w-96 max-w-[calc(100vw-1rem)] max-h-(--reka-popover-content-available-height) overflow-y-auto overscroll-contain p-1.5',
     }"
   >
     <template #default>
@@ -95,7 +99,7 @@ function open(item: InboxItem, close: () => void) {
         </li>
       </ul>
       <NuxtLink
-        class="mt-1 flex h-8 items-center justify-between rounded-lg px-2.5 text-sm text-muted outline-none hover:bg-elevated hover:text-highlighted focus-visible:ring-2 focus-visible:ring-(--ui-border-inverted)"
+        class="mt-1 flex h-8 items-center justify-between rounded-lg px-2.5 text-sm text-muted outline-none hover:bg-elevated hover:text-highlighted focus-visible:ring-2 focus-visible:ring-inverted"
         to="/inbox"
         @click="close"
       >

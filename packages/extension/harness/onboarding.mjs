@@ -95,7 +95,7 @@ const button = (page, name) => page.getByRole("button", { name, exact: true })
 
 async function expectProgress(page, current) {
   const bar = page.getByTestId("step")
-  const label = bar.getByText(`Step ${current} of 3`, { exact: true })
+  const label = bar.getByText(`Step ${current} of 2`, { exact: true })
   await label.waitFor({ state: "visible", timeout: 5000 })
   const labelBox = await label.boundingBox()
   const segments = bar.locator("[aria-hidden=true]")
@@ -108,7 +108,7 @@ async function expectProgress(page, current) {
     labelBox.width <= 1 ||
     labelBox.height <= 1 ||
     filled !== current ||
-    heights.length !== 3 ||
+    heights.length !== 2 ||
     heights.some((height) => height <= 0 || height > 8)
   )
     throw new Error(`Progress at step ${current}: ${JSON.stringify({ labelBox, filled, heights })}`)
@@ -134,8 +134,8 @@ async function screens(scheme) {
     if (theme !== scheme) throw new Error(`Expected ${scheme}, got ${theme}`)
     await expectProgress(page, 1)
     await shot(page, tag("welcome-1"))
-    await button(page, "Get started").click()
-    await expectProgress(page, 2)
+    await button(page, "Choose a Drop").click()
+    await expectProgress(page, 1)
     await shot(page, tag("welcome-2"))
     for (const [name, address] of [
       ["not-a-drop", "www.example.com"],
@@ -149,7 +149,7 @@ async function screens(scheme) {
     }
     await button(page, "Continue").click()
     await page.getByText("Site access granted").waitFor()
-    await expectProgress(page, 3)
+    await expectProgress(page, 2)
     await shot(page, tag("welcome-3"))
     await button(page, "Skip for now").click()
     await page.getByRole("heading", { name: "Try Drop without connecting" }).waitFor()
@@ -160,7 +160,7 @@ async function screens(scheme) {
     await seed({ link: ACCOUNT, kept: ["https://www.example.com", "https://acme.example.com"] })
     await page.addInitScript(mockSiteAccess)
     await page.reload()
-    await button(page, "Get started").click()
+    await button(page, "Choose a Drop").click()
     await button(page, "Continue").click()
     await page.getByText("You're connected").waitFor()
     if (await page.getByTestId("step").count()) throw new Error("Setup still shows steps after connecting")
@@ -232,7 +232,7 @@ async function keyboard() {
     const heading = async () => (await page.locator("h1").textContent()).trim()
     const focusedHeading = () => page.evaluate(() => document.activeElement?.tagName === "H1")
 
-    presses.getStarted = await focusOn(page, "Get started")
+    presses.chooseDrop = await focusOn(page, "Choose a Drop")
     await page.keyboard.press("Enter")
     if ((await heading()) !== "Where is your Drop?" || !(await focusedHeading())) throw new Error("step 2 not focused")
     await page.keyboard.press("Tab")

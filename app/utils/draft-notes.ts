@@ -4,7 +4,6 @@ import { digest } from "ohash/crypto"
 export function draftNotesKey(dropId: string, write: DraftTarget) {
   const prefix = `drop-draft-notes:${dropId}:`
   if (write.op === "edit") return `${prefix}#${write.id}`
-  if (write.op === "reply") return `${prefix}reply#${write.id}`
   const { anchor } = write
   if (anchor.kind === "draft") return `${prefix}after#${anchor.id}`
   const { key, nth } = anchor

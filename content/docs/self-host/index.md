@@ -39,6 +39,17 @@ Drop reads its settings when it runs, so a change needs a restart, not a rebuild
 ::roles-table
 ::
 
+## Link to your own site {#home-link}
+
+To give members a way back to your team's start page, add a link to the sidebar:
+
+| Variable | What it does |
+| --- | --- |
+| [DROP_HOME_LINK_LABEL]{.font-mono .text-xs} | The text of the link. |
+| [DROP_HOME_LINK_URL]{.font-mono .text-xs} | Where the link goes. It must use `https:`. |
+
+Drop shows the link to signed-in members when both are set.
+
 ## Team mode {#team-mode}
 
 A Drop is **personal** by default, like drop.vitehub.dev. On both personal and team hosts, new top-level drops start with a **Public link**. Anyone with the link can read them. Set `DROP_PUBLIC_LINKS=false` to disable new public links. New drops then default to **Restricted** on personal hosts and **Team** on team hosts. Owners can also choose **Restricted**. `DROP_MODE=team` makes it a Drop one team runs for itself, usually behind `VITEHUB_MEMBERS` or [oauth2-proxy](/docs/self-host/vps#auth-proxy). Everyone signed in is then a teammate:

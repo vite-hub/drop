@@ -1,4 +1,7 @@
 # Cloudflare's deploy button asks for these three secrets.
+# `pnpm preview` runs wrangler dev, which reads from .dev.vars only the names listed under secrets.required in
+# .output/server/wrangler.json. To try teams or billing there, add names such as DROP_TEAMS, STRIPE_SECRET_KEY,
+# STRIPE_WEBHOOK_SECRET and STRIPE_TEAM_PRICE_ID to that list after each build.
 GITHUB_CLIENT_ID=
 GITHUB_CLIENT_SECRET=
 BETTER_AUTH_SECRET=

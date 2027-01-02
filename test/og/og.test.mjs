@@ -229,16 +229,17 @@ test("only large public pages reuse their description, and only for the same sou
     objects.set("page.html", { body: new Blob([source]), uploadedAt: new Date() })
     return source
   }
-  const open = async () => {
-    const request = event("/api/drops/page")
+  const open = async (query = "") => {
+    const request = event(`/api/drops/page${query}`)
     request.context.params = { id: "page" }
     return detailHandler(request)
   }
   const source = put("First")
-  assert.equal((await open()).excerpt, "First & more.")
+  assert.equal((await open("?omit=content")).excerpt, "First & more.")
+  assert.equal((await open("?prefetch=1")).excerpt, "First & more.")
   assert.equal((await open()).content, source)
   assert.equal(parse.mock.calls.length, 1)
-  put("Other")
+  const other = put("Other")
   assert.equal((await open()).excerpt, "Other & more.")
   assert.equal(parse.mock.calls.length, 2)
   sql.exec("UPDATE drops SET last_accessed_at = 1 WHERE id = 'page'")
@@ -249,4 +250,74 @@ test("only large public pages reuse their description, and only for the same sou
   assert.equal((await open()).excerpt, "Other & more.")
   assert.equal((await open()).excerpt, "Other & more.")
   assert.equal(parse.mock.calls.length, 4)
+  parse.mockClear()
+  for (const query of ["?omit=content", "?prefetch=1"]) {
+    const detail = await open(query)
+    assert.equal(detail.content, other)
+    assert.equal(detail.excerpt, undefined)
+  }
+  assert.equal(parse.mock.calls.length, 0)
+  parse.mockRestore()
+})
+
+test("simultaneous cold cards share one render after each caller passes the limit", async () => {
+  insertDrop("burst", { visibility: "public" })
+  const ready = Promise.withResolvers()
+  let reads = 0
+  vi.spyOn(state.storage, "getItemRaw").mockImplementation(async () => {
+    if (++reads === 10) ready.resolve()
+    await ready.promise
+    return null
+  })
+  const responses = await Promise.all(Array.from({ length: 10 }, () => card("burst.png")))
+  assert.equal(state.bursts.length, 10)
+  assert.equal(calls.get, 1)
+  assert.equal(state.ogRenders.length, 1)
+  assert.equal(calls.writes.length, 1)
+  for (const response of responses) assert.equal(await response.text(), "card")
+})
+
+test("a pending render cannot bypass revocation or a caller's limit", async () => {
+  insertDrop("pending", { visibility: "public" })
+  const started = Promise.withResolvers()
+  const resume = Promise.withResolvers()
+  const body = objects.get("pending.md").body
+  vi.spyOn(body, "text").mockImplementationOnce(async () => {
+    started.resolve()
+    return resume.promise
+  })
+  const first = card("pending.png")
+  await started.promise
+  state.failBurst = true
+  assert.equal((await card("pending.png")).status, 302)
+  state.failBurst = false
+  sql.exec("UPDATE drops SET share = 'private' WHERE id = 'pending'")
+  assert.equal((await card("pending.png")).status, 302)
+  resume.resolve("# Source")
+  assert.equal(await (await first).text(), "card")
+  assert.equal((await card("pending.png")).status, 302)
+})
+
+test("a cached card uses assets from its own origin", async () => {
+  const { H3Event } = await import("h3")
+  insertDrop("origins", { visibility: "public" })
+  await card("origins.png")
+  const request = new H3Event(new Request("https://other.example/og/origins.png"))
+  request.context.params = { id: "origins.png" }
+  await ogHandler(request)
+  assert.equal(state.ogRenders.length, 2)
+  assert.match(state.ogRenders[1].html, /src="https:\/\/other\.example\/favicon\.svg"/)
+})
+
+test("a failed browser render leaves the next request free to retry", async () => {
+  insertDrop("retry", { visibility: "public" })
+  vi.spyOn(objects.get("retry.md").body, "text").mockImplementationOnce(async () => {
+    state.ogBrowser = false
+    return "# Source"
+  })
+  assert.equal((await card("retry.png")).status, 302)
+  assert.equal(calls.writes.length, 0)
+  state.ogBrowser = true
+  assert.equal(await (await card("retry.png")).text(), "card")
+  assert.equal(state.ogRenders.length, 2)
 })

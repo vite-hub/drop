@@ -39,7 +39,7 @@ const { height } = useElementSize(content, undefined, { box: "border-box" })
                 type="button"
                 :aria-pressed="client === item.value"
                 :aria-label="MCP_CLIENTS[item.value]"
-                class="flex h-7 items-center rounded-md px-2 text-xs outline-none transition-colors duration-200 focus-visible:ring-2 focus-visible:ring-(--ui-border-inverted)"
+                class="flex h-7 items-center rounded-md px-2 text-xs outline-none transition-colors duration-200 focus-visible:ring-2 focus-visible:ring-inverted"
                 :class="
                   client === item.value
                     ? 'bg-elevated font-medium text-highlighted'

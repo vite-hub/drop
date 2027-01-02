@@ -1,3 +1,4 @@
+import { commentPosition } from "./drops/comment-anchors"
 import { commentAnchor } from "#shared/comment-anchor"
 import { and, count, desc, eq, gt, inArray, like, lte, max, or, type SQL, sql } from "drizzle-orm"
 import { HTTPError } from "vite-hub/server"
@@ -27,18 +28,20 @@ import comments, { editing, peopleByIds } from "../comments"
 import {
   commentCleanup,
   commentReplySessions,
+  commentReplyTargets,
   commentResolutionSessions,
   drops,
   inboxDeliveries,
   member,
   user,
 } from "../databases/default/index"
+import { nameAgents } from "./agent-mentions"
 import { attachmentsUnder, deleteImages, toAttachment } from "./comment-images"
 import type { DropRow } from "./drops"
 import { teamOf } from "./teams"
 import type { Identity } from "./identity"
 import { notifyInbox } from "./inbox-notices"
-import { background } from "./logs"
+import { afterSave, background } from "./logs"
 
 type Commented = Pick<DropRow, "id" | "kind" | "parentId" | "version"> & {
   ancestors?: Pick<DropRow, "id" | "kind">[]
@@ -97,16 +100,16 @@ export async function checkQuestionMentions(
   const names = new Map<string, string>()
   for (const person of people) {
     const old = previous?.[person.id]
-    const name = old && hasMention(body, old) ? old : (person.username ?? person.name ?? person.id)
-    if (
-      !hasMention(body, name) ||
-      !(await comments.options.canMention!({ user: viewer, person: { ...person }, subject }))
+    const shared = people.some(
+      (other) => other.id !== person.id && other.name?.toLowerCase() === person.name?.toLowerCase(),
     )
-      break
+    const aliases = shared ? [person.username, old, person.name] : [old, person.name, person.username]
+    const name = aliases.find((one) => one && hasMention(body, one))
+    if (!name || !(await comments.options.canMention!({ user: viewer, person: { ...person }, subject }))) break
     names.set(person.id, name)
   }
   if (new Set([...names.values()].map((name) => name.toLowerCase())).size !== ids.length)
-    throw new HTTPError({ status: 400, message: "Check who you mentioned and include each @username in the message." })
+    throw new HTTPError({ status: 400, message: "Check who you mentioned and include each @name in the message." })
   return Object.fromEntries(names)
 }
 
@@ -133,6 +136,7 @@ const CommentMeta = v.object({
   elementY: v.nullable(v.number()),
   requestId: v.optional(v.string()),
   requestPending: v.optional(v.boolean()),
+  quickReplies: v.optional(v.string()),
 })
 type CommentMeta = v.InferOutput<typeof CommentMeta>
 export type DropThread = CommentThread & { meta: CommentMeta; fields: FieldValues; version: number }
@@ -273,7 +277,27 @@ async function messageSessionsFor(messages: CommentMessage[], reader: Reader) {
   return sessions
 }
 
-const toReply = (message: CommentMessage, reader: Reader, attachments: Attachments, thread?: string): CommentReply => ({
+export async function keepReplyTarget(messageId: string, target: string | undefined) {
+  if (target) await db.insert(commentReplyTargets).values({ messageId, replyTo: target }).onConflictDoNothing()
+}
+
+async function replyTargetsFor(threads: CommentThread[]) {
+  const answered = threads.flatMap((thread) => thread.messages.slice(2).map((message) => message.id))
+  const rows = await Promise.all(
+    chunkParameters(answered).map((ids) =>
+      db.select().from(commentReplyTargets).where(inArray(commentReplyTargets.messageId, ids)),
+    ),
+  )
+  return new Map(rows.flat().map((row) => [row.messageId, row.replyTo]))
+}
+
+const toReply = (
+  message: CommentMessage,
+  reader: Reader,
+  attachments: Attachments,
+  thread?: string,
+  target?: string,
+): CommentReply => ({
   id: message.id,
   body: message.body,
   authorId: message.author.id,
@@ -286,11 +310,17 @@ const toReply = (message: CommentMessage, reader: Reader, attachments: Attachmen
   ...(message.mentionNames ? { mentionNames: message.mentionNames } : {}),
   mine: isMine(message.author, reader),
   attachments: filesOf(message, attachments),
+  ...(target ? { replyTo: target } : {}),
 })
 
-export async function replyWithSession(message: CommentMessage, reader: Reader, attachments: Attachments) {
+export async function replyWithSession(
+  message: CommentMessage,
+  reader: Reader,
+  attachments: Attachments,
+  target?: string,
+) {
   const sessions = await messageSessionsFor([message], reader)
-  return toReply(message, reader, attachments, sessions.get(message.id))
+  return toReply(message, reader, attachments, sessions.get(message.id), target)
 }
 
 type Named = Map<string, CommentUser>
@@ -336,6 +366,7 @@ export function toComment(
   attachments: Attachments,
   named: Named = new Map(),
   sessions?: Awaited<ReturnType<typeof commentSessionsFor>>,
+  targets?: Map<string, string>,
 ): DropComment {
   const [first, ...replies] = thread.messages
   const { meta, anchor } = thread
@@ -379,7 +410,10 @@ export function toComment(
     version: thread.version,
     mine,
     ...(requestId ? { requestId } : {}),
-    replies: replies.map((reply) => toReply(reply, reader, attachments, sessions?.messages.get(reply.id))),
+    ...(meta.quickReplies ? { quickReplies: meta.quickReplies.split(" ") } : {}),
+    replies: replies.map((reply) =>
+      toReply(reply, reader, attachments, sessions?.messages.get(reply.id), targets?.get(reply.id)),
+    ),
     attachments: filesOf(first, attachments),
     people: [...new Set(thread.messages.flatMap((message) => message.mentions))].flatMap((id) => {
       const person = named.get(id)
@@ -391,7 +425,7 @@ export function toComment(
 }
 
 type OneThread = number | { id: string }
-export type ThreadSelection = "recent" | "open" | "all" | OneThread
+export type ThreadSelection = "recent" | "open" | "all" | { onTruncated: () => void } | OneThread
 
 const THREAD_LIMIT = 10_000
 
@@ -412,8 +446,11 @@ async function threadsOf(
   }
   const [error, result] = await listCommentThreads(comments, query, THREAD_LIMIT)
   if (error) throw commentsFailure(error)
-  if (result.more)
-    throw new HTTPError({ status: 503, statusText: "More than 10,000 comments match; not all could be read" })
+  if (result.more) {
+    if (typeof selection === "string")
+      throw new HTTPError({ status: 503, statusText: "More than 10,000 comments match; not all could be read" })
+    selection.onTruncated()
+  }
   return result.threads.flatMap((thread) => dropThread(thread) ?? [])
 }
 
@@ -436,8 +473,26 @@ async function populatedSubjects(ids: string[]) {
   return new Set(found.map((row) => row.id))
 }
 
-async function visibleThreads(row: Commented, list: CommentList, selection: Exclude<ThreadSelection, OneThread>) {
-  const threads = await threadsOf(list, list.subject.kind === "drop" ? row.version : undefined, selection)
+export async function visibleThreads(row: Commented, list: CommentList, selection: ThreadSelection) {
+  const threads = await storedThreads(row, list, selection)
+  const messages = await nameAgents(threads.flatMap((thread) => thread.messages))
+  const byId = new Map(messages.map((message) => [message.id, message]))
+  return threads.map((thread) => ({
+    ...thread,
+    messages: thread.messages.map((message) => byId.get(message.id) ?? message),
+  }))
+}
+
+async function storedThreads(row: Commented, list: CommentList, selection: ThreadSelection) {
+  const version = list.subject.kind === "drop" ? row.version : undefined
+  if (typeof selection === "number" || (typeof selection === "object" && "id" in selection)) {
+    const thread =
+      typeof selection === "number"
+        ? await findCommentByNumber(row, selection, list)
+        : await findCommentById(row, selection.id, list)
+    return thread && (version === undefined || (thread.revision != null && thread.revision <= version)) ? [thread] : []
+  }
+  const threads = await threadsOf(list, version, selection)
   return list.shot ? threads.filter((thread) => thread.meta.dropId === row.id) : threads
 }
 
@@ -451,17 +506,6 @@ export async function recentThreadsForDrops(rows: Commented[]) {
 
 export async function threadsFor(row: Commented, selection: ThreadSelection = "recent") {
   const list = await commentList(row)
-  if (typeof selection !== "string") {
-    const version = list.subject.kind === "drop" ? row.version : undefined
-    const [thread, attachments] = await Promise.all([
-      typeof selection === "number"
-        ? findCommentByNumber(row, selection, list)
-        : findCommentById(row, selection.id, list),
-      imagesOf(list),
-    ])
-    const visible = thread && (version === undefined || (thread.revision != null && thread.revision <= version))
-    return { threads: visible ? [thread] : [], attachments }
-  }
   const [threads, attachments] = await Promise.all([visibleThreads(row, list, selection), imagesOf(list)])
   return { threads, attachments }
 }
@@ -487,6 +531,25 @@ export async function openByPage(row: Commented, within?: string) {
 
 const answeredByAgent = (thread: { messages: { actor?: CommentActor }[] }) =>
   thread.messages.length > 1 && Boolean(thread.messages.at(-1)?.actor)
+
+const storedPosition = v.pipe(v.string(), v.parseJson(), commentPosition)
+
+export function mappedAnchor(thread: DropThread, version: number) {
+  let latest = 0
+  let position: v.InferOutput<typeof commentPosition> | null | undefined
+  for (const [key, value] of Object.entries(thread.metadata ?? {})) {
+    if (!key.startsWith("anchor:") || (value !== null && typeof value !== "string")) continue
+    const at = Number(key.slice(7))
+    if (!Number.isInteger(at) || at <= latest || at > version) continue
+    if (value?.startsWith("{")) {
+      const parsed = v.safeParse(storedPosition, value)
+      if (!parsed.success) continue
+      position = parsed.output
+    } else position = value === null ? null : { selector: value }
+    latest = at
+  }
+  return position ? { ...position, inheritedFrom: latest < version ? latest : undefined } : position
+}
 
 export async function chatComments(row: Commented, reader: Reader, since: number) {
   if (!since) return listComments(row, reader, "all")
@@ -514,8 +577,24 @@ export async function chatComments(row: Commented, reader: Reader, since: number
 
 export async function listComments(row: Commented, reader: Reader, selection: ThreadSelection = "recent") {
   const { threads, attachments } = await threadsFor(row, selection)
-  const [named, sessions] = await Promise.all([mentionedIn(threads), commentSessionsFor(threads, reader)])
-  return threads.sort((a, b) => a.n - b.n).map((thread) => toComment(thread, reader, attachments, named, sessions))
+  const [named, sessions, targets] = await Promise.all([
+    mentionedIn(threads),
+    commentSessionsFor(threads, reader),
+    replyTargetsFor(threads),
+  ])
+  return threads
+    .sort((a, b) => a.n - b.n)
+    .map((thread) => {
+      const comment = toComment(thread, reader, attachments, named, sessions, targets)
+      const position = mappedAnchor(thread, row.version)
+      if (position === null) comment.detached = true
+      else if (position) {
+        if (position.inheritedFrom) comment.inheritedAnchor = true
+        comment.selector = position.inheritedFrom ? "article" : position.selector
+        if (position.quoteContext) comment.quoteContext = position.quoteContext
+      }
+      return comment
+    })
 }
 
 export async function withAuthorEmails(list: DropComment[], row: DropRow, who: Identity | null) {
@@ -725,22 +804,26 @@ export async function setResolved(
   if (error?.code === "COMMENTS_THREAD_CHANGED" || (ifUpdatedAt !== undefined && error?.code === "COMMENTS_NOT_FOUND"))
     return
   if (error) throw commentsFailure(error)
+  await afterSave(finishDeliveries(thread, updated.resolvedAt, writer.actor?.name ?? who?.name), "resolve-inbox")
+  return updated
+}
+
+async function finishDeliveries(thread: CommentThread, resolvedAt: number | null | undefined, doneBy?: string) {
   const messages = commentsSchema.vitehubCommentMessages
   const affected = await db
     .update(inboxDeliveries)
-    .set({ done: true, doneBy: writer.actor?.name ?? who?.name, snoozedUntil: null })
+    .set({ done: true, doneBy, snoozedUntil: null })
     .where(
       and(
         inArray(
           inboxDeliveries.messageId,
           db.select({ id: messages.id }).from(messages).where(eq(messages.threadId, thread.id)),
         ),
-        sql`${inboxDeliveries.at} <= ${updated.resolvedAt}`,
+        sql`${inboxDeliveries.at} <= ${resolvedAt}`,
       ),
     )
     .returning({ userId: inboxDeliveries.userId })
   await notifyInbox(affected.map(({ userId }) => userId))
-  return updated
 }
 
 export async function replyTo(

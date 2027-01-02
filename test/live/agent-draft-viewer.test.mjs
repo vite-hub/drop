@@ -138,6 +138,35 @@ test("a busy reader keeps what they read until they finish, and a 404 ends draft
   }
 })
 
+test("a busy reader fetches only the last draft when free and skips drafts that ended", async () => {
+  const { latest, busy, draft, fetch, scope, settle } = setup()
+  try {
+    fetch.mockResolvedValue(draftOf(3))
+    busy.value = true
+    for (const rev of [1, 2, 3]) {
+      latest.value = { version: 4, draft: true, rev }
+      await settle()
+    }
+    assert.equal(fetch.mock.calls.length, 0)
+    busy.value = false
+    await settle()
+    assert.equal(fetch.mock.calls.length, 1)
+    assert.equal(draft.shown.value?.rev, 3)
+
+    busy.value = true
+    latest.value = { ...latest.value, resync: 1 }
+    await settle()
+    latest.value = { version: 4, draft: false, rev: 0 }
+    await settle()
+    busy.value = false
+    await settle()
+    assert.equal(fetch.mock.calls.length, 1)
+    assert.equal(draft.shown.value, null)
+  } finally {
+    scope.stop()
+  }
+})
+
 test("Back shows the published version until the next one, and publishing swaps the draft for it in one step", async () => {
   let next = draftOf(1)
   const { drop, latest, fetch, draft, scope, settle } = setup({ answer: async () => next })

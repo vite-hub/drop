@@ -380,3 +380,14 @@ test("one admin's cached pull request is not served to another admin", async () 
   state.who = { ...who, role: "admin", userId: "second" }
   await assert.rejects(read, (error) => error.status === 409 && error.data.connect === true)
 })
+
+test("restored review columns and comments transfer each part of the same pull once", async () => {
+  await linked()
+  github()
+  const { comments, ...review } = await read()
+  const panel = await runDropRoute(pullGet, "github-pull?view=review")
+  assert.equal(panel.comments, undefined)
+  assert.deepEqual(panel, review)
+  assert.deepEqual(await runDropRoute(pullGet, "github-pull?view=comments"), { comments })
+  assert.deepEqual(await read(), { ...review, comments })
+})

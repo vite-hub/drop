@@ -1,11 +1,12 @@
 import { registerWriter } from "../../utils/agent-mentions"
+import { toolInput } from "../input"
 import { toStandardJsonSchema } from "@valibot/to-json-schema"
 import { defineMcpTool } from "nitro-mcp-toolkit"
 import * as v from "valibot"
 import { HTTPError } from "vite-hub/server"
 import { agentMetadata, WriterAgentInput } from "#shared/agent"
 import { QuizId } from "#shared/quiz"
-import { CommentSchema } from "#shared/schemas"
+import { CommentSchema, QuickRepliesSchema } from "#shared/schemas"
 import { chatLine, chatOf } from "../../utils/chat"
 import { addReply, findCommentByNumber } from "../../utils/comments"
 import { replyToQuestion } from "../../utils/decisions"
@@ -23,7 +24,7 @@ export default defineMcpTool({
     "Read the conversation since a cursor, or post a message. Use list_mention_targets to notify someone about an open question.",
   annotations: { readOnlyHint: false, destructiveHint: false },
   inputSchema: toStandardJsonSchema(
-    v.object({
+    toolInput({
       id: v.pipe(
         v.string(),
         v.description("Drop id, its link, or the address of a page under site review: that finds the site drop."),
@@ -45,21 +46,37 @@ export default defineMcpTool({
       question: v.optional(
         v.pipe(QuizId, v.description("Post the message under this question of the current version, without the #.")),
       ),
+      quickReplies: v.optional(
+        v.pipe(
+          QuickRepliesSchema,
+          v.description(
+            'One to four emoji the reader can send with one tap, such as ["👍", "👎"] for a yes or no question. Only with a new message.',
+          ),
+        ),
+      ),
       ...mentionFields,
       agent: v.optional(WriterAgentInput),
     }),
   ),
-  handler: async ({ id, since, message, comment, question, mentions, requestId, agentKey, agent }, event) => {
+  handler: async (
+    { id, since, message, comment, question, quickReplies, mentions, requestId, agentKey, agent },
+    event,
+  ) => {
     const who = await requireIdentity(event)
     const declared = agentMetadata(agent)
     const { drop } = await findDropOrSite(id, who, event, message ? undefined : since)
     if (!drop || !permissions(drop, who).view) throw new HTTPError({ status: 404, message: `No drop with id ${id}.` })
     const text = message?.trim()
     if (message !== undefined && !text) throw new HTTPError({ status: 400, message: "Write the message." })
-    if ((comment !== undefined || question !== undefined || mentions.length || requestId) && !text)
+    if ((comment !== undefined || question !== undefined || quickReplies || mentions.length || requestId) && !text)
       throw new HTTPError({ status: 400, message: "Pass message to reply. Nothing was sent." })
     if (comment !== undefined && question !== undefined)
       throw new HTTPError({ status: 400, message: "Pass comment or question, not both. Nothing was sent." })
+    if (quickReplies && (comment !== undefined || question !== undefined))
+      throw new HTTPError({
+        status: 400,
+        message: "Quick replies go on a new message, without comment or question. Nothing was sent.",
+      })
     let posted: { text: string; messageId: string } | undefined
     if (text) {
       if (!permissions(drop, who).comment)
@@ -103,6 +120,7 @@ export default defineMcpTool({
         ox: 0,
         oy: 0,
         body: text,
+        quickReplies,
         agent,
         mentions,
         requestId,

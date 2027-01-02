@@ -171,20 +171,24 @@ export async function crawl(
   const { origin } = new URL(first.url)
   const seen = new Set([pageOf(first.url)])
   const visits = new Map<string, number>()
-  const queue: { url: URL; level: number }[] = []
+  const queue: { url: URL; level: number; section: string }[] = []
   const enqueue = ({ links, excluded }: Screen, level: number) => {
     if (excluded?.length) {
       const blocked = new Set(excluded.map(pageOf))
       for (const page of blocked) seen.add(page)
       for (let i = queue.length - 1; i >= 0; i--) if (blocked.has(pageOf(queue[i]!.url.href))) queue.splice(i, 1)
     }
-    if (level <= depth) queue.push(...destinations(links, origin, seen).map((url) => ({ url, level })))
+    if (level <= depth)
+      for (const url of destinations(links, origin, seen))
+        queue.push({ url, level, section: depth < MAX_PAGES ? "" : family(url) })
   }
-  const count = (url: URL) => visits.get(family(url)) ?? 0
+  const count = (section: string) => visits.get(section) ?? 0
   const next = () => {
-    queue.sort((a, b) => (depth < MAX_PAGES ? a.level - b.level : count(a.url) - count(b.url) || a.level - b.level))
+    queue.sort((a, b) =>
+      depth < MAX_PAGES ? a.level - b.level : count(a.section) - count(b.section) || a.level - b.level,
+    )
     const page = queue.shift()
-    if (page) visits.set(family(page.url), count(page.url) + 1)
+    if (page) visits.set(page.section, count(page.section) + 1)
     return page
   }
   enqueue(first, 1)

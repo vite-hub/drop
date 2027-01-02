@@ -18,6 +18,7 @@ interface Pill {
   stop?: AbortController
   drafts: Map<string, unknown>
   mounting: boolean
+  onReady?: (opened: boolean) => void
   rulesVersion: number
   pages?: Requests["destination.get"][1]["pages"]
   changed?: boolean
@@ -100,11 +101,22 @@ async function mount(pill: Pill) {
     if (pill.host) yieldToOwnComments(pill, pill.stop.signal)
   } finally {
     pill.mounting = false
-    if (pill.changed) {
-      pill.changed = false
+    const changed = pill.changed
+    pill.changed = false
+    if (changed && !ownComments()) {
       void reload(pill)
+    } else if (pill.onReady) {
+      pill.onReady(startComment(pill))
+      pill.onReady = undefined
     }
   }
+}
+
+function startComment(pill: Pill) {
+  const review = globalThis.__dropReviewHost
+  if (!pill.host?.isConnected || !review?.comment || review.signal.aborted) return false
+  review.comment()
+  return true
 }
 
 function reload(pill: Pill) {
@@ -150,6 +162,15 @@ export default defineContentScript({
     browser.runtime.onMessage.addListener((message: unknown, _sender, reply: (shown: boolean) => void) => {
       if (typeof message !== "object" || message === null || !("type" in message)) return undefined
       if (message.type === "pill.rules") void rulesChanged(pill)
+      if (message.type === "pill.comment") {
+        if (pill.mounting) {
+          pill.onReady?.(false)
+          pill.onReady = reply
+          return true
+        }
+        reply(startComment(pill))
+        return undefined
+      }
       if (message.type !== "pill.toggle") return undefined
       if (pill.host?.isConnected) {
         if (globalThis.__dropReviewHost?.unfold?.()) {

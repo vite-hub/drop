@@ -4,6 +4,7 @@ import { event, insertDrop, migrate, reset, sql, state, who } from "../cost/harn
 
 state.liveEditing = true
 const { default: drafts } = await import("../../server/realtime/drafts.ts")
+const { default: detail } = await import("../../server/api/drops/[id].get.ts")
 const { default: openEditor } = await import("../../server/api/drops/[id]/edit.post.ts")
 const { default: approve } = await import("../../server/api/drops/[id]/approval.put.ts")
 const { createDocDrop, dropDetail, findDrop, findDropAt, readText, setApproval } =
@@ -32,6 +33,24 @@ beforeEach(() => {
   state.who = who
   state.identities = { owner: who, teammate }
   insertDrop(id, { share: "public_edit" })
+})
+
+test("reconnect checks keep the shared room and permissions without downloading the document", async () => {
+  const read = (suffix) => {
+    const request = event(`/api/drops/${id}${suffix}`)
+    request.context.params = { id }
+    return detail(request)
+  }
+  await save((await drafts.document.load(room)).digest, "# Peer edit", teammate)
+  const { content, html, ...rest } = await read("")
+  assert.equal(content, "# Peer edit")
+  assert.ok(html)
+  assert.equal(rest.liveDocumentId, room.documentId)
+  assert.deepEqual(await read("?omit=content,html"), rest)
+  state.who = null
+  const visitor = await read("?omit=content,html")
+  assert.equal(visitor.canEdit, false)
+  assert.equal(visitor.liveDocumentId, undefined)
 })
 
 test("typing publishes without leaving the room, retaining only the last text of a five-minute version", async () => {
@@ -158,4 +177,50 @@ test("a grouped save invalidates stale agent publications and approvals even wit
   assert.notEqual(current.revision, read.revision)
   assert.equal((await approveVersion(2, current.revision)).approval.version, 2)
   assert.equal((await publish(current.revision)).version, 3)
+})
+
+test("live publication stores comment positions with each version, including the last save on leave", async () => {
+  const { addThread, listComments, readerOf } = await import("../../server/utils/comments.ts")
+  const thread = await addThread(await findDrop(id), {
+    fields: {
+      kind: "text",
+      selector: "article > p:nth-of-type(2)",
+      quote: "Same",
+      ox: 0,
+      oy: 0,
+      ow: 0,
+      oh: 0,
+      label: null,
+      page: null,
+      elementX: null,
+      elementY: null,
+    },
+    body: "Which stop?",
+    author: { id: who.userId, name: "Owner" },
+  })
+  const publish = (ifDigest, body, selector, actor) =>
+    drafts.document.save(
+      room,
+      { body, fields: { [`anchor:${thread.id}`]: selector } },
+      { reason: "leave", ifDigest, user: { id: actor.userId }, editors: [{ id: actor.userId }] },
+    )
+  const moved = "article > p:nth-of-type(3)"
+  const first = await publish(
+    (await drafts.document.load(room)).digest,
+    "Same\n\nSame\n\nSame",
+    { selector: moved, quoteContext: { prefix: "", suffix: " stop." } },
+    who,
+  )
+  assert.equal((await listComments(await findDrop(id), readerOf(who)))[0].selector, moved)
+  const unchanged = await publish(first.digest, "Same\n\nSame\n\nSame", null, who)
+  assert.equal(unchanged.digest, first.digest)
+  assert.equal((await listComments(await findDrop(id), readerOf(who)))[0].detached, true)
+  const quoteContext = { prefix: "Earlier ", suffix: "." }
+  await publish(first.digest, "Same\n\nSame\n\nSame", { selector: moved, quoteContext }, who)
+  await publish(first.digest, "Same\n\nSame", null, teammate)
+  const read = async (version) => (await listComments(await findDropAt(id, version), readerOf(who)))[0]
+  assert.equal((await read(1)).selector, "article > p:nth-of-type(2)")
+  assert.equal((await read(2)).selector, moved)
+  assert.deepEqual((await read(2)).quoteContext, quoteContext)
+  assert.equal((await read(3)).detached, true)
 })

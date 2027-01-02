@@ -14,7 +14,7 @@ import { imageDrop } from "./comment-images"
 import { type DropRow, findDrop, permissions, storageFailure } from "./drops"
 import { deleteBlobKeys } from "./drops/write"
 import type { Identity } from "./identity"
-import { withDropQuota } from "./quotas"
+import { getUsage, withDropQuota } from "./quotas"
 import { seal, unseal } from "./review"
 
 const MAX_DOC_IMAGES = 30
@@ -77,7 +77,7 @@ export function planImages(names: { name: string }[], origin: string): DocImage[
 
 const notCommentImage = sql`NOT EXISTS (SELECT 1 FROM comment_attachments WHERE comment_attachments.drop_id = ${drops.id})`
 
-export async function attachedImages(doc: Pick<DropRow, "id">, origin: string): Promise<Map<string, string>> {
+async function attachedImages(doc: Pick<DropRow, "id">, origin: string): Promise<Map<string, string>> {
   const rows = await db
     .select({ filename: drops.filename, blobKey: drops.blobKey })
     .from(drops)
@@ -122,7 +122,17 @@ const parseImageDestinations = createMarkdownParser({
   plugins: [frontmatter(), components(), attributes(), referencePlugin],
 })
 
-export async function linkImages(markdown: string, files: Map<string, string>) {
+export async function linkImages(
+  markdown: string,
+  previous: Pick<DropRow, "id"> | null,
+  origin: string,
+  planned: DocImage[] = [],
+) {
+  if (!markdown.includes("./")) return { markdown, missing: [] }
+
+  const files = previous ? await attachedImages(previous, origin) : new Map<string, string>()
+  for (const image of planned) files.set(image.name, image.fileUrl)
+
   const candidates = new Map<string, { start: number; end: number; name: string; url?: string }>()
   const nonce = crypto.randomUUID()
   const probe = markdown.replace(RELATIVE, (reference, name: string, start: number) => {
@@ -198,6 +208,13 @@ export async function signImageUpload(
   }
 }
 
+export async function tightImageStorage(ownerId: string, images: number) {
+  const { enabled, bytes } = await getUsage(ownerId)
+  if (!enabled || bytes.limit === null) return undefined
+  const left = Math.max(0, bytes.limit - bytes.used)
+  return left < images * MAX_FILE_BYTES ? left : undefined
+}
+
 export async function readImageUpload(event: H3Event, sealed: string, now = Date.now()) {
   const ticket = await unseal(event, "image", ImageTicket, sealed)
   if (!ticket || ticket.e <= now) return null
@@ -248,7 +265,7 @@ export async function storeDocImage(
       try {
         await quota.commit([db.insert(drops).values(row)])
       } catch (error) {
-        await deleteBlobKeys([ticket.b], ticket.e)
+        if (quota.canDiscard()) await deleteBlobKeys([ticket.b], ticket.e)
         throw error
       }
       return row

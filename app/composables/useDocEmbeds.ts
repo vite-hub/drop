@@ -1,3 +1,4 @@
+import { loadHtmlRuntime } from "../lib/frame-runtime"
 import type { PDFDocumentProxy } from "pdfjs-dist"
 import { MAX_PDFS } from "#shared/embedded-images"
 import { EMBED_PAGES, type EmbedData, type EmbedMessage, type EmbedPin } from "#shared/frame-messages"
@@ -11,6 +12,7 @@ const STALE = new Error("The doc's frame asking for this has gone")
 
 const close = (pdf: PDFDocumentProxy) => pdf.loadingTask.destroy()
 
+type EmbedDetail = Pick<DropDetail, "kind" | "title" | "filename" | "url" | "content">
 type PagePins = Record<number, EmbedPin[]>
 type Read = { data: EmbedData; src?: string }
 
@@ -98,7 +100,7 @@ export function useDocEmbeds(
         return { data: { error: `“${title}” couldn't load here.` } }
       })
     }
-    const found = await $fetch<DropDetail>(`/api/drops/${encodeURIComponent(link)}`).catch(() => null)
+    const found = await $fetch<EmbedDetail>(`/api/drops/${encodeURIComponent(link)}?embed=1`).catch(() => null)
     if (!found || asked !== generation) return { data: { error: UNREACHABLE } }
     const { signal } = media
     const readBlob = (url: string) => $fetch<Blob>(url, { responseType: "blob", signal })
@@ -152,8 +154,7 @@ export function useDocEmbeds(
     if (!("kind" in data) || data.kind !== "html") return send({ type: "embed-data", link, ...data })
     let html: string
     try {
-      const { awaitsPicker, embedDocument, loadPicker } = await import("#shared/plan-runtime")
-      if (awaitsPicker(data.html)) await loadPicker()
+      const { embedDocument } = await loadHtmlRuntime(data.html)
       html = embedDocument(data.html, dark.value)
     } catch (error) {
       reportClientError("doc-embed", error, { drop: link })

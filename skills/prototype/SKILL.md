@@ -1,11 +1,15 @@
 ---
 name: prototype
-description: Builds several genuinely different versions of a UI as items on one Drop canvas, side by side and live, so people compare them, comment on the one they mean, and pick one; each round of feedback becomes the next version. Use when the user asks to prototype a screen, flow, or widget, wants UI options, variants, or directions to pick from, or wants live previews (PR deployments) next to sketches on a canvas.
+description: Build a clickable Drop canvas for feedback on an existing UI or to compare design options. Use when someone wants to try or iterate on a screen, see the same page on desktop and phone, prototype a flow or widget, or compare live previews with sketches.
 ---
 
 # Prototype
 
-A prototype is throwaway code that answers one design question. You build several answers in one HTML page; Drop opens it as a canvas with every answer side by side at its real size, people comment on the items and pick one, and each round becomes the page's next version.
+Start with what the reviewer wants to do inside the canvas.
+
+- **Try an existing screen.** Use the app's own components, layout and interactions with fictional data. Keep the current design until the reviewer asks for changes. Desktop and phone are two views of the same screen. Read [Run an existing screen](references/canvas.md#run-an-existing-screen), then go to step 3.
+- **Try one new idea.** Build the requested flow in interactive HTML and go to step 3.
+- **Compare designs.** Follow steps 1 and 2. For changes to an existing product, include today's screen as a reference and vary only the part under review.
 
 ## 1. Name the question
 
@@ -15,7 +19,7 @@ Done when the question fits in one sentence and you can list what stays fixed.
 
 ## 2. Pick the directions
 
-Choose 3 to 6 directions that differ in their idea: layout, metaphor, density, interaction. Each one must be a genuinely different answer to the question, one a reviewer could prefer for a reason the others don't offer. Two colour schemes of one layout are one direction, and so are two spacings of one idea. Name each item `Thing · variation`, such as `Pricing card · compact` or `Hero · split image`, and give it a one-line note that says what it tries. People and agents point at items by that name ("make Hero · split image denser"), so keep names unique and sayable; `Variant B` says nothing. If two notes could swap names, replace one of them.
+Use the requested number of options. Otherwise choose 3 to 6 directions that differ in their idea: layout, metaphor, density, interaction. Each one must be a genuinely different answer to the question, one a reviewer could prefer for a reason the others don't offer. Two colour schemes of one layout are one direction, and so are two spacings of one idea. Name each item `Thing · variation`, such as `Pricing card · compact` or `Hero · split image`, and give it a one-line note that says what it tries. People and agents point at items by that name ("make Hero · split image denser"), so keep names unique and sayable; `Variant B` says nothing. If two notes could swap names, replace one of them.
 
 Done when every item has a name and a note no other item could carry.
 
@@ -88,29 +92,35 @@ Canvas details (flows, URL items for live previews, every page of a preview, var
 
 ## 4. Publish the first round
 
+Before publishing, try the requested interaction inside each item locally with [the picker](assets/picker.js). Screenshots and external links leave reviewers unable to try the controls in place. If a control needs a backend you cannot simulate, say which part is unavailable.
+
 Check the audience before publishing. On personal and team hosts, anyone with the link can view a new top-level prototype by default. For internal prototypes on a team host use `share: "team"` outside public folders. For sensitive prototypes use `share: "private"` outside shared folders. Otherwise omit `share`, including on revisions, and report the access Drop returns.
+
+Prefer Drop's MCP `publish` with the session's publishing hook. If the hook or tool is unavailable, pipe the same JSON arguments to `drop-mentions publish`. If you have to publish through a signed-in browser, run `drop-mentions connect --drop <id>` in the publishing session after every version, before returning the link. Keep the session key out of the browser.
 
 Call `list_folders` and use a folder that fits the audience and purpose. Publish ONE page with `publish`: `html`, a `title`, a `slug`, `lifetime: "temporary"` unless it goes in a folder, and a `changelog` that names the question the items answer. Fix any warnings from `publish` and submit corrections with `previous` and `base`. Only open the prototype if the user asks for a visual check. One page holds every item; a doc of links or one drop per item splits the comments and the comparison.
 
-Give the user that link first, then tell reviewers how to answer: the page opens on the canvas; click a name to copy it, double-click it (or press 1–9) to open the item full size and ← → to step, Esc to go back; comment on the parts they like or dislike.
+Give the user the link first. A single item opens in focus, so reviewers can use its controls immediately.
 
-Ask which one they like as a decision in the same publish, so it shows in the drop's chat: a `::poll` that asks "Which do you like?" with one option per item, named as on the canvas (`1. Pricing · three tiers`, `2. Pricing · mobile stack`…). Each round's publish asks again with the items still in play; the new question replaces the old one.
+For multiple items, include navigation tips. On touchscreens, tap an item to use its controls. On desktop, double-click its name or press 1–9 to open it full size. Press ← or → to step between items and Esc to return to the canvas.
+
+For one design, invite comments on the screen and skip the vote. For competing designs, ask which one they like as a decision in the same publish, so it shows in the drop's chat: a `::poll` that asks "Which do you like?" with one option per design, named as on the canvas (`1. Pricing · three tiers`, `2. Pricing · mobile stack`…). Each round's publish asks again with the items still in play; the new question replaces the old one.
 
 ## 5. Read the round
 
-Call `read_drop`, and `chat` for the answer to the decision and messages in order. Sort every open comment into its item: the item's id shows as `#v-…` at the start of the selector, and otherwise the quoted text or the element's first words are in that item's section of your source. A message on the whole page that names no item blocks you: ask in `chat` which one it means.
+Call `read_drop` for comments and `chat` for messages and any vote. Sort every open comment into its item: the item's id shows as `#v-…` at the start of the selector, and otherwise the quoted text or the element's first words are in that item's section of your source. Apply page-wide feedback to all relevant items. Ask in `chat` if the intended target is unclear.
 
-For each item decide: keep, change, or try another. An item nobody commented on or picked goes. Done when every open comment sits under an item or has a question waiting for an answer.
+Keep every requested viewport across rounds. For competing designs, decide which designs to keep, change or replace. Done when every open comment sits under an item or has a question waiting for an answer.
 
 ## 6. Publish the next round
 
 - "Change this one": edit that section in place. Keep its `id` and name, so its comments stay pinned and its spot on the canvas stays.
 - "Try another": add a new section with a new `id` and name, and keep the original.
-- "Drop it", or no comment and no vote this round: remove that section.
+- "Drop it": remove that section.
 
-Iterate only on the items people commented on or picked. A round that keeps every item tells the reviewers nothing.
+Apply shared changes to every size and recheck the interactions. For example, a change to the message title should appear on both phone and desktop even if the reviewer only marked the phone.
 
-Publish with `previous`, a `changelog` that says what the reviewers' comments changed, `resolves` with the comments you addressed, and the decision again with the remaining items. Apply comments without answering each one; write in `chat` only to answer a question or say what changed. Repeat from step 5 until the user picks one.
+Publish with `previous`, `base`, a `changelog` that says what changed and `resolves` for the comments you addressed. Use `chat` only to answer a question or say what changed. For a single design, repeat from step 5 as feedback arrives. For a comparison, remove unpicked designs with no comments, repeat the vote with the remaining choices and go to step 7 when the reviewer picks one.
 
 ## 7. Capture the verdict
 

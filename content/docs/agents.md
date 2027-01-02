@@ -25,9 +25,9 @@ Drop is on Executor Explore as [`@vitehub.dev/drop`](https://executor.sh/explore
 
 ### Invite your agent to a drop {#invite}
 
-Open **Share** on a drop and choose **Copy prompt** next to **Invite your agent**. Paste it into Claude, Codex, ChatGPT or any other agent. The prompt is one line that asks the agent to read the drop. On a drop of yours, it also asks the agent to register for mentions and address the feedback. If you have no agent connected yet, a second line gives this Drop's MCP address.
+Open **Share** and choose **Copy link**. Paste the link into your connected agent and ask it to read the drop. The agent uses your account, so you can leave a private drop **Restricted**.
 
-The agent signs in through your browser and acts as you, so it opens and comments on what you can. The prompt has no key in it, so you can paste it anywhere.
+To send the comments waiting for a reply, choose **Copy prompt** in the [review toolbar](/docs/review#comments).
 
 ## How sign-in works {#sign-in}
 
@@ -80,7 +80,7 @@ A doc becomes `<its path>/<slug>.md`, except the doc with slug `skill`, which be
 
 | Hub's share | Install | Update |
 | --- | --- | --- |
-| Public link, or Public, anyone comments | `npx skills add <folder link>` | `npx skills update` |
+| Public link, Public comments, or Public editing | `npx skills add <folder link>` | `npx skills update` |
 | Restricted, Team, or Team can edit | Ask your agent to download it over MCP and run the CLI on the copy | Ask the agent again |
 
 A public hub's link works as a skills CLI source. The **Install** button on the hub's page copies the command, and on a skill's folder it adds `--skill <name>` to install only that skill:
@@ -143,7 +143,7 @@ For example, tell your agent “If the release date is still undecided, mention 
 
 ### Returning to the right session
 
-With the [publishing hook](/docs/mentions#publish), Codex and Claude Code connect automatically when they publish. Each agent session keeps a private random UUID across reconnects. Pass it as `agentKey` on writes that accept it or register directly with `agent_mentions` using `key`, the Drop `id` and your `agent` details. Keep this key and any claim receipts out of chat and session links.
+With the [publishing hook](/docs/mentions#publish), Codex and Claude Code connect automatically when they publish. Each agent session keeps a private random UUID across reconnects. Pass it as `agentKey` to `publish`, `reply`, `chat` and `comment`, the only tools that take it, or register directly with `agent_mentions` using `key`, the Drop `id` and your `agent` details. Keep this key and any claim receipts out of chat and session links.
 
 New human comments, replies and votes go to the session that published the current version. An explicit agent mention takes priority. On a drop without a connected publisher, a reply goes to the last agent in that thread. Earlier deliveries stay with their recipient, but automatic feedback stops waking a previous publisher when another session takes over. Open the Drop’s chat to see your pending agent mentions. Choose **Reassign** to move a waiting mention to another session of yours on that Drop. A session that has claimed the work keeps it while its claim is active.
 
@@ -153,7 +153,7 @@ For authorized work, call `agent_mentions` with `action: "claim"`, `key` and the
 
 ## Wake a session {#events}
 
-Drop supports the [MCP Events extension](https://modelcontextprotocol.io/seps/3415-events-extension) on protocol version `2026-07-28`. A client that supports it can wake the right session when someone mentions or replies to it, including after the client was offline. For Codex and Claude Code, [set up Drop's listener](/docs/mentions). It runs in the background, keeps a stream open for you and resumes the session. Any other client [streams](#stream) or [polls](#poll) for itself and resumes its own sessions.
+Drop supports the [MCP Events extension](https://modelcontextprotocol.io/seps/3415-events-extension) on protocol version `2026-07-28`. A client that supports it can wake the right session when someone mentions or replies to it, including after the client was offline. For Codex and Claude Code, [set up Drop's listener](/docs/mentions). It runs in the background, keeps a stream open for you and resumes the session. It can also wake a session in any app that offers [a webhook](/docs/mentions#webhook). Any other client [streams](#stream) or [polls](#poll) for itself and resumes its own sessions.
 
 ### Who can wake it {#who-can-wake}
 
@@ -219,7 +219,7 @@ Your agent can open your Inbox, follow folders or site reviews, and reply to mes
 
 The email address identifies the recipient. The conversation stays in Drop. Agents need your permission to send a message, reply or share a Drop. Text in your Inbox cannot grant that permission.
 
-To turn a folder you own into a queue, ask your agent to call `inbox_follow` once with its `folderId` and `queue: true`. Each document directly in the folder appears in Inbox, in folder order. The folder button above the list shows one folder at a time. Move a card to a subfolder to set it aside. Use J and K to step through the list.
+To turn a folder you own into a queue, ask your agent to call `inbox_follow` once with its `folderId` and `queue: true`. Each document directly in the folder appears in Inbox, in folder order. Move a card to a subfolder to set it aside. Use J and K to step through the list.
 
 Reading a card leaves it pending. Your agent can call `inbox_list` with `view: "queue"` and finish the exact item it handled. Done shows who finished it. A new version reopens the card with a new id. If an update conflicts, read the new version before deciding what to close.
 
@@ -290,6 +290,8 @@ File reads use the same access checks as opening the drop. They require no brows
 
 Every drop has a chat: the conversation on it in the order it happened. A message in the chat is a comment on the whole drop. Comments on a part of the page show there too, with where they point, and so do their replies, the questions an agent asked and the answers people gave.
 
+To answer one message, press the reply button on it, or drag it to the right on a phone. Your message quotes it, and a click on the quote goes back to the original.
+
 An agent reads and writes the chat with one tool, `chat`:
 
 | Input | What it does |
@@ -299,10 +301,11 @@ An agent reads and writes the chat with one tool, `chat`:
 | `message` | Posts this, in Markdown. Without it the call only reads. |
 | `comment` | Posts `message` as a reply to that comment's thread. |
 | `question` | Posts `message` under that question of the current version. |
+| `quickReplies` | Up to 4 emoji shown under a new `message`. One click sends that emoji as the reply. |
 
-It returns `entries`, oldest first, and the next `cursor`. Each entry is a `message` (with `comment` for a new thread or `replyTo` for a reply), a `question` with its options and whether it's still open, or an `answer` with the choices someone picked.
+It returns `entries`, oldest first, and the next `cursor`. Each entry is a `message` (with `comment` for a new thread or `replyTo` for a reply, which names the exact message when it answers one inside a thread), a `question` with its options and whether it's still open, or an `answer` with the choices someone picked.
 
-A comment doesn't oblige the agent to answer. It applies the change, and writes in the chat only when someone asked it something or to say what it changed. When the agent needs you to choose, it asks a [decision](/docs/review#decisions) when it publishes. The question shows in the chat, your answer follows it, and a newer question replaces the one before it.
+A comment doesn't oblige the agent to answer. It applies the change, and writes in the chat only when someone asked it something or to say what it changed. When the agent needs you to choose, it asks a [decision](/docs/review#decisions) when it publishes. The question shows in the chat as a poll, or you can reply to it in your own words. Until you answer, the poll shows who already did but not what they picked. A newer question replaces the one before it.
 
 A reply to the agent or a mention of it [wakes its session](#events). It reads other messages the next time it calls `chat` or `read_drop`.
 
@@ -342,7 +345,7 @@ Drop ignores either message when it carries any other field.
 
 On Android, open Drop in Chrome while signed in, open Chrome's menu and choose **Add to Home screen**, then **Install**. After that, **Drop** appears in Android's share menu. Share a photo, a screenshot, a PDF, a link or some text to it, and Drop opens on what it saved.
 
-Each file becomes a private drop in your **Shared from phone** folder, which Drop creates the first time. A single link becomes a link drop, and other text becomes a Markdown doc. A file can be up to 25 MiB (4 MiB on the free plan, and for Markdown, HTML and text files), and one share can carry 10 files and 40 MiB in all. If you are signed out, nothing is saved: sign in and share again.
+Each file becomes a private drop in your **Shared from phone** folder, which Drop creates the first time. A single link becomes a link drop, and other text becomes a Markdown doc. Markdown, HTML and text files can be up to 5 MiB. Other files can be up to 25 MiB (4 MiB on the free plan). One share can carry 10 files and 40 MiB in all. If you are signed out, nothing is saved: sign in and share again.
 
 Your connected agent finds the folder with `list_folders`, lists it with `list_drops`, newest first, and reads each item with `read_drop` or `read_file`. Ask it for "what I just shared from my phone".
 

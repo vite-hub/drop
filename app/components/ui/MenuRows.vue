@@ -20,8 +20,6 @@ function grouped(items: Row[] | Row[][]): items is Row[][] {
   return Array.isArray(items[0])
 }
 const groups = computed(() => (grouped(props.items) ? props.items : [props.items]))
-const rowClass =
-  "flex min-h-8 cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 text-sm text-default outline-none data-highlighted:bg-elevated data-[state=open]:bg-elevated data-disabled:pointer-events-none data-disabled:opacity-50"
 function select(item: Row, event: Event) {
   item.onSelect?.(event)
   if (item.to && !event.defaultPrevented)
@@ -32,11 +30,11 @@ function select(item: Row, event: Event) {
   <template v-for="(group, index) in groups" :key="index">
     <div v-if="index" role="separator" class="my-1 border-t border-default" />
     <template v-for="(item, i) in group" :key="item.label ?? i">
-      <DropdownMenuLabel v-if="item.type === 'label'" class="px-2.5 py-1.5 text-sm font-medium" :class="item.ui?.label"
+      <DropdownMenuLabel v-if="item.type === 'label'" class="px-2 py-1.5 text-sm font-medium" :class="item.ui?.label"
         ><slot :name="item.slot || 'label'" :item="item">{{ item.label }}</slot></DropdownMenuLabel
       >
       <DropdownMenuSub v-else-if="item.children">
-        <DropdownMenuSubTrigger :class="rowClass" :disabled="item.disabled">
+        <DropdownMenuSubTrigger class="data-[state=open]:bg-elevated" :class="menuRow" :disabled="item.disabled">
           <Icon v-if="item.icon" :name="item.icon" class="size-4 shrink-0 text-muted" :class="iconClass" />
           <span class="flex-1"
             ><slot :name="(item.slot || 'item') + '-label'" :item="item">{{ item.label }}</slot></span
@@ -60,7 +58,7 @@ function select(item: Row, event: Event) {
         v-else
         :disabled="item.disabled"
         :model-value="item.checked"
-        :class="[rowClass, item.color === 'error' && 'text-error data-highlighted:bg-error/10']"
+        :class="[menuRow, item.color === 'error' && 'text-error data-highlighted:bg-error/10']"
         @select="select(item, $event)"
       >
         <slot :name="item.slot || 'item'" :item="item">

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { scripts as propertiesScripts } from "comark-properties/html"
 import { decodeHTML } from "entities"
 import { beforeEach, test } from "vite-plus/test"
 import { migrate, reset } from "../cost/harness.mjs"
@@ -51,7 +52,8 @@ test("a frontmatter date gets comark-properties' relative-date script, which the
   const html = await render("---\ndate: 2026-10-23\n---\n\nBody\n")
   assert.match(html, /<time class="ctm" datetime="2026-10-23"[^>]*>\s*Oct 23, 2026</)
   const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(([, script]) => script)
-  assert.ok(scripts.some((script) => script.includes("relativize")))
+  assert.ok(propertiesScripts.length > 0)
+  for (const script of propertiesScripts) assert.ok(scripts.includes(script), "the document includes the date scripts")
   const allowed = await rendererScripts()
   for (const script of scripts) assert.ok(allowed.includes(script), "every renderer script is allowed by the CSP")
 })

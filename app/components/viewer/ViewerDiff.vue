@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { diffHunks, diffLines } from "#shared/line-diff"
-import type { DropDetail, DropVersion } from "#shared/types"
+import type { DiffDetail, DropVersion } from "#shared/types"
 
 const props = defineProps<{
   version: DropVersion
@@ -11,15 +11,15 @@ const emit = defineEmits<{ close: [] }>()
 const versionTo = useVersionTo()
 const id = computed(() => injectDrop()!.drop.data.value!.id)
 
-const options = { lazy: true, server: false }
-const after = useApi<DropDetail>(() => `/api/drops/${id.value}`, {
+const options = { lazy: true, server: false, dedupe: "defer" } as const
+const after = useApi<DiffDetail>(() => `/api/drops/${id.value}`, {
   key: () => keys.version(id.value, props.version.version),
-  query: computed(() => ({ v: props.version.version })),
+  query: computed(() => ({ diff: 1, v: props.version.version })),
   ...options,
 })
-const before = useApi<DropDetail>(() => `/api/drops/${id.value}`, {
+const before = useApi<DiffDetail>(() => `/api/drops/${id.value}`, {
   key: () => keys.version(id.value, (props.previous ?? props.version).version),
-  query: computed(() => ({ v: (props.previous ?? props.version).version })),
+  query: computed(() => ({ diff: 1, v: (props.previous ?? props.version).version })),
   ...options,
 })
 
@@ -126,7 +126,7 @@ const counts = computed(() => ({
         :class="older && 'md:grid-cols-2'"
       >
         <figure
-          v-for="side in [older, after.data.value!].filter(Boolean) as DropDetail[]"
+          v-for="side in [older, after.data.value!].filter(Boolean) as DiffDetail[]"
           :key="side.version"
           class="space-y-2"
         >
@@ -137,7 +137,7 @@ const counts = computed(() => ({
 
       <ul v-else class="mx-auto max-w-md space-y-2 py-6 text-sm">
         <li
-          v-for="side in [older, after.data.value!].filter(Boolean) as DropDetail[]"
+          v-for="side in [older, after.data.value!].filter(Boolean) as DiffDetail[]"
           :key="side.version"
           class="flex items-center gap-3"
         >

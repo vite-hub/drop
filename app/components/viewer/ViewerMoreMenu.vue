@@ -35,7 +35,7 @@ defineExpose({ portal })
     :modal="false"
     :portal="portal ?? undefined"
     :ui="{
-      itemLeadingIcon: 'size-3.75 self-center',
+      itemLeadingIcon: 'size-4 self-center',
       content:
         'w-60 pointer-coarse:[&_[role^=menuitem]]:min-h-11 max-h-[min(36rem,var(--reka-dropdown-menu-content-available-height))] origin-bottom-right motion-safe:data-[state=open]:animate-[more-in_160ms_var(--ease-out)]',
     }"
@@ -44,7 +44,7 @@ defineExpose({ portal })
       <button
         aria-keyshortcuts="I"
         aria-label="More"
-        class="relative grid size-7 shrink-0 place-items-center rounded-md text-toned transition-colors hover:bg-elevated hover:text-highlighted focus-visible:outline-2 focus-visible:outline-inverted active:scale-96 motion-reduce:active:scale-100"
+        class="relative grid size-7 shrink-0 place-items-center rounded-md text-toned transition-colors hover:bg-elevated hover:text-highlighted active:scale-96 motion-reduce:active:scale-100"
         data-usage="more"
         type="button"
       >

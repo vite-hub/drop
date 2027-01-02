@@ -5,7 +5,7 @@
 | Field | Value |
 | --- | --- |
 | Name | Drop |
-| Short description | The manifest's `description` in `wxt.config.ts`, 132 characters at most: Comment on HTTPS sites: click anything on a page and save a note with a screenshot to a site review or your private notes. It changes with the next upload, not in the dashboard. |
+| Short description | The manifest's `description` in `wxt.config.ts`, 132 characters at most: Click anything on a webpage to save a note with a screenshot. Draw and measure on the page, or capture a private HTML copy. It changes with the next upload, not in the dashboard. |
 | Category | Workflow & Planning |
 | Language | English |
 | Homepage | https://drop.vitehub.dev/docs/extension |
@@ -17,27 +17,19 @@
 The same text as [Firefox's](AMO-LISTING.md#description) in plain text, without the Firefox-only lines. The dashboard locks the listing while a version is in review: ⋯ → Cancelar reseña, edit, Guardar borrador, then Enviar a revisión.
 
 ```text
-Drop puts a review toolbar on any website, even one you don't run.
+Drop lets you comment on web pages. Press Drop next to the address bar, choose Add comment, click something on the page and write a note. It's saved with a screenshot, and you'll see it on the page again when you come back. You can also draw on the page and measure sizes and gaps.
 
-Press Drop next to the address bar, then click anything on the page and write a note about it. Drop saves the note with a screenshot of what you saw, so you can find it later, share it, and hand it to the people who fix it.
+Notes are kept in Drop, a web app for reviewing documents and websites. Sign in to drop.vitehub.dev or your team's own Drop to save them. If the site has a review you can comment on, your comments go there and everyone on that review sees them. Otherwise they go to your private notes.
 
-What you can do
-- Comment: click an element and write a note. Each note keeps a screenshot, the page's address and the element you picked.
-- Highlight: draw on the page with a marker, a pen or arrows, and comment on it.
-- Start capture follows links on one site in background tabs, up to 100 pages. Choose Save private drop to send the HTML copy, including personal data, to your Drop.
-- Measure: check sizes and gaps between elements.
-- See your notes on the page again when you come back.
+Use Copy comments to paste unanswered feedback from across the site into any agent. Comments work on HTTPS pages and local HTTP addresses. On other HTTP pages you can still draw and measure.
 
-Where comments go
-If someone made a review of the site and shared it with you, your comments go to that review, and everyone on it sees them. Otherwise they go to your private notes in your Drop, one set of notes per site. Drop honors choices saved in earlier versions.
+HTML copies
 
-Your Drop
-The extension works with drop.vitehub.dev, or with your team's own Drop: type its address on the welcome page.
+Drop copies the current screen by default. Capture linked pages follows links on the same site in background tabs, up to 100 pages. When you choose Save private drop, the HTML copy is sent to your Drop. It can include personal data shown on those pages.
 
 Privacy
-The extension asks for no website when you install it. It runs on a page only after you press it, or on sites you choose. It talks only to your Drop: no analytics, no ads, no tracking. A screenshot leaves your browser only when you press Send.
 
-Comments work on HTTPS and local HTTP pages. On other HTTP pages, measure and highlight still work. If the browser needs permission to take a screenshot, press Drop in the browser toolbar and retry it, or send without one.
+The extension has no access to any site when you install it. It runs on a page after you press it, or automatically on sites you turn on. It sends data only to the Drop you choose, and a comment's screenshot only when you press Send. There are no analytics, ads or tracking.
 
 Guide: https://drop.vitehub.dev/docs/extension
 Privacy policy: https://drop.vitehub.dev/docs/extension#privacy

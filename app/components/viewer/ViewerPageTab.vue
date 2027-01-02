@@ -191,7 +191,7 @@ defineExpose({ focus, close, composing })
         class="flex w-full min-w-0 shrink-0 items-center text-left whitespace-nowrap tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-inverted focus-visible:ring-inset"
         :class="
           state === 'open'
-            ? 'h-[34px] gap-2 pr-2 pl-3 text-[13px] text-muted hover:bg-elevated'
+            ? 'h-[34px] gap-2 pr-2 pl-3 text-sm text-muted hover:bg-elevated'
             : 'h-7 gap-1.5 px-2.5 text-xs text-muted hover:text-toned'
         "
         data-page-tab-trigger
@@ -214,14 +214,15 @@ defineExpose({ focus, close, composing })
         >
           <li v-for="comment in comments" :key="comment.id">
             <button
-              class="flex w-full items-start gap-2 px-3 py-2 text-left transition-colors hover:bg-elevated focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-inverted"
+              class="flex w-full items-start gap-2 px-3 py-2 text-left transition-colors hover:bg-elevated focus-visible:-outline-offset-2"
               :data-comment="comment.id"
               type="button"
               @click="open(comment)"
             >
               <UiAvatar
                 :alt="writtenBy(comment)"
-                class="mt-0.5 size-5 shrink-0 text-[9px]"
+                class="mt-0.5"
+                size="2xs"
                 :src="(comment.agent ? comment.agent.image : comment.authorImage) ?? undefined"
               />
               <span class="min-w-0 flex-1">

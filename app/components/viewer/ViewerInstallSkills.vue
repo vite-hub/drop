@@ -9,10 +9,7 @@ const label = computed(() => (props.install.skill || props.install.skills === 1 
 </script>
 
 <template>
-  <UiPopover
-    :content="{ align: 'end', side: 'bottom' }"
-    :ui="{ content: 'w-[min(24rem,calc(100vw-1rem))] rounded-xl' }"
-  >
+  <UiPopover :content="{ align: 'end', side: 'bottom' }" :ui="{ content: 'w-[min(24rem,calc(100vw-1rem))]' }">
     <DropCopyButton icon="i-mingcute-terminal-box-line" :label="label" size="sm" :value="command" variant="outline" />
     <template #content>
       <div class="flex flex-col gap-1.5 p-3">

@@ -24,18 +24,30 @@ const ORIGINAL_ACTIONS = [
   "agent",
   "done",
 ]
-export const PILL_ACTIONS = ["copy-prompt", ...ORIGINAL_ACTIONS]
+export const PILL_ACTIONS = [
+  "copy-prompt",
+  "comments",
+  "agent",
+  ...ORIGINAL_ACTIONS.filter((id) => id !== "agent" && id !== "comments"),
+]
 export const MENU_ONLY = ["width", "lifetime"]
+export const MENU_TOOLS = new Set(["mark", "rulers", "zen"])
+const IN_DETAILS = new Set(["share", "details", "pin", "move", "width", "lifetime", "link", "open", "list", "trash"])
+export function showDetailRow(action: string, menuOffered: boolean) {
+  return !IN_DETAILS.has(action) && !(menuOffered && MENU_TOOLS.has(action))
+}
+export const OWN_MENU =
+  "a[href], input, textarea, select, [contenteditable]:not([contenteditable='false']), video, audio"
 export const PILL_DEFAULT: PillLayout = {
   order: PILL_ACTIONS,
-  bar: ["copy-prompt", "comments", "share", "agent", "done"],
+  bar: ["copy-prompt", "comments", "agent", "share", "done"],
   named: ["comments", "share", "done"],
 }
 
 export const INBOX_PILL_DEFAULT: PillLayout = {
   ...PILL_DEFAULT,
-  order: ["done", ...PILL_ACTIONS.filter((id) => id !== "done")],
-  bar: ["comments"],
+  order: [...PILL_ACTIONS.filter((id) => id !== "agent"), "agent"],
+  bar: ["comments", "done", "agent"],
 }
 
 export function arrangePill<T extends { id: string }>(actions: T[], order: readonly string[]) {
@@ -60,7 +72,7 @@ function dropDraftDefault(layout: PillLayout): PillLayout {
   if (
     layout.bar.join() !== DRAFT_DEFAULT_BAR ||
     layout.named.join() !== DRAFT_DEFAULT_BAR ||
-    layout.order.join() !== ORIGINAL_ACTIONS.join() ||
+    ![ORIGINAL_ACTIONS.join(), PILL_ACTIONS.slice(1).join()].includes(layout.order.join()) ||
     Object.keys(layout.shortcuts ?? {}).length
   )
     return layout
@@ -76,11 +88,24 @@ function addChatToDefault(layout: PillLayout): PillLayout {
     Object.keys(layout.shortcuts ?? {}).length
   )
     return layout
-  return { ...layout, bar: ["comments", "share", "agent", "done"] }
+  return { ...layout, bar: ["comments", "agent", "share", "done"] }
 }
 
 export function currentPill(saved: PillLayout, inbox = false): PillLayout {
   let layout = addChatToDefault(dropDraftDefault(saved))
+  if (
+    inbox &&
+    ((layout.order.join() === ["done", "copy-prompt", ...ORIGINAL_ACTIONS.slice(0, -1)].join() &&
+      layout.bar.join() === "comments") ||
+      (layout.order.join() === ["done", ...PILL_ACTIONS.filter((id) => id !== "done")].join() &&
+        layout.bar.join() === "comments,agent"))
+  )
+    layout = { ...layout, order: INBOX_PILL_DEFAULT.order, bar: INBOX_PILL_DEFAULT.bar }
+  if (
+    layout.order.join() === ["copy-prompt", ...ORIGINAL_ACTIONS].join() &&
+    layout.bar.join() === "copy-prompt,comments,share,agent,done"
+  )
+    layout = { ...layout, order: PILL_DEFAULT.order, bar: PILL_DEFAULT.bar }
   if (!layout.order.includes("comments"))
     layout = {
       ...layout,

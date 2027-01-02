@@ -180,6 +180,58 @@ test("areas saved in shaped prose are unplaced instead of drawn over other words
   assert.ok(box.y <= word.y + word.height / 2 && box.y + box.height >= word.y + word.height / 2)
 })
 
+test("an earlier area follows a moved paragraph while its label is unique", async ({ onTestFinished }) => {
+  const browser = await chromium.launch()
+  onTestFinished(() => browser.close())
+  const content = "<p>A replacement at the old position.</p><p>Mark this paragraph.</p>"
+  const { page, frame } = await open(browser, 900, [], view, content)
+  const marker = text("c1", null, {
+    kind: "area",
+    earlier: true,
+    areaLayout: "plain",
+    selector: "body > main > article > p:nth-of-type(1)",
+    label: 'p "Mark this paragraph."',
+    ox: 50,
+    oy: 100,
+    ow: 200,
+    oh: 200,
+  })
+  const repeated = [marker, { ...marker, id: "c2", n: 2, ox: 500 }]
+  const post = () => page.evaluate((markers) => toFrame({ type: "markers", markers }), repeated)
+  await frame.evaluate(() => {
+    const get = document.getElementsByTagName.bind(document)
+    window.scans = 0
+    document.getElementsByTagName = (tag) => {
+      if (tag === "p") window.scans++
+      return get(tag)
+    }
+    window.addEventListener("message", (event) => {
+      if (event.data?.type === "markers") window.markerScans = window.scans
+    })
+  })
+  await post()
+  assert.equal(await frame.evaluate(() => window.markerScans), 1)
+  const target = await frame.locator("article > p").last().boundingBox()
+  const area = frame.locator('[data-slot="comment-mark-area"][data-for="c1"]')
+  assert.equal(await area.count(), 1)
+  const second = frame.locator('[data-slot="comment-mark-area"][data-for="c2"]')
+  const bounds = await area.boundingBox()
+  assert.ok((await second.boundingBox()).x > bounds.x)
+  assert.ok(bounds.y >= target.y && bounds.y + bounds.height <= target.y + target.height)
+
+  await frame
+    .locator("article > p")
+    .last()
+    .evaluate((paragraph) => paragraph.after(paragraph.cloneNode(true)))
+  await post()
+  assert.equal(await area.count(), 0)
+  assert.equal(await second.count(), 0)
+  assert.deepEqual(await page.evaluate(() => posts.findLast((message) => message.type === "unplaced").ids), [
+    "c1",
+    "c2",
+  ])
+})
+
 test("an edited list item cannot restore an earlier area with an unknown layout", async () => {
   await using browser = await chromium.launch()
   const prose = "Ship it (after the final check) today, then monitor the rollout."
@@ -585,13 +637,13 @@ test("a plain pin shows who answered, from an earlier version, resolved, on an a
   for (const pin of Object.values(pins)) assert.ok(pin.plain)
   assert.deepEqual(pins.c1.chips, ["img"], "the agent's logo")
   assert.match(pins.c1.title, /answered by Claude$/)
-  assert.deepEqual(pins.c2.chips, ["BO"])
+  assert.deepEqual(pins.c2.chips, ["B"])
   assert.match(pins.c2.title, /answered by Ben Ortiz$/)
-  assert.deepEqual([pins.c3.chips, pins.c3.more], [["BO", "CP"], "+2"])
+  assert.deepEqual([pins.c3.chips, pins.c3.more], [["B", "C"], "+2"])
   assert.match(pins.c3.title, /answered by Ben Ortiz, Cleo Park and 2 more$/)
   assert.deepEqual([pins.c4.chips, pins.c4.beside], [[], null], "no answer, no stack")
   assert.doesNotMatch(pins.c4.title, /answered/)
-  assert.deepEqual(pins.c5.chips, ["BO"], "a page too narrow for the margin")
+  assert.deepEqual(pins.c5.chips, ["B"], "a page too narrow for the margin")
   for (const id of ["c1", "c2", "c3", "c5"]) assert.ok(pins[id].beside, "the stack sits on the pin's top right")
 }, 30_000)
 

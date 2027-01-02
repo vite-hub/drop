@@ -275,7 +275,7 @@ watch(
           ref="panel"
           :aria-label="label"
           tabindex="-1"
-          class="pointer-events-auto relative flex h-[min(28rem,60dvh)] origin-bottom min-h-0 w-full max-w-md flex-col overflow-hidden rounded-[12px] bg-default shadow-md ring ring-default outline-none focus-visible:ring-2 focus-visible:ring-inverted"
+          class="pointer-events-auto relative flex h-[min(28rem,60dvh)] origin-bottom min-h-0 w-full max-w-md flex-col overflow-hidden rounded-lg bg-default shadow-md ring ring-default outline-none focus-visible:ring-2 focus-visible:ring-inverted"
           @keydown.esc.stop.prevent="emit('close')"
         >
           <div
@@ -363,7 +363,6 @@ watch(
 
 <style scoped>
 .review-dock {
-  --review-dock-gap: max(1rem, env(safe-area-inset-bottom));
   --review-comments-space: 0px;
 }
 .review-dock[data-comments-open] {
@@ -389,42 +388,6 @@ watch(
   .review-dock[data-inbox]::before {
     inset-inline: -1rem;
   }
-}
-
-/* On a phone the bar is part of the screen's bottom edge, and the keyboard pushes it up. */
-.review-dock[data-docked][data-docked] {
-  --review-dock-gap: 0px;
-  inset-inline: 0;
-  bottom: var(--review-keyboard-inset, 0px);
-}
-.review-dock[data-docked]::before {
-  content: none;
-}
-.review-dock[data-docked] > :not(.review-bar) {
-  max-width: calc(100% - 1rem);
-}
-@media (width < 40rem) {
-  .review-dock[data-phone-bar][data-phone-bar] {
-    --review-dock-gap: 0px;
-    inset-inline: 0;
-    bottom: var(--review-keyboard-inset, 0px);
-  }
-  .review-dock[data-phone-bar]::before {
-    content: none;
-  }
-  .review-dock[data-phone-bar] > :not(.review-bar) {
-    max-width: calc(100% - 1rem);
-  }
-  .review-dock[data-phone-bar][data-bare] > .review-place {
-    display: none;
-  }
-  .review-dock[data-phone-bar]
-    > .review-tabs:not(:has(> :not([data-state="none"], [data-phone-screen]:not([data-full]), [data-page-tab]))) {
-    display: none;
-  }
-}
-.review-bar {
-  padding-bottom: env(safe-area-inset-bottom);
 }
 
 .review-tabs {
@@ -485,10 +448,6 @@ watch(
 }
 
 .review-toolbar {
-  position: relative;
-  inset: auto;
-  z-index: auto;
-  max-width: 100%;
   /* Unfolding: the pill grows out of the handle and shows at once, as the + segment grows. */
   clip-path: inset(0 0 0 0 round 12px);
   transition:
@@ -570,40 +529,6 @@ watch(
   max-width: calc(100% - 6rem);
 }
 
-/* A spacer separates a group from what came before it, so with nothing before it, it would only widen the pill's
-   left padding. */
-.review-toolbar > :deep(span[aria-hidden="true"]:empty:first-child) {
-  display: none;
-}
-.review-toolbar > :deep(div:empty) {
-  position: absolute;
-}
-
-/* Keep PagePill's button styles when a tool also has standalone Tailwind utilities. */
-@layer utilities {
-  .review-toolbar :deep(button) {
-    height: revert-layer;
-    gap: revert-layer;
-    padding: revert-layer;
-    border-radius: revert-layer;
-    color: revert-layer;
-    background: revert-layer;
-    font: revert-layer;
-    outline: revert-layer;
-    outline-offset: revert-layer;
-    transition: revert-layer;
-  }
-}
-
-.review-toolbar :deep([aria-label="Preview tools"] button),
-.review-toolbar :deep([data-marker] button[data-icon]),
-.review-toolbar :deep([data-move-tools] button[data-icon]),
-.review-toolbar :deep(button[data-pill-icon]) {
-  width: 28px;
-  justify-content: center;
-  padding: 0;
-}
-
 .review-toolbar :deep(button[data-review-primary]) {
   background: var(--ui-bg-inverted);
   color: var(--ui-text-inverted);
@@ -620,11 +545,6 @@ watch(
 
 .review-toolbar :deep(button[data-chosen]:focus-visible) {
   outline-offset: -1px;
-}
-
-.review-toolbar :deep(button > :is(.iconify, [data-slot="comment-icon"])) {
-  width: 15px;
-  height: 15px;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -679,7 +599,9 @@ watch(
   }
 
   .review-toolbar:has(:deep([data-review-canvas]))
-    :deep([data-comment-trigger] :is([data-slot="label"], [data-slot="comment-count"]:not([data-unseen]))),
+    :deep(
+      [data-comment-trigger]:not([data-chosen]) :is([data-slot="label"], [data-slot="comment-count"]:not([data-unseen]))
+    ),
   .review-toolbar :deep([data-review-zoom] > .iconify) {
     display: none;
   }
@@ -689,7 +611,7 @@ watch(
 @media (width < 26rem) {
   :root:has(> :is(vitehub-pill, vitehub-tools-off)[edge="bottom"])
     .review-toolbar:has(:deep(:is([data-usage="copy-prompt"], [data-usage="agent"])))
-    :deep([data-comment-trigger] [data-slot="label"]) {
+    :deep([data-comment-trigger]:not([data-chosen]) [data-slot="label"]) {
     display: none;
   }
 }

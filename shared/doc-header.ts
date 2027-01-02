@@ -27,6 +27,7 @@ export type DocHeaderLabel = {
   description: string | null
 }
 export type DocHeader = {
+  inbox?: boolean
   actions: DocHeaderAction[]
   includeComments?: boolean
   label?: DocHeaderLabel | null
@@ -102,6 +103,10 @@ export const DOC_HEADER_CSS = `
 article > dl.cfm, .drop-head { position: relative; grid-template-columns: max-content minmax(0, 1fr); column-gap: 1rem; }
 article > dl.cfm > div, .drop-head > div, drop-doc-label, drop-doc-facts, drop-doc-facts > div, drop-doc-facts > div > div { grid-column: 1 / -1; grid-template-columns: subgrid; column-gap: 1rem; }
 .drop-head.drop-acts > div:first-of-type > dd { padding-right: 7.5rem; }
+article > dl.drop-head.drop-inbox:not(.drop-revealed):not(:has(> div:not([data-key="links"], [data-key="updated"]))) { float: right; display: block; container-type: normal; margin: 0 0 .5rem .75rem; padding: 0; border: 0; width: max-content; }
+.drop-head.drop-inbox > :is(drop-doc-label, drop-doc-more, drop-doc-facts, [data-key="updated"], [data-key="links"]):not(.drop-target) { display: none; }
+.drop-head.drop-inbox > drop-doc-actions { position: static; }
+article > dl.drop-inbox + h1 { margin-top: 0; }
 drop-doc-actions { position: absolute; top: 0; right: 0; display: flex; align-items: center; height: 2rem; user-select: none; }
 drop-doc-actions[hidden], drop-doc-more[hidden], drop-doc-facts[hidden] { display: none; }
 .drop-split { display: inline-flex; }
@@ -122,7 +127,7 @@ drop-doc-actions[hidden], drop-doc-more[hidden], drop-doc-facts[hidden] { displa
 .drop-note { position: absolute; top: 2.25rem; right: 0; padding: .25rem .5rem; border-radius: calc(var(--radius) - 2px); background: var(--popover); color: var(--destructive, #dc2626); box-shadow: 0 0 0 1px var(--border), 0 4px 16px -4px rgb(0 0 0/.12); font: 500 .75rem/1.25 var(--font-sans); white-space: nowrap; }
 .drop-note:empty { display: none; }
 .drop-note.drop-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); box-shadow: none; }
-.drop-pop { inset: auto; margin: 0; min-width: 13.5rem; padding: .25rem; border: 1px solid var(--border); border-radius: calc(var(--radius) + 2px); background: var(--popover); color: var(--popover-foreground); box-shadow: 0 4px 16px -4px rgb(0 0 0/.12), 0 1px 3px rgb(0 0 0/.06); opacity: 0; transform: translateY(-4px) scale(.98); transition: opacity .14s cubic-bezier(.23,1,.32,1), transform .14s cubic-bezier(.23,1,.32,1), overlay .14s allow-discrete, display .14s allow-discrete; }
+.drop-pop { inset: auto; margin: 0; min-width: 13.5rem; padding: .25rem; border: 1px solid color-mix(in oklab, var(--border) 60%, transparent); border-radius: calc(var(--radius) + 2px); background: var(--popover); color: var(--popover-foreground); box-shadow: 0 4px 16px -4px rgb(0 0 0/.12), 0 1px 3px rgb(0 0 0/.06); opacity: 0; transform: translateY(-4px) scale(.98); transition: opacity .14s cubic-bezier(.23,1,.32,1), transform .14s cubic-bezier(.23,1,.32,1), overlay .14s allow-discrete, display .14s allow-discrete; }
 .drop-pop:popover-open { opacity: 1; transform: none; }
 @starting-style { .drop-pop:popover-open { opacity: 0; transform: translateY(-4px) scale(.98); } }
 .drop-menu { position-anchor: --drop-doc-arrow; position-area: bottom span-left; margin-top: .25rem; position-try-fallbacks: flip-block; transform-origin: top right; }
@@ -134,7 +139,7 @@ drop-doc-actions[hidden], drop-doc-more[hidden], drop-doc-facts[hidden] { displa
 .drop-switch::before { content: ""; width: .75rem; height: .75rem; border-radius: 50%; background: var(--background); transition: transform .14s cubic-bezier(.23,1,.32,1); }
 [aria-checked="true"] > .drop-switch { background: var(--foreground); }
 [aria-checked="true"] > .drop-switch::before { transform: translateX(.75rem); }
-.drop-pop kbd { margin-left: auto; padding: 0 .3rem; border: 1px solid var(--border); border-radius: .25rem; color: var(--muted-foreground); font: 400 .6875rem/1.125rem var(--font-sans); }
+.drop-pop kbd { margin-left: auto; padding: 0 .3rem; border-radius: .25rem; background: color-mix(in oklab, var(--foreground) 7%, transparent); font: 400 .6875rem/1.25rem var(--font-sans); }
 drop-folder-menu { position-anchor: --drop-folder; position-area: bottom span-right; margin-top: .25rem; position-try-fallbacks: flip-block, flip-inline; transform-origin: top left; width: min(22rem, calc(100vw - 2rem)); }
 drop-folder-menu button > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 drop-folder-menu button > time { flex: none; color: var(--muted-foreground); font-size: .75rem; font-variant-numeric: tabular-nums; }
@@ -481,13 +486,14 @@ export const DOC_HEADER_SCRIPT = String.raw`(() => {
     if (focus) focus.focus({ preventScroll: true });
   });
 
-  // Who: an avatar and a name, then the agent's logo and name, with the rest on hover.
+  // Who: the agent that wrote it, then the person whose account it used, with the rest on hover.
   function whoNode(who) {
     const face = who.image
       ? el("img", { src: who.image, alt: "", referrerPolicy: "no-referrer" })
       : el("span", { className: "drop-initial" }, (who.name.trim()[0] || "?").toUpperCase());
-    const node = el("span", { className: "drop-who" }, face, el("span", {}, who.name));
-    if (who.agent) node.append(el("span", { className: "drop-dot" }, "\u00b7"), el("img", { className: "drop-logo", src: who.agent.logo, alt: "" }), el("span", {}, who.agent.label));
+    const node = el("span", { className: "drop-who" });
+    if (who.agent) node.append(el("img", { className: "drop-logo", src: who.agent.logo, alt: "" }), el("span", {}, who.agent.label), el("span", { className: "drop-dot" }, "\u00b7"));
+    node.append(face, el("span", {}, who.name));
     if (who.tip) node.title = who.tip;
     return node;
   }
@@ -567,6 +573,16 @@ export const DOC_HEADER_SCRIPT = String.raw`(() => {
     set(wasOpen);
     place();
   }
+
+  box.addEventListener("drop:reveal-anchor", (event) => {
+    if (!box.classList.contains("drop-inbox") || !(event.target instanceof Element)) return;
+    const row = event.target.closest('[data-key="links"], [data-key="updated"]');
+    if (row?.parentElement !== box) return;
+    box.classList.add("drop-revealed");
+    row.classList.add("drop-target");
+    row.querySelector('.drop-links-toggle[aria-expanded="false"]')?.click();
+    linksLayout();
+  });
 
   // A long Links row: its first LINKS_SHOWN chips, the doc's own ahead of related drops, then "N more", which opens the
   // rest. The row grows to its new height and the chips it reveals fade in; it stays open when the related drops change.
@@ -651,6 +667,7 @@ export const DOC_HEADER_SCRIPT = String.raw`(() => {
       return renderFolder();
     }
     if (m.type !== "doc-header") return;
+    box.classList.toggle("drop-inbox", !!m.inbox);
     const list = Array.isArray(m.actions) ? m.actions.filter((a) => ACTION_ICONS[a.id]) : [];
     renderActions(list);
     renderInclude(m.includeComments, list);

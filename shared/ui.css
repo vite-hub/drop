@@ -15,7 +15,8 @@
     cursor: pointer;
   }
   :focus-visible {
-    outline-color: var(--ui-primary);
+    outline: 2px solid var(--ui-border-inverted);
+    outline-offset: 2px;
   }
 }
 
@@ -60,6 +61,7 @@
   --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "Geist Mono Variable", ui-monospace, SFMono-Regular, monospace;
   --font-serif: "Instrument Serif", ui-serif, Georgia, serif;
+  --text-2xs: 11px;
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 }
@@ -138,7 +140,7 @@
 /* Mono uppercase section labels, Executor's signature. */
 @utility label-mono {
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--text-2xs);
   text-transform: uppercase;
   letter-spacing: 0.08em;
   color: var(--ui-text-muted);

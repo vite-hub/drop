@@ -1,4 +1,5 @@
 import { mergeActivity, type ActivityTimelineEvent } from "vite-hub/ui"
+import { writtenBy } from "#shared/agents"
 import type { DropComment, GitHubPullRead } from "#shared/types"
 
 const MERGE_STATES: Record<string, "clean" | "conflicts" | "blocked" | "behind"> = {
@@ -45,8 +46,11 @@ export function pullTimeline(events: GitHubPullRead["events"] = [], comments: Dr
     id: `drop:${comment.id}`,
     source: "comment",
     at: new Date(comment.createdAt),
-    actor: { login: comment.authorName, avatarUrl: comment.authorImage ?? undefined },
-    summary: `${comment.authorName} commented on the Drop`,
+    actor: {
+      login: writtenBy(comment),
+      avatarUrl: (comment.agent ? comment.agent.image : comment.authorImage) ?? undefined,
+    },
+    summary: `${writtenBy(comment)} commented on the Drop`,
     selectable: true,
   }))
   return mergeActivity([github, drop], "oldest")

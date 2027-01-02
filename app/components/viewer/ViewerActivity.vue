@@ -73,7 +73,7 @@ const descriptionIds = (version: DropVersion) =>
           :aria-label="`What changed in v${entry.version.version}`"
           :aria-describedby="descriptionIds(entry.version)"
           :aria-pressed="selected === entry.version.version"
-          class="group relative flex w-full cursor-pointer gap-3 rounded-md py-2.5 pr-11 pl-3 text-left text-sm outline-none hover:bg-elevated focus-visible:ring-2 focus-visible:ring-(--ui-border-inverted) aria-pressed:bg-elevated"
+          class="group relative flex w-full cursor-pointer gap-3 rounded-md py-2.5 pr-11 pl-3 text-left text-sm outline-none hover:bg-elevated focus-visible:ring-2 focus-visible:ring-inverted aria-pressed:bg-elevated"
           type="button"
           @click="emit('open', entry.version)"
         >
@@ -92,7 +92,7 @@ const descriptionIds = (version: DropVersion) =>
             <span class="flex min-w-0 items-center gap-1 text-xs text-muted"
               ><AgentIcon
                 v-if="entry.version.agent?.harness?.trim()"
-                class="size-3"
+                class="size-3.5"
                 kind="agent"
                 :name="writer(entry.version).label" /><span class="min-w-0"
                 ><span :id="entry.version.publisher ? attributionId(entry.version) : undefined"
@@ -135,7 +135,7 @@ const descriptionIds = (version: DropVersion) =>
       </div>
       <template v-else>
         <button
-          class="group relative flex w-full cursor-pointer gap-3 rounded-md py-2 pr-3 pl-3 text-left text-sm outline-none hover:bg-elevated focus-visible:ring-2 focus-visible:ring-(--ui-border-inverted)"
+          class="group relative flex w-full cursor-pointer gap-3 rounded-md py-2 pr-3 pl-3 text-left text-sm outline-none hover:bg-elevated focus-visible:ring-2 focus-visible:ring-inverted"
           type="button"
           @click="emit('threads', entry.threads)"
         >

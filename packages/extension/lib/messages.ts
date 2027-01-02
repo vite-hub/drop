@@ -44,6 +44,7 @@ export interface SiteState {
   page: string
   pattern?: string
   blocked?: "drop" | "own" | "unsupported"
+  design?: string
   granted?: boolean
   kept: boolean
 }
@@ -68,7 +69,10 @@ export interface PageRequests {
   "link.remove": [{ drop?: string }, State]
   "hand.set": [{ hand: Hand; tabId?: number }, State]
   "site.keep": [{ origin: string; keep: boolean; tabId?: number }, State]
-  "capture.add": [{ tabId: number; origin: string; drop: string; depth?: number; temporary?: boolean }, State]
+  "capture.add": [
+    { tabId: number; origin: string; drop: string; depth?: number; temporary?: boolean; design?: string },
+    State,
+  ]
   "capture.stop": [{ tabId: number }, State]
   "capture.recover": [{ tabId: number; temporary: string[] }, State]
   "capture.discard": [{ tabId: number }, State]

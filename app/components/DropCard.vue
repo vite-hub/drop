@@ -29,7 +29,7 @@ const address = computed(() =>
   <li class="group relative" :data-id="drop.id">
     <NuxtLink
       :aria-current="selected ? 'true' : undefined"
-      class="block rounded-xl outline-none select-none focus-visible:ring-2 focus-visible:ring-(--ui-border-inverted) focus-visible:ring-offset-4 focus-visible:ring-offset-(--ui-bg)"
+      class="block rounded-xl outline-none select-none focus-visible:ring-2 focus-visible:ring-inverted focus-visible:ring-offset-4 focus-visible:ring-offset-(--ui-bg)"
       :to="`/drops/${drop.id}`"
       draggable="false"
       @click.capture="emit('pick', $event)"
@@ -52,7 +52,7 @@ const address = computed(() =>
         />
         <span
           v-if="drop.kind === 'folder' && drop.items"
-          class="absolute right-2 bottom-2 z-40 rounded-full bg-black/70 px-2 font-mono text-[11px] leading-5 text-white tabular-nums backdrop-blur-sm"
+          class="absolute right-2 bottom-2 z-40 rounded-full bg-black/70 px-2 font-mono text-xs leading-5 text-white tabular-nums backdrop-blur-sm"
           >{{ itemCount(drop.items) }}</span
         >
       </div>

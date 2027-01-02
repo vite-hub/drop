@@ -8,6 +8,7 @@ import { fileReportTarget } from "#shared/trust"
 import { COMMENT_IMAGE_TYPES, MAX_COMMENT_IMAGES, MAX_FILE_BYTES } from "#shared/schemas"
 import type { CommentSubject } from "vite-hub/comments"
 import { commentAttachmentUrl } from "vite-hub/comments/client"
+import { commentsRuntime } from "vite-hub/comments/server"
 import type { CommentAttachment } from "#shared/types"
 import { textValue } from "#shared/utils/text"
 import { commentAttachments, drops } from "../databases/default/index"
@@ -205,14 +206,16 @@ export async function storeImages(
     )
     const stored: string[] = []
     try {
-      for (const [index, row] of rows.entries()) {
-        const image = images[index]!
-        const [storageError] = await blob.put(row.blobKey!, image.bytes, {
-          contentType: image.contentType,
-        })
-        if (storageError) throw storageFailure(storageError)
-        stored.push(row.blobKey!)
-      }
+      const uploads = await Promise.allSettled(
+        rows.map(async (row, index) => {
+          const image = images[index]!
+          const [storageError] = await blob.put(row.blobKey!, image.bytes, { contentType: image.contentType })
+          if (storageError) throw storageFailure(storageError)
+          stored.push(row.blobKey!)
+        }),
+      )
+      const failed = uploads.find((result) => result.status === "rejected")
+      if (failed) throw failed.reason
       await quota.commit([
         db.insert(drops).values(rows),
         db
@@ -220,7 +223,7 @@ export async function storeImages(
           .values(rows.map((row, index) => ({ dropId: row.id, commentId: "", replyId: null, createdAt: now + index }))),
       ])
     } catch (error) {
-      if (stored.length) {
+      if (stored.length && quota.canDiscard()) {
         const [cleanupError] = await blob.delete(stored)
         if (cleanupError)
           background.error({ action: "comment-image-cleanup", error: cleanupError.message, keys: stored.length })
@@ -258,7 +261,15 @@ export async function withImages<T extends { id: string }>(
   try {
     row = await write(ids)
   } catch (error) {
-    await deleteImages(ids)
+    if (ids.length) {
+      try {
+        const { store } = await commentsRuntime()
+        const references = await Promise.all(ids.map((id) => store.getByAttachment(id)))
+        if (references.every(({ threads, cursor }) => !threads.length && !cursor)) await deleteImages(ids)
+      } catch (cleanupError) {
+        background.error({ action: "comment-image-cleanup", error: String(cleanupError), keys: ids.length })
+      }
+    }
     throw error
   }
   const link = owner(row, ids)

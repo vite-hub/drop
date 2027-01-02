@@ -1,8 +1,6 @@
 import assert from "node:assert/strict"
 import { createHash } from "node:crypto"
-import { mkdtempSync, rmSync } from "node:fs"
-import { tmpdir } from "node:os"
-import { join, resolve } from "node:path"
+import { resolve } from "node:path"
 import { DatabaseSync } from "node:sqlite"
 import { fileURLToPath } from "node:url"
 import { drizzle } from "drizzle-orm/sqlite-proxy"
@@ -14,9 +12,7 @@ import { databasePath } from "../../scripts/start.mjs"
 const entries = migrations()
 
 test("an older missing migration applies to a database with pins", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "drop-start-"))
-  const file = join(dir, "drop.db")
-  const db = new DatabaseSync(file)
+  const db = new DatabaseSync(":memory:")
   const handoffs = entries.find(({ name }) => name === "0017_comment_sends.sql")
   // Indexes the tables 0017 creates, so a database without 0017 lacks it too.
   const liveKey = entries.find(({ name }) => name === "0020_comment_sends_live_key.sql")
@@ -66,7 +62,6 @@ test("an older missing migration applies to a database with pins", async () => {
     assert.deepEqual({ ...db.prepare(pins).get() }, { user_id: "reader", drop_id: "doc", at: 42 })
   } finally {
     db.close()
-    rmSync(dir, { recursive: true, force: true })
   }
 })
 

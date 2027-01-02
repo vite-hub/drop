@@ -31,7 +31,7 @@ import {
   toSummary,
 } from "./drops"
 import { liveRevision } from "./drops/revision"
-import { updateDrop } from "./drop-update"
+import { requireMetadataChange, updateDrop } from "./drop-update"
 import { embedSection, embedWarnings, privateEmbeds } from "./embed-access"
 import { planPlacement, requireFolder } from "./folders"
 import type { Identity } from "./identity"
@@ -47,10 +47,18 @@ import { alertPhones } from "./push"
 import { requireMultipart, stagedArchive, type StagedApp } from "./app-upload"
 import { readAppArchive, readServerArchive } from "./app-archive"
 import { perDropOrigins } from "./content-origin"
-import { addedResources, frontmatterResources, resourceList, ResourcesInput, saveResources } from "./resources"
+import {
+  appendResources,
+  addedResources,
+  frontmatterResources,
+  resourceList,
+  ResourcesInput,
+  saveResources,
+} from "./resources"
+import { MAX_DOCUMENT_BYTES, MIB } from "#shared/quotas"
 import { MAX_RESOURCE_URL } from "#shared/resources"
 import { signUpload } from "./uploads"
-import { attachedImages, DocImagesInput, linkImages, planImages, signImageUpload } from "./doc-images"
+import { DocImagesInput, linkImages, planImages, signImageUpload, tightImageStorage } from "./doc-images"
 
 const MARKDOWN_FILE = /\.(?:md|markdown)$/i
 const MAX_CHANGELOG = 200
@@ -75,7 +83,7 @@ export const PublishInput = v.object({
     v.pipe(
       v.boolean(),
       v.description(
-        'Set true only when the user requested a completion notice. Sends the finished Drop to their own Inbox for review. Leave off for drafts and progress updates. If the result includes image upload URLs, no notice is sent; after uploading every image, call notify_user with kind: "review", the dropId, and a message body, without to.',
+        'Set true only when the user asked for a notice in Drop or their Inbox. "Let me know" alone means a reply in the chat. Sends the finished Drop to their own Inbox for review. Leave off for drafts and progress updates. If the result includes image upload URLs, no notice is sent; after uploading every image, call notify_user with kind: "review", the dropId, and a message body, without to.',
       ),
     ),
   ),
@@ -91,14 +99,14 @@ export const PublishInput = v.object({
   markdown: v.optional(
     v.pipe(
       v.string(),
-      v.maxLength(MAX_FILE_BYTES),
+      v.maxLength(MAX_DOCUMENT_BYTES),
       v.description("A doc in Markdown. For a doc saved on disk, pass file with its .md name instead and upload it."),
     ),
   ),
   html: v.optional(
     v.pipe(
       v.string(),
-      v.maxLength(MAX_FILE_BYTES),
+      v.maxLength(MAX_DOCUMENT_BYTES),
       v.description(
         "A self-contained HTML page. If a container switches views, change its data-comment-id with each view so comments stay with it. For a page saved on disk, pass file with its .html name instead.",
       ),
@@ -210,7 +218,7 @@ export const PublishInput = v.object({
         ),
       }),
       v.description(
-        "Any other file: a screenshot, a video, a PDF, or a doc saved as .md or .html, which publishes like markdown or html. For a generated screenshot, try local lossless compression before naming the file. At most 25 MiB on Pro and self-hosted Drops, 4 MiB on Free, and 4 MiB for .md, .html and .txt. Images get pin and area comments. Embed its fileUrl in a doc to make it part of that doc. Without base64 you get an uploadUrl: upload the file with `curl --fail-with-body -T <path> '<uploadUrl>'`, then check the returned id and version. Images and binary files also return a fileUrl. For a .md with images, it also prints each image's uploadUrl.",
+        `Any other file: a screenshot, a video, a PDF, or a doc saved as .md or .html, which publishes like markdown or html. For a generated screenshot, try local lossless compression before naming the file. At most 25 MiB on Pro and self-hosted Drops, 4 MiB on Free, and ${MAX_DOCUMENT_BYTES / MIB} MiB for .md, .html and .txt. Images get pin and area comments. Embed its fileUrl in a doc to make it part of that doc. Without base64 you get an uploadUrl: upload the file with \`curl --fail-with-body -T <path> '<uploadUrl>'\`, then check the returned id and version. Images and binary files also return a fileUrl. For a .md with images, it also prints each image's uploadUrl.`,
       ),
     ),
   ),
@@ -285,7 +293,7 @@ export const PublishInput = v.object({
       v.minLength(1),
       v.metadata({ maxLength: MAX_CHANGELOG }),
       v.description(
-        'Preferred over note for versioned drops. This version\'s line in the history, like a commit message: for a new drop what it is, for a next version what changed and which comments it answers. People read it in Activity, beside a diff against the version before. It is the only place that says what changed: the content never does. Leave out of the content an opening or section on what changed, quotes of the parts you rewrote, words that only make sense next to the last version ("now", "no longer", "updated"), and a version number in the title, unless the person asks for it there or the drop is itself a changelog.',
+        'Required unless you pass note, and preferred over it for versioned drops. This version\'s line in the history, like a commit message: for a new drop what it is, for a next version what changed and which comments it answers. People read it in Activity, beside a diff against the version before. It is the only place that says what changed: the content never does. Leave out of the content an opening or section on what changed, quotes of the parts you rewrote, words that only make sense next to the last version ("now", "no longer", "updated"), and a version number in the title, unless the person asks for it there or the drop is itself a changelog.',
       ),
     ),
   ),
@@ -294,7 +302,9 @@ export const PublishInput = v.object({
       v.string(),
       v.minLength(1),
       v.metadata({ maxLength: MAX_NOTE }),
-      v.description("Preferred over changelog for a link or site: what the page is."),
+      v.description(
+        "Required for a link or site unless you pass changelog, and preferred over it there: what the page is.",
+      ),
     ),
   ),
   lifetime: v.optional(
@@ -561,18 +571,16 @@ async function publishDrop(
       status: 400,
       message: `previous is a ${previous.kind}, which has no versions. Change it with update_drop.`,
     })
+  if (previous && (input.folder || input.share || input.slug))
+    requireMetadataChange(previous, { share: input.share, folder: input.folder || undefined })
+  const movesTo = previous && input.folder ? await requireFolder(input.folder, who, event, previous) : null
   let place = placeNew
   if (previous && input.position) {
-    if (input.folder && !permissions(previous, who).manage)
-      throw new HTTPError({ status: 404, statusText: "No drop with that id." })
-    const target = input.folder
-      ? await requireFolder(input.folder, who, event, previous)
-      : previous.parentId
-        ? await requireFolder(previous.parentId, who, event)
-        : null
+    const target = movesTo ?? (previous.parentId ? await requireFolder(previous.parentId, who, event) : null)
     place = await planPlacement(target, previous.id, input.position)
   }
-  let resources = links && addedResources(previous, links)
+  let resources = links
+  if (resources) addedResources(previous, resources)
   const share = input.share ? { share: input.share } : {}
   const life = {
     publicationIntent: input.publicationIntent,
@@ -692,16 +700,14 @@ async function publishDrop(
       filename = html ? "doc.html" : "doc.md"
       bytes = new TextEncoder().encode(source)
     }
-    if (MARKDOWN_FILE.test(filename) && bytes.byteLength <= MAX_FILE_BYTES) {
+    if (MARKDOWN_FILE.test(filename) && bytes.byteLength <= MAX_DOCUMENT_BYTES) {
       let markdown: string
       try {
         markdown = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes)
       } catch {
         throw new HTTPError({ status: 400, statusText: "Text files must contain valid UTF-8." })
       }
-      const files = previous ? await attachedImages(previous, event.url.origin) : new Map<string, string>()
-      for (const image of planned) files.set(image.name, image.fileUrl)
-      const linked = await linkImages(markdown, files)
+      const linked = await linkImages(markdown, previous, event.url.origin, planned)
       if (linked.missing.length)
         throw new HTTPError({
           status: 400,
@@ -710,7 +716,10 @@ async function publishDrop(
       if (linked.markdown !== markdown) bytes = new TextEncoder().encode(linked.markdown)
     }
     const listed = MARKDOWN_FILE.test(filename) ? frontmatterResources(new TextDecoder().decode(bytes)) : []
-    if (listed.length) resources = addedResources(previous, [...(links ?? []), ...listed])
+    if (listed.length) {
+      resources = [...(links ?? []), ...listed]
+      addedResources(previous, resources)
+    }
     const created = await createDocDrop(
       who,
       {
@@ -768,18 +777,30 @@ async function publishDrop(
   const fresh = (await findDrop(row.id, event)) ?? row
   if (place) await notifyQueues(event, fresh.parentId)
   if (previous && input.label && permissions(fresh, who).manage) await syncExistingLabel(fresh, input.label)
-  if (resources) await saveResources(fresh, resources)
+  const linkWarnings: string[] = []
+  if (resources) {
+    const saved = await appendResources(fresh.id, resources)
+    if (saved === undefined)
+      linkWarnings.push(
+        "Resources changed during publishing. Check the current links and use update_drop to add missing ones.",
+      )
+    else fresh.resources = saved
+  }
   const drop = mcpDrop((await withLabels([toSummary(fresh)], [fresh]))[0]!, event.url.origin, fresh)
   const pages = appPaths ? appPageLinks(drop.url, appPaths) : []
   const images = await Promise.all(planned.map((image) => signImageUpload(event, who, row, image)))
+  const storageLeft = images.length ? await tightImageStorage((fresh.raw ?? fresh).ownerId, images.length) : undefined
   const embeds = embedWarnings(await privateEmbeds([fresh], who, event))
   const result = {
     ...drop,
     ...(images.length ? { images } : {}),
+    ...(storageLeft === undefined ? {} : { storageLeftBytes: storageLeft }),
     ...(pages.length ? { pages: pages.slice(0, MAX_LISTED_PAGES) } : {}),
     ...(resolved.length ? { resolved } : {}),
     ...(changed.length ? { changed } : {}),
-    ...(warnings.length || embeds.length ? { warnings: [...warnings, ...embeds] } : {}),
+    ...(warnings.length || embeds.length || linkWarnings.length
+      ? { warnings: [...warnings, ...embeds, ...linkWarnings] }
+      : {}),
   }
   const lead =
     fresh.kind === "markdown"
@@ -788,9 +809,11 @@ async function publishDrop(
   const check =
     (warnings.length
       ? `\n\n${lead} Fix them and publish again with previous:\n${warnings.map((warning) => `- ${warning}`).join("\n")}`
-      : "") + embedSection(embeds)
+      : "") +
+    embedSection(embeds) +
+    (linkWarnings.length ? `\n\n${linkWarnings[0]}` : "")
   return {
-    text: `Published${drop.version > 1 ? ` v${drop.version}` : ""}${resolved.length ? `, resolved ${resolved.map((n) => `#${n}`).join(", ")}` : ""}:\n${dropLine(drop)}${folderLife(drop, input.lifetime)}${pages.length > 1 ? `\n\n${pagesSection(pages)}` : ""}${images.length ? `\n\n${imagesSection(images)}` : ""}${check}${changedNotice(changed)}`,
+    text: `Published${drop.version > 1 ? ` v${drop.version}` : ""}${resolved.length ? `, resolved ${resolved.map((n) => `#${n}`).join(", ")}` : ""}:\n${dropLine(drop)}${folderLife(drop, input.lifetime)}${pages.length > 1 ? `\n\n${pagesSection(pages)}` : ""}${images.length ? `\n\n${imagesSection(images, storageLeft)}` : ""}${check}${changedNotice(changed)}`,
     result,
   }
 }
@@ -832,6 +855,10 @@ async function uploadedApp(upload: Uint8Array | StagedApp | undefined, server: P
   return { server: { ...read, key: staged.blobKey, size: staged.size } }
 }
 
-function imagesSection(images: { name: string; uploadUrl: string }[]) {
-  return `Image uploads pending. Upload each image once within 15 minutes and check its returned fileUrl before sharing the doc.\n${images.map((image) => `curl --fail-with-body -T <path to ${image.name}> '${image.uploadUrl}'`).join("\n")}`
+function imagesSection(images: { name: string; uploadUrl: string }[], storageLeft?: number) {
+  const left =
+    storageLeft === undefined
+      ? ""
+      : ` Storage left: ${storageLeft < MIB ? `${Math.floor(storageLeft / 1024)} KiB` : `${Math.floor((storageLeft / MIB) * 10) / 10} MiB`} for ${images.length === 1 ? "this image" : `these ${images.length} images together`}. Uploads past that fail and leave the doc without them: check their sizes first, and compress them or ask the user to free storage.`
+  return `Image uploads pending. Upload each image once within 15 minutes and check its returned fileUrl before sharing the doc.${left}\n${images.map((image) => `curl --fail-with-body -T <path to ${image.name}> '${image.uploadUrl}'`).join("\n")}`
 }

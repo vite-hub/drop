@@ -492,3 +492,65 @@ test("full-history deletion queues every blob beyond the version display bounds"
   assert.equal(sql.prepare("SELECT count(*) AS n FROM drop_versions").get().n, 0)
   assert.equal(sql.prepare("SELECT count(*) AS n FROM blob_cleanup").get().n, 300)
 })
+
+test("doc embeds read metadata without opening the body unless it is HTML", async () => {
+  const embed = (id, version = "") => {
+    const request = event(`/api/drops/${id}?embed=1${version}`)
+    request.context.params = { id }
+    return detailHandler(request)
+  }
+  insertDrop("doc")
+  insertDrop("deck", { kind: "file", filename: "slides.pdf", blob_key: "new.pdf", version: 2 })
+  insertVersion("deck", 1, { kind: "file", filename: "slides.pdf", blob_key: "old.pdf" })
+  insertDrop("page", { kind: "html", filename: "page.html", visibility: "private" })
+  assert.deepEqual(await embed("doc"), { kind: "markdown", title: "doc", filename: "doc.md" })
+  assert.deepEqual(await embed("deck"), {
+    kind: "file",
+    title: "deck",
+    filename: "slides.pdf",
+    url: "https://drop.example/f/new.pdf?raw",
+  })
+  assert.equal((await embed("deck", "&v=1")).url, "https://drop.example/f/old.pdf?raw")
+  await missing(() => embed("page"))
+  state.who = { ...who, userId: "another" }
+  await missing(() => embed("page"))
+  assert.equal(calls.get, 0)
+  state.who = who
+  assert.deepEqual(await embed("page"), { kind: "html", title: "page", filename: "page.html", content: "# Source" })
+  assert.equal(calls.get, 1)
+})
+
+test("comparisons read the requested source and file metadata without rendering either revision", async () => {
+  const read = (id, version) => {
+    const request = event(`/api/drops/${id}?diff=1&v=${version}`)
+    request.context.params = { id }
+    return detailHandler(request)
+  }
+  insertDrop("doc", { version: 2 })
+  insertVersion("doc", 1)
+  const source = "---\ntitle: Old\n---\n\n# First 🐝\r\n\n"
+  await state.blob.put("doc-v1.md", source)
+  assert.deepEqual(await read("doc", 1), {
+    kind: "markdown",
+    version: 1,
+    filename: "doc.md",
+    size: 8,
+    url: "https://drop.example/f/doc-v1.md?raw",
+    content: source,
+  })
+  assert.equal((await read("doc", 2)).content, "# Source")
+  await missing(() => read("doc", 3))
+  insertDrop("page", { kind: "html", visibility: "private" })
+  await missing(() => read("page", 1))
+  state.who = { ...who, userId: "another" }
+  await missing(() => read("page", 1))
+  state.who = who
+  assert.equal((await read("page", 1)).content, "# Source")
+  state.who = null
+  insertDrop("photo", { kind: "image", blob_key: "photo.png" })
+  insertDrop("sheet", { kind: "file", filename: "sheet.csv" })
+  const reads = calls.get
+  assert.equal((await read("photo", 1)).url, "https://drop.example/f/photo.png?raw")
+  assert.equal((await read("sheet", 1)).filename, "sheet.csv")
+  assert.equal(calls.get, reads)
+})

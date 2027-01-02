@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { chromium } from "playwright"
 import sharp from "sharp"
+import { openPhoneActions } from "./phone-actions.mjs"
 
 // Local Drop with DROP_TEST_SIGNIN=true. Only temporary test accounts exchange messages.
 const origin = new URL(process.env.DROP_URL ?? "http://127.0.0.1:3027")
@@ -118,16 +119,11 @@ async function phoneDone() {
   await shown("Foxtrot")
   await page.waitForLoadState("networkidle")
   await context.setOffline(true)
-  const sheet = async () => {
-    await page.locator("[data-phone-lip]").click()
-    await page.getByRole("tab", { name: "Actions" }).click()
-    return page.locator("[data-phone-actions]")
-  }
-  await (await sheet()).getByRole("button", { name: "Done", exact: true }).click()
+  await (await openPhoneActions(page)).getByRole("button", { name: "Done", exact: true }).click()
   await shown("Golf")
   await page.getByRole("button", { name: "Undo", exact: true }).click()
   await shown("Foxtrot")
-  await (await sheet()).getByRole("button", { name: "Snooze", exact: true }).click()
+  await (await openPhoneActions(page)).getByRole("button", { name: "Snooze", exact: true }).click()
   await page.getByRole("menuitem").first().click()
   await shown("Golf")
   await page.getByRole("button", { name: "Undo", exact: true }).waitFor({ timeout: 8000 })

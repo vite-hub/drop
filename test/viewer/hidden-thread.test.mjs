@@ -9,13 +9,18 @@ import { transpileModule } from "typescript"
 const source = readFileSync(new URL("../../app/components/DropViewer.vue", import.meta.url), "utf8")
 const hide = source.match(/function hideComments\(\) \{[\s\S]*?\n\}/)[0]
 const close = source.match(/function closeComments\(\) \{[\s\S]*?\n\}/)[0]
-const show = ["showPanel", "showComments"]
-  .map((name) => source.match(new RegExp(`function ${name}\\([\\s\\S]*?\\n\\}`))[0])
-  .join("\n")
-  .replace('tab: "comments" | "chat" | "actions"', "tab")
+const show = transpileModule(
+  ["showPanel", "showComments"]
+    .map((name) => source.match(new RegExp(`function ${name}\\([\\s\\S]*?\\n\\}`))[0])
+    .join("\n"),
+  {},
+).outputText
 const toggleArea = source.match(/function toggleCommentArea\(\) \{[\s\S]*?\n\}/)[0]
 const annotationSource = readFileSync(new URL("../../app/composables/useViewerAnnotations.ts", import.meta.url), "utf8")
-const select = annotationSource.match(/function commentOnSelection\(suggest = false\) \{[\s\S]*?\n  \}/)[0]
+const select = transpileModule(
+  annotationSource.match(/function commentOnSelection\([\s\S]*?\n  \}\n\n  function commentOn\([\s\S]*?\n  \}/)[0],
+  {},
+).outputText
 const shown = transpileModule(
   source.match(/const visibility = createCommentVisibility\([\s\S]*?\nconst showSent = .*\n/)[0],
   {},
@@ -32,7 +37,7 @@ const build = new Function(
   `
   const commentsOpen = ref(true), reviewOpen = ref(false), popover = ref({ type: 'thread', id: 'area' })
   const overlays = reactive({ pins: false }), tool = ref('comment'), selection = ref(null)
-  const commenting = ref(true), panelTab = ref('comments'), agentOpened = ref(false)
+  const commenting = ref(true), panelTab = ref('comments'), chatOpened = ref(false)
   const annotations = { beginFocus() {} }, reviewDock = ref(null), pageTab = ref(null)
   const hasComments = ref(true), editing = ref(false), shareOpen = ref(false), detailsPop = ref(null)
   const canMarkArea = ref(true), canUseCommentMode = ref(false), trashed = ref(false), commentMode = ref(false)

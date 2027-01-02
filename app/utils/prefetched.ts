@@ -1,8 +1,10 @@
+import type { DropComment } from "#shared/types"
 import type { NuxtApp } from "#app"
 
 const FRESH = 120_000
 const LIMIT = 24
 type Entry = { data?: unknown; expires: number; loading?: Promise<void>; renewing?: boolean }
+const offlineReads = new Map<string, { readers: number }>()
 const held = new Map<string, Entry>()
 const KEPT = 200
 const BLOB_BYTES = 64 * 2 ** 20
@@ -13,6 +15,7 @@ let freshness = new WeakMap<object, { key: string; expires: number }>()
 let sessionChanges = 0
 
 export function clearPrefetched() {
+  offlineReads.clear()
   held.clear()
   kept.clear()
   keptImages.clear()
@@ -122,7 +125,11 @@ function offlineCopy(key: string, error: unknown) {
 }
 
 export async function readKept<T>(key: string, load: () => Promise<T>): Promise<T> {
-  const current = prefetchedSession()
+  const session = prefetchedSession()
+  const token = offlineReads.get(key) ?? { readers: 0 }
+  token.readers++
+  offlineReads.set(key, token)
+  const current = () => session() && offlineReads.get(key) === token
   try {
     const data = await load()
     if (current()) keepOffline(key, data)
@@ -132,6 +139,8 @@ export async function readKept<T>(key: string, load: () => Promise<T>): Promise<
     if (copy === undefined) throw error
     // SAFETY: the copy is what an earlier load of this key returned, so it is the type the caller reads.
     return copy as T
+  } finally {
+    if (--token.readers === 0 && offlineReads.get(key) === token) offlineReads.delete(key)
   }
 }
 
@@ -314,8 +323,19 @@ export function prefetchedOptions(
   }
 }
 
-export function forgetPrefetched(key: string) {
+export function offlineComments(key: string): DropComment[] {
+  const data = kept.get(key)
+  return !sessionChanges && Array.isArray(data) ? data : []
+}
+
+export function forgetPrefetched(key: string, offline?: unknown) {
+  offlineReads.delete(key)
   held.delete(key)
   kept.delete(key)
   dropImage(key)
+  if (offline !== undefined && !sessionChanges) {
+    keepOffline(key, offline)
+    const raw = snapshot(offline)
+    if (raw) freshness.set(raw, { key, expires: 0 })
+  }
 }

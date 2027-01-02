@@ -1,16 +1,14 @@
 import { INBOX_MAX_IDS, type InboxItem, type InboxPage } from "#shared/inbox"
 
-export function useInbox(view: "pending" | "done" = "pending", folder?: () => string | undefined) {
+export function useInbox(view: "pending" | "done" = "pending") {
   const delivery = useInboxDelivery()
   const notify = useNotify()
   const { data: me } = useMe()
-  const base = view === "done" ? keys.inboxDone : keys.inbox
-  const key = () => (folder?.() ? `${base}:${folder()}` : base)
-  const query = computed(() => ({ includeSent: "1", view, ...(folder?.() ? { folder: folder() } : {}) }))
+  const key = () => (view === "done" ? keys.inboxDone : keys.inbox)
+  const query = { includeSent: "1", view }
   const copy = useInboxCopy(key, (saved) => (page.data.value = saved))
   const page = useApi<InboxPage>("/api/inbox", {
     key,
-    timeout: 25_000,
     query,
     ...copy.options,
     server: false,
@@ -18,7 +16,7 @@ export function useInbox(view: "pending" | "done" = "pending", folder?: () => st
     immediate: view === "pending" && Boolean(me.value),
     default: () => ({ items: [], following: [], followedFolders: [] }),
   })
-  type Older = { items: InboxItem[]; next?: string } | null
+  type Older = { items: InboxItem[]; pages: number; next?: string } | null
   const olderPages = useState<Record<string, Older>>(`inbox-older:${me.value?.id}`, () => ({}))
   const older = computed({
     get: () => olderPages.value[key()] ?? null,
@@ -28,7 +26,12 @@ export function useInbox(view: "pending" | "done" = "pending", folder?: () => st
 
   const items = computed(() => {
     const seen = new Set(page.data.value.items.map((item) => item.id))
-    const loaded = [...page.data.value.items, ...(older.value?.items ?? []).filter((item) => !seen.has(item.id))]
+    const loaded = [...page.data.value.items]
+    for (const item of older.value?.items ?? []) {
+      if (seen.has(item.id)) continue
+      seen.add(item.id)
+      loaded.push(item)
+    }
     const hidden = new Set<string>()
     const read = new Set<string>()
     const waiting = delivery.entries.value.flatMap(({ input, error }) => (error ? [] : [input]))
@@ -47,7 +50,6 @@ export function useInbox(view: "pending" | "done" = "pending", folder?: () => st
       .map((item) => (read.has(item.id) ? { ...item, read: true } : item))
   })
   const following = computed(() => new Set(page.data.value.following))
-  const followedFolders = computed(() => page.data.value.followedFolders)
   const next = computed(() => (older.value ? older.value.next : page.data.value.next))
   const unread = computed(() => inboxGroups(items.value).filter((group) => group.unread).length)
 
@@ -55,14 +57,9 @@ export function useInbox(view: "pending" | "done" = "pending", folder?: () => st
   let again = false
   const readMeanwhile = new Set<string>()
 
-  function loadedCount() {
-    return new Set([...page.data.value.items, ...(older.value?.items ?? [])].map((item) => item.id)).size
-  }
-
   async function reload() {
     const requested = key()
     const owner = delivery.account()
-    const count = loadedCount()
     const firstPageBeforeRefresh = page.data.value
     readMeanwhile.clear()
     await page.refresh()
@@ -72,13 +69,18 @@ export function useInbox(view: "pending" | "done" = "pending", folder?: () => st
       if (readMeanwhile.size) setRead(readMeanwhile, true)
       return
     }
+    const loaded = [...firstPageBeforeRefresh.items, ...(older.value?.items ?? [])]
+    const count = new Set(loaded.map((item) => item.id)).size
+    const previousPages = older.value?.pages ?? 0
     const seen = new Set(page.data.value.items.map((item) => item.id))
     const fetched: InboxItem[] = []
     let cursor = page.data.value.next
-    const chain = Boolean(cursor) && seen.size < count
+    let pages = 0
+    const needsMore = () => pages < previousPages || seen.size < count
+    const chain = Boolean(cursor) && needsMore()
     if (chain) loadingMore.value = true
     try {
-      while (cursor && seen.size < count && delivery.account() === owner && requested === key()) {
+      while (cursor && needsMore() && delivery.account() === owner && requested === key()) {
         const result = await loadPage(requested, cursor, owner)
         if (delivery.account() !== owner) return
         for (const item of result.items) {
@@ -87,6 +89,7 @@ export function useInbox(view: "pending" | "done" = "pending", folder?: () => st
           fetched.push(item)
         }
         cursor = result.next
+        pages++
       }
     } catch (error) {
       notify.fail("Couldn't load more", error)
@@ -94,7 +97,7 @@ export function useInbox(view: "pending" | "done" = "pending", folder?: () => st
       if (chain) loadingMore.value = false
     }
     if (delivery.account() !== owner) return
-    olderPages.value = { ...olderPages.value, [requested]: fetched.length ? { items: fetched, next: cursor } : null }
+    olderPages.value = { ...olderPages.value, [requested]: chain ? { items: fetched, pages, next: cursor } : null }
     if (readMeanwhile.size) setRead(readMeanwhile, true)
   }
 
@@ -120,7 +123,10 @@ export function useInbox(view: "pending" | "done" = "pending", folder?: () => st
     const refreshLoaded = async () => {
       if (view === "pending" || page.status.value !== "idle") await refresh()
     }
-    onMounted(() => useLiveInbox(() => me.value?.id, key, refreshLoaded))
+    onMounted(() => {
+      useLiveInbox(() => me.value?.id, key, refreshLoaded)
+      useEventListener(window, "online", refreshLoaded)
+    })
     delivery.lists.set(key, refreshLoaded)
     onScopeDispose(() => delivery.lists.delete(key))
   }
@@ -128,7 +134,7 @@ export function useInbox(view: "pending" | "done" = "pending", folder?: () => st
   function loadPage(requested: string, cursor: string, owner: ReturnType<typeof delivery.account>) {
     const savedKey = JSON.stringify([requested, cursor])
     return $fetch<InboxPage>("/api/inbox", {
-      query: { ...query.value, cursor },
+      query: { ...query, cursor },
       timeout: 25_000,
       onResponse({ response }) {
         if (delivery.account() === owner) rememberInbox(owner, savedKey, response, response._data)
@@ -152,6 +158,7 @@ export function useInbox(view: "pending" | "done" = "pending", folder?: () => st
       if (delivery.account() !== owner || requested !== key() || next.value !== cursor) return false
       olderPages.value[requested] = {
         items: [...(olderPages.value[requested]?.items ?? []), ...result.items],
+        pages: (olderPages.value[requested]?.pages ?? 0) + 1,
         next: result.next,
       }
       return true
@@ -234,7 +241,6 @@ export function useInbox(view: "pending" | "done" = "pending", folder?: () => st
   return {
     items,
     following,
-    followedFolders,
     next,
     unread,
     offlineAt: copy.at,

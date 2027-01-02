@@ -8,6 +8,7 @@ import { clientAddress } from "../../utils/client-address"
 import { renderOgPng } from "../../utils/code-image-png"
 
 const CARD_TTL = 60 * 60 * 24 * 30
+const renders = new Map<string, Promise<Uint8Array<ArrayBuffer> | null>>()
 const generic = () => redirect("/og.png", 302)
 const Params = v.object({ id: v.pipe(v.string(), v.regex(/^[\w-]{1,64}\.png$/)) })
 
@@ -29,7 +30,7 @@ export default defineHandler(async (event) => {
     version: drop.version,
     date: drop.createdAt,
   }
-  const key = await ogCardKey(drop.id, { ...card, blobKey })
+  const key = await ogCardKey(drop.id, { ...card, blobKey, origin: event.url.origin })
   const storage = useStorage("cache")
   const cached = await storage.getItemRaw<Uint8Array<ArrayBuffer>>(key).catch((error: unknown) => {
     useLogger(event).warn("OG card cache read failed", {
@@ -40,31 +41,42 @@ export default defineHandler(async (event) => {
   if (cached) return png(event, cached)
 
   if (!(await rendersAllowed(event)) || !isBrowserAvailable()) return generic()
-  const source = blobKey
-    ? await readText(blobKey).catch((error: unknown) => {
-        useLogger(event).warn("OG card source read failed", {
-          ogImage: { source: "read", failure: error instanceof Error ? error.message : String(error) },
+  const render = async () => {
+    const source = blobKey
+      ? await readText(blobKey).catch((error: unknown) => {
+          useLogger(event).warn("OG card source read failed", {
+            ogImage: { source: "read", failure: error instanceof Error ? error.message : String(error) },
+          })
+          return undefined
         })
-        return undefined
-      })
-    : undefined
-  const lead = doc && source !== undefined ? docLead(doc, source) : undefined
-  const missingSource = blobKey && !lead
-  if (missingSource) card.excerpt = await dropExcerpt(drop)
-  const image = await renderOgPng(event, {
-    html: ogCardHtml({ ...card, ...lead }, event.url.origin),
-    width: OG_WIDTH,
-    height: OG_HEIGHT,
-  })
-  if (!image) return generic()
-  const bytes = new Uint8Array(await image.arrayBuffer())
-  if (missingSource) return png(event, bytes)
-  await storage.setItemRaw(key, bytes, { ttl: CARD_TTL }).catch((error: unknown) =>
-    useLogger(event).error(error instanceof Error ? error : new Error(String(error)), {
-      ogImage: { cache: "write" },
-    }),
-  )
-  return png(event, bytes)
+      : undefined
+    const lead = doc && source !== undefined ? docLead(doc, source) : undefined
+    const missingSource = blobKey && !lead
+    if (missingSource) card.excerpt = await dropExcerpt(drop)
+    const image = await renderOgPng(event, {
+      html: ogCardHtml({ ...card, ...lead }, event.url.origin),
+      width: OG_WIDTH,
+      height: OG_HEIGHT,
+    })
+    if (!image) return null
+    const bytes = new Uint8Array(await image.arrayBuffer())
+    if (missingSource) return bytes
+    await storage.setItemRaw(key, bytes, { ttl: CARD_TTL }).catch((error: unknown) =>
+      useLogger(event).error(error instanceof Error ? error : new Error(String(error)), {
+        ogImage: { cache: "write" },
+      }),
+    )
+    return bytes
+  }
+
+  let pending = renders.get(key)
+  if (!pending) {
+    pending = render().finally(() => renders.delete(key))
+    renders.set(key, pending)
+    event.waitUntil(pending)
+  }
+  const bytes = await pending
+  return bytes ? png(event, bytes) : generic()
 })
 
 async function rendersAllowed(event: H3Event) {

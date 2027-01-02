@@ -155,27 +155,29 @@ const shownDraft = computed(() => drag.value?.area ?? props.draft)
           class="pointer-events-none absolute rounded-[3px] border-2 border-tool bg-tool/15"
           :style="areaStyle(shownDraft)"
         />
-        <template v-for="comment in comments" :key="comment.id">
-          <div
-            v-if="comment.ow || comment.oh"
-            class="pointer-events-none absolute rounded-[3px]"
-            :class="
-              comment.resolved ? 'border-[1.5px] border-dashed border-accented' : 'border-2 border-tool bg-tool/15'
-            "
-            :style="areaStyle(comment)"
-          />
-          <button
-            :aria-label="`Comment ${comment.n}`"
-            class="absolute grid size-6 -translate-x-1/2 -translate-y-1/2 cursor-pointer place-items-center rounded-full font-mono text-[11px] font-medium ring-2 ring-(--ui-bg)"
-            :class="comment.resolved ? 'bg-accented text-muted' : 'bg-inverted text-inverted'"
-            :style="{ left: `${comment.ox / 10}%`, top: `${comment.oy / 10}%` }"
-            type="button"
-            @click="(event) => emit('thread', comment.id, event.clientX, event.clientY)"
-            @pointerdown.stop
-          >
-            {{ comment.n }}
-          </button>
-        </template>
+        <div v-memo="[comments]" class="pointer-events-none absolute inset-0 contain-layout contain-size">
+          <template v-for="comment in comments" :key="comment.id">
+            <div
+              v-if="comment.ow || comment.oh"
+              class="pointer-events-none absolute rounded-[3px]"
+              :class="
+                comment.resolved ? 'border-[1.5px] border-dashed border-accented' : 'border-2 border-tool bg-tool/15'
+              "
+              :style="areaStyle(comment)"
+            />
+            <button
+              :aria-label="`Comment ${comment.n}`"
+              class="pointer-events-auto absolute grid size-6 -translate-x-1/2 -translate-y-1/2 cursor-pointer place-items-center rounded-full font-mono text-2xs font-medium ring-2 ring-(--ui-bg)"
+              :class="comment.resolved ? 'bg-accented text-muted' : 'bg-inverted text-inverted'"
+              :style="{ left: `${comment.ox / 10}%`, top: `${comment.oy / 10}%` }"
+              type="button"
+              @click="(event) => emit('thread', comment.id, event.clientX, event.clientY)"
+              @pointerdown.stop
+            >
+              {{ comment.n }}
+            </button>
+          </template>
+        </div>
       </div>
     </div>
   </div>

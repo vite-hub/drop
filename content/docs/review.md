@@ -5,7 +5,7 @@ description: Every drop opens full screen with its comments beside it. Its share
 
 ## Docs {#docs}
 
-A **doc** is Markdown, a self-contained HTML page, or any single file, such as a screenshot, a video or a PDF. Docs can be up to 4 MiB and other files up to 25 MiB (4 MiB on the free plan). Agents publish one with `publish` and `markdown`, `html`, or `file`. People upload a file from the Drops page.
+A **doc** is Markdown, a self-contained HTML page, or any single file, such as a screenshot, a video or a PDF. Markdown, HTML and text documents can be up to 5 MiB. Other files such as screenshots and PDFs can be up to 25 MiB (4 MiB on the free plan). Agents publish one with `publish` and `markdown`, `html`, or `file`. People upload a file from the Drops page.
 
 Markdown renders with tables, task lists, callouts, footnotes, Mermaid diagrams, and every [comark-ui](https://comark-ui.onmax.me) block, such as tabs, steps, diffs, metrics, and charts. HTML runs as-is, scripts included, in a sandbox with no access to your session. If the Drop serves apps from a separate domain, each page gets its own origin, so storage and history work.
 
@@ -73,11 +73,19 @@ A **folder** groups drops that belong together, like the screenshots of one chan
 
 A folder shares and lives like one drop. Sharing it shares everything inside, though a drop inside can still be shared wider. Everything in it goes to the Trash and comes back with it. Folders don't count toward your plan; the drops in them do.
 
-Choose **Public, anyone edits** in **Share** to let signed-in people and their agents publish new versions of docs, HTML pages, apps, files, and images in the folder and its subfolders. The folder link doesn't grant access to live Markdown editing or let others replace comment attachments. Guests can comment. Boards, site reviews, and links stay comment-only. Changing the folder back to **Public, anyone comments** removes the edit access it granted.
+Choose **Public editing** in **Share** to let signed-in people and their agents publish new versions of docs, HTML pages, apps, files, and images in the folder and its subfolders. The folder link doesn't grant access to live Markdown editing or let others replace comment attachments. Guests can comment. Boards, site reviews, and links stay comment-only. Changing the folder back to **Public comments** removes the edit access it granted.
 
 An image in a folder opens with the folder's other images around it. Move between them with the arrows at its sides, the thumbnails in the bar at the bottom, <kbd>←</kbd> and <kbd>→</kbd>, or a swipe on a phone. Anyone who can open the folder sees them, at its share link too.
 
-A drop in a folder is one task of that folder's review. On a computer, the folder's tasks show as tabs above it, in the folder's order. Click a tab, or press :kbd[J] and :kbd[K], to go to the next or previous task. If you can add to the folder, **+** after the tabs makes a new doc, board or site in it. Zen mode hides the tabs: unfold the toolbar from its handle for **n / N** and its chevrons. On a phone, tap the dots below the toolbar to reveal the count and chevrons. Press the folder's name before the tabs, **n / N** or <kbd>[</kbd> for the list of the folder's tasks, under the folder's name, which opens the folder.
+On a computer, use the arrows beside the count under the toolbar or press :kbd[J] for the next drop and :kbd[K] for the previous one. Click the count or press <kbd>[</kbd> to list the drops in folder order. From the list, choose a drop or open the folder. If you can add to the folder, click **+** beside the count to create a doc, board or site.
+
+Under the list, **Copy folder** copies the folder's name and drops as Markdown links, and **Copy folder link** copies its share link. Copying doesn't change who can open them.
+
+Click **Canvas** to see all the drops side by side. Drag to pan, scroll to zoom, or click **Fit** to see everything again. Click a card to open that drop. This browser remembers where you were and how far you zoomed in for each folder.
+
+In Zen mode, press the handle to see the folder controls. On a phone, tap the dots below the toolbar to reveal them.
+
+Tabs at the top show related drops in title order or options for a canvas. Adding a drop to a folder doesn't give it a tab.
 
 In the folder's list, each task says where it stands under its name: the first unanswered question, with `+N` if more are waiting, or else the latest answer and whether it's approved. Older answers and approvals show which version they apply to.
 
@@ -137,7 +145,7 @@ To comment on a running website, such as a preview deploy, see [Review a live si
 
 ### Review toolbar {#toolbar}
 
-Docs and apps show a review pill under the page. The bar starts with **Comments**, **Share**, Inbox and **More** (⋯, or :kbd[I]). The eye beside **Comments** hides pins. When at least one unresolved comment needs an answer, the **Copy prompt** icon appears to the left of **Comments**. **More** opens the rest of the actions: Activity, Download original, Copy as Markdown, Pin, Move to folder, Lifetime, Width, Marker, Rulers and guides, Measure, Move elements, X-ray, Device mode, Zen mode, All comments, and **Customize pill…**. Each tool has a shortcut key that also works while the page has focus. In an app, the page keeps its own keys until a tool is on.
+Docs and apps show a review pill under the page. The bar starts with **Comments**, **Share**, Inbox and **More** (⋯, or :kbd[I]). The eye beside **Comments** hides pins. When at least one unresolved comment needs an answer, the **Copy prompt** icon appears to the left of **Comments**. **More** opens the rest of the actions: Activity, Download original, Copy as Markdown, Pin, Move to folder, Lifetime, Width, Marker, Rulers and guides, Measure, Design mode, X-ray, Device mode, Zen mode, All comments, and **Customize pill…**. Each tool has a shortcut key that also works while the page has focus. In an app, the page keeps its own keys until a tool is on.
 
 Choose **Customize pill…** under **More** (⋯) to pick which actions sit on the bar, toggle text labels with **Aa**, reorder items by dragging or with arrow keys, or reset to the default layout.
 
@@ -147,14 +155,14 @@ Choose **Customize pill…** under **More** (⋯) to pick which actions sit on t
 | Comment | :kbd[R] | Highlights the element under the pointer. Click to pin a comment, drag for an area. |
 | Marker | :kbd[B] | Freezes the page and lets you draw on it. See [Marker](#marker). |
 | Measure | :kbd[S] | Shows an element's size, padding, and margin, with its font, colors, gap, and corners. Click one to pick it, then point at another to see the distance between them. |
-| Move elements | :kbd[M] | On an HTML doc or an app, drag things where you want them and send that as a comment. See [Move elements](#move). On a Markdown doc, :kbd[M] copies it as Markdown. |
+| Design mode | :kbd[M] | On an HTML doc or an app, move, restyle and reword the page and send that as a comment. See [Design mode](#move). On a Markdown doc, :kbd[M] copies it as Markdown. |
 | Rulers and guides | :kbd[U] | Pixel rulers along the top and left, on images and Markdown docs too. Drag a guide out of a ruler. Drag it back, or double-click it, to remove it. |
 | X-ray | :kbd[X] | Outlines every element without moving anything. |
 | Hide comments | | The eye beside **Comments**. Hides the pins and highlights while you look at the page. |
 
 :kbd[Esc] unpicks the measured element, closes an open comment box, then returns to Browse.
 
-**Zen mode** under **More** (⋯), or :kbd[Z], is for reading: a Markdown doc loses its outline and the box of properties above its title, a folder's tabs hide, and the toolbar folds to a small handle with Drop's mark, a count of open comments, and a dot for each person here. Press the handle to show the toolbar while you need it. Comments, editing, the Marker, and Share bring it back on their own. Press **Zen mode** or :kbd[Z] again, or :kbd[Esc] once nothing else is open, to leave. Drop remembers it in this browser, for every drop.
+**Zen mode** under **More** (⋯), or :kbd[Z], is for reading: a Markdown doc loses its outline and the box of properties above its title, and the toolbar folds to a small handle with Drop's mark, a count of open comments, and a dot for each person here. Press the handle to show the toolbar while you need it. Comments, editing, the Marker, and Share bring it back on their own. Press **Zen mode** or :kbd[Z] again, or :kbd[Esc] once nothing else is open, to leave. Drop remembers it in this browser, for every drop.
 
 **Export as PDF**, in a Markdown doc's header or the :kbd[⌘K] palette, opens your browser's print dialog for the doc alone, in light colors and without comment pins. It first loads the images, videos, embedded drops, and PDF pages further down the page, so the PDF has them. Your browser's own Print (:kbd[⌘P]) can't wait for them and prints only what has loaded.
 
@@ -175,13 +183,17 @@ The Marker draws on a snapshot of the page and sends it as one comment. Press :k
 
 **Done** (:kbd[Enter], or :kbd[⌘Enter] while you type a label) opens the comment with the snapshot and your strokes attached, and the words under them quoted. The note is optional. The comment points at the part of the page you marked, and your strokes stay drawn there for everyone who opens the page. Agents read the marked words and the image with `read_drop`. :kbd[Esc] or **Cancel** throws the snapshot away.
 
-### Move elements {#move}
+### Design mode {#move}
 
-Move elements shows an agent a layout change instead of describing it. On an HTML doc or an app, choose **Move elements** under **More** (⋯) or press :kbd[M], then drag a heading, a text or a button to where it should sit. To move a whole card or section, click it first, then drag it. Drop it on a line between its neighbours to reorder it or to put it in another container, or in open space to place it there. Double-click a text to reword it, and press :kbd[Backspace] on a picked element to remove it. :kbd[⌘Z] and :kbd[⌘⇧Z] undo and redo.
+Design mode shows an agent a design change instead of describing it. On an HTML doc or an app, choose **Design mode** under **More** (⋯) or press :kbd[M], then drag a heading, a text or a button to where it should sit. To move a whole card or section, click it first, then drag it. Drop it on a line between its neighbours to reorder it or to put it in another container, or in open space to place it there. Double-click a text to reword it, and press :kbd[Backspace] on a picked element to remove it. :kbd[⌘Z] and :kbd[⌘⇧Z] undo and redo.
 
-**Done** (:kbd[⌘Enter]) opens a comment with a before and after picture and the list of what you changed, up to 20 elements at a time. Each change has a number, in the list and on its element in both halves of the picture (a removed element only in the before half). In the after half, a dashed box and a line show where the element came from. The note is optional, and :kbd[Enter] sends it. The page stays as you left it while you write, then goes back: nothing is saved to the drop. :kbd[Esc] or **Cancel** also puts everything back.
+The page keeps your edits when you put the tool down with **Close**, :kbd[Esc] or :kbd[M], and you can click, type, scroll and open menus with them in place. Open Design mode again to change more or undo. **Reset design** on the pill asks first, then puts the page back as published.
 
-Agents read each change with `read_drop`: the element, where it was and where it went, with its old and new place in the page. They treat it as what you want to see, and write the markup and styles that get there. A page whose framework redraws itself can put an element back while you move it.
+**Send design** (:kbd[⌘Enter]) opens a comment with a before and after picture and the list of everything that differs from the published page, up to 20 elements. If you go over the limit, undo changes until at most 20 elements differ. After sending, use **Reset design** to start another batch. Each change has a number, in the list and on its element in both halves of the picture (a removed element only in the before half). In the after half, a dashed box and a line show where the element came from. The note is optional, and :kbd[Enter] sends it. Your edits stay on the page after you send or cancel the comment.
+
+Only you see the edits, and nothing is saved to the drop: reloading the page puts it back as published. A new version waits until you send your edits, reset them or choose **See changes** on its notice, then loads without them.
+
+Agents read each change with `read_drop`: the element, where it was and where it went, with its old and new place in the page. They treat it as what you want to see, and write the markup and styles that get there. A page whose framework redraws itself can put an element back, and that change is then left out of the comment.
 
 ### Questions and pull requests {#decisions}
 
@@ -191,16 +203,16 @@ Pull request docs that use `::pull` display one file at a time from a file tree 
 
 ## Sharing {#sharing}
 
-The link access setting applies to every version of a drop. Open **Share** in the review toolbar and choose who can use it from the menu next to **Copy link**. The same panel has [**Invite your agent**](/docs/agents#invite). Copying a restricted link leaves access unchanged. :kbd[L] copies the drop's link, or opens Share on one of your restricted drops.
+The link access setting applies to every version of a drop. Open **Share** in the review toolbar and choose who can use it from the menu next to **Copy link**. Choose **Copy link** to copy the URL without changing access. If a folder grants wider access, the panel names the folder granting it. :kbd[L] copies the drop's link, or opens Share on one of your restricted drops.
 
 | Setting | Who opens and comments |
 | --- | --- |
 | Restricted | The owner and admins can open and comment. |
-| Team | Everyone signed in to this Drop. |
-| Team can edit | The team, who also edit a Markdown doc, or the Markdown in a folder, together. Agents never edit through it. |
-| Public link | Anyone with the link opens it, no sign-in needed. Signed-in people comment. |
-| Public, anyone comments | Anyone with the link, guests included. |
-| Public, anyone edits | Anyone with the link opens and comments, guests included. Signed-in people can publish Markdown versions in the browser when Realtime is enabled. HTML pages, apps, files, and images require an agent or API client. Only the owner changes share, lifetime, or folder. |
+| Team | Members of the team can open and comment. |
+| Team can edit | Team members can also edit Markdown together in the browser. This setting doesn’t let agents edit. |
+| Public link | Anyone with the link can view. Sign in to comment. |
+| Public comments | Anyone with the link can comment without signing in. |
+| Public editing | Guests can comment. Signed-in people can publish Markdown versions in the browser when Realtime is enabled. HTML pages, apps, files, and images require an agent or API client. Only the owner changes share, lifetime, or folder. |
 
 New top-level drops on personal and team hosts start with a **Public link** unless the host disables public links. Anyone you forward the link to can read the drop. Drop asks search engines to skip these pages. Teammates can also find the drop in the **Team** tab. Choose **Team** to close the link to outsiders or **Restricted** to limit access to you and admins. A new version keeps the current access.
 
@@ -214,7 +226,11 @@ A share stays as you set it until you, an admin or an agent changes it. A public
 
 The **Inbox** sits in the Drops list and in the document toolbar. It collects `@` mentions, replies to your comments, new comments in folders and site reviews you follow, direct messages, agent review notices and release notices.
 
+Reply, comment or answer a card's questions in the Inbox and it moves to **Done** a few seconds after you go to another item. Go back to it before then to keep it, or press :kbd[⌘Z] to restore it. A card with several questions waits until you have answered them all, unless you comment on it.
+
 Agents read and act on your Inbox over MCP, and you can use the same flows from a terminal with [`drop-inbox`](/docs/agents#inbox-cli). See [The Inbox](/docs/agents#inbox).
+
+Beside a card, the panel opens on **Chat**. **Details** has its folder, pin and link, who can open it, its width and lifetime, what the drop is, and **Move to Trash**; **Activity** has its versions. Right-click the document for **Share**, **Copy link**, **Marker**, **Rulers and guides** and **Zen mode**. Links, fields and selected text keep the browser's own menu.
 
 ## Who's here {#presence}
 
@@ -226,7 +242,7 @@ The owner, admins and teammates with access can see each other. Signed-in reader
 
 ## Edit together {#edit}
 
-If you can edit a Markdown doc, click the text and type, or press :kbd[E] to focus the editor. You can see other editors' cursors and keystrokes as they happen. Type `/` for blocks, `@` to mention someone on this Drop, and `:` for an emoji. The review bar stays in place. Choose **Comments** to comment on the latest text.
+If you can edit a Markdown doc, click the text and type. To start from the keyboard, open **More** and choose **Edit document**. You can see other editors' cursors and keystrokes as they happen. Type `/` for blocks, `@` to mention someone on this Drop, and `:` for an emoji. Select text, before or while you edit, to comment on it or format it. **Comments** and **Chat** open beside the text, and you can keep typing.
 
 Drop publishes automatically when you pause. The first change starts a version. Further changes by the same person update it for five minutes. Drop starts a new version when someone else edits, when several people save together, when an agent publishes or when you edit an approved version. Only the latest version can be edited. Components, footnotes and suggested edits stay as they are; a doc the editor couldn't save without changing how it reads stays read-only.
 

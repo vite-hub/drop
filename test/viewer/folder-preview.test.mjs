@@ -12,7 +12,7 @@ const setup = new Function(
   transpileModule(
     `
     const { HTMLAnchorElement, items, origin, props, useTemplateRef, shallowRef, nextTick, navigateTo } = context
-    const useWarmRows = () => ({})
+    const useWarmRows = () => ({ focus: (_event, row) => row?.focus() })
     ${handlers}
     return { next, pinned, pickItem, walk, releasePointer }
   `,
