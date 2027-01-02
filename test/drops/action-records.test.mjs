@@ -1,0 +1,141 @@
+import assert from "node:assert/strict"
+import { beforeEach, test } from "vite-plus/test"
+import { H3Event, toResponse } from "vite-hub/server"
+import { insertDrop, migrate, objects, reset, sql, state, who } from "../cost/harness.mjs"
+import { mcpClient } from "../mcp/client.mjs"
+
+const { default: dropPatch } = await import("../../server/api/drops/[id].patch.ts")
+const { default: updateDrop } = await import("../../server/mcp/tools/update_drop.ts")
+const { findDrop } = await import("../../server/utils/drops.ts")
+const { writeBoard } = await import("../../server/utils/boards.ts")
+
+migrate()
+beforeEach(() => {
+  reset()
+  state.who = who
+})
+
+const resources = [{ url: "https://github.com/a/b/pull/1" }]
+const box = {
+  id: "a",
+  type: "rectangle",
+  x: 0,
+  y: 0,
+  width: 9,
+  height: 9,
+  version: 1,
+  versionNonce: 1,
+  isDeleted: false,
+}
+
+const row = (id = "doc") => sql.prepare("SELECT * FROM drops WHERE id = ?").get(id)
+const lines = () =>
+  sql
+    .prepare("SELECT kind FROM drop_actions ORDER BY id")
+    .all()
+    .map((line) => line.kind)
+
+async function patch(body, id = "doc") {
+  const event = new H3Event(
+    new Request("https://drop.example/x", {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    }),
+  )
+  event.context.log = { set() {}, error() {}, warn() {} }
+  event.context.params = { id }
+  const value = await Promise.resolve()
+    .then(() => dropPatch(event))
+    .catch((error) => error)
+  return (await toResponse(value, event)).ok
+}
+
+async function tool(input) {
+  state.who = { ...who, actorKind: "agent", actorName: "Claude Code" }
+  const { result, error } = await mcpClient([updateDrop])(updateDrop, input)
+  return !error && !result.isError
+}
+
+function board() {
+  insertDrop("board", { kind: "board", filename: "b.excalidraw" })
+  const empty = JSON.stringify({ type: "excalidraw", elements: [], files: {} })
+  objects.set("board.md", { body: new Blob([empty]), uploadedAt: new Date() })
+}
+const draw = async () =>
+  writeBoard(await findDrop("board"), { who, elements: [box] }).then(
+    () => true,
+    () => false,
+  )
+
+async function withoutHistory(change) {
+  const prepare = sql.prepare.bind(sql)
+  sql.prepare = (query) => {
+    if (query.startsWith('insert into "drop_actions"')) throw new Error("history refused")
+    return prepare(query)
+  }
+  try {
+    return await change()
+  } finally {
+    delete sql.prepare
+  }
+}
+
+const changes = {
+  rename: [() => insertDrop("doc"), () => patch({ title: "New" }), "update"],
+  move: [
+    () => {
+      insertDrop("box", { kind: "folder", blob_key: null })
+      insertDrop("doc")
+    },
+    () => patch({ folder: "box" }),
+    "update",
+  ],
+  trash: [() => insertDrop("doc"), () => patch({ trashed: true }), "trash"],
+  restore: [() => insertDrop("doc", { trashed_at: 5 }), () => patch({ trashed: false }), "restore"],
+  "restore after expiry": [
+    () => insertDrop("doc", { last_accessed_at: 1 }),
+    () => patch({ trashed: false }),
+    "restore",
+  ],
+  resources: [() => insertDrop("doc"), () => tool({ id: "doc", resources }), "resources"],
+  "board save": [board, draw, "board"],
+}
+
+for (const [name, [prepare, change, kind]] of Object.entries(changes)) {
+  const id = name === "board save" ? "board" : "doc"
+
+  test(`${name}: a refused history line refuses the change`, async () => {
+    prepare()
+    const before = row(id)
+    assert.equal(await withoutHistory(change), false)
+    assert.deepEqual(row(id), before)
+    assert.deepEqual(lines(), [])
+  })
+
+  test(`${name}: sending it again adds no second line`, async () => {
+    prepare()
+    await change()
+    await change()
+    assert.deepEqual(lines(), [kind])
+  })
+
+  test(`${name}: delivered twice at once, it leaves one line`, async () => {
+    prepare()
+    await Promise.all([change(), change()])
+    assert.deepEqual(lines(), [kind])
+  })
+}
+
+test("one request that changes several things leaves one line", async () => {
+  insertDrop("box", { kind: "folder", blob_key: null })
+  insertDrop("doc")
+  assert.equal(await patch({ folder: "box", title: "New" }), true)
+  assert.deepEqual(lines(), ["update"])
+})
+
+test("new links beside a title that stays the same leave a line", async () => {
+  insertDrop("doc", { slug: "doc" })
+  assert.equal(await tool({ id: "doc", title: row().title, resources }), true)
+  assert.deepEqual(lines(), ["resources"])
+})

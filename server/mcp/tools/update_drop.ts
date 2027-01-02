@@ -21,8 +21,8 @@ import { type DropChange, updateDrop } from "../../utils/drop-update"
 import { requireIdentity } from "../../utils/identity"
 import { noticeComments } from "../../utils/presence"
 import { isAttachment } from "../../utils/nodes"
-import { recordAction } from "../../utils/drop-actions"
-import { resourceList, ResourcesInput, saveResources } from "../../utils/resources"
+import { actionRecorder } from "../../utils/drop-actions"
+import { resourceList, ResourcesInput, resourcesDiffer, saveResources } from "../../utils/resources"
 import { MAX_RESOURCE_URL } from "#shared/resources"
 import { embedSection, embedWarnings } from "../../utils/embed-access"
 import { dropLine, mcpDrop, SHARE_INPUT } from "../format"
@@ -157,11 +157,11 @@ export default defineMcpTool({
     if (previewPulls) checkedPreviewPulls((drop.kind === "site" && drop.siteUrl) || "", previewPulls)
     if (links && drop.expired && trash !== false)
       throw new HTTPError({ status: 409, message: "This drop is in the Trash. Restore it first." })
-    const changed = Object.keys(change).length ? await updateDrop(drop, who, { ...change, agent }, event) : null
+    const record = actionRecorder(drop, who, agentMetadata(agent))
+    const changed = Object.keys(change).length ? await updateDrop(drop, who, { ...change, agent }, event, record) : null
     const updated = mcpDrop(changed ?? toSummary(drop), event.url.origin, drop)
     if (links) {
-      await saveResources(drop, links)
-      if (!changed) await recordAction(drop, who, "resources", agentMetadata(agent))
+      await record("resources", resourcesDiffer(links), saveResources(drop, links))
     }
     if (previewPulls !== undefined) await savePreviewPulls(drop, previewPulls)
     const { threads, changed: skipped } = resolves?.length

@@ -84,7 +84,8 @@ export async function writeBoard(
     const [error] = await blob.put(key, bytes, { contentType: BOARD_CONTENT_TYPE })
     if (error) throw storageFailure(error)
     const now = Date.now()
-    const saved = await db
+    const untouched = eq(drops.blobKey, stored!)
+    const update = db
       .update(drops)
       .set({
         blobKey: key,
@@ -92,8 +93,12 @@ export async function writeBoard(
         updatedAt: now,
         ...(changed ? { decisionsRevisedAt: reviseDecisions(now) } : {}),
       })
-      .where(and(eq(drops.id, drop.id), eq(drops.blobKey, stored!)))
+      .where(and(eq(drops.id, drop.id), untouched))
       .returning({ id: drops.id })
+    const saved =
+      changed && change.who
+        ? (await db.batch([actionRow(drop, change.who, "board", agent, now, untouched), update]))[1]
+        : await update
     if (!saved.length) {
       await deleteBlobKeys([key])
       continue
@@ -106,7 +111,6 @@ export async function writeBoard(
           target: dropTexts.dropId,
           set: { text: searchText },
         }),
-        ...(changed && change.who ? [actionRow(drop, change.who, "board", agent, now)] : []),
       ]),
       "board-saved",
       drop.id,

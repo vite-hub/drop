@@ -1,4 +1,4 @@
-import { and, desc, eq, isNull } from "drizzle-orm"
+import { and, desc, eq, isNull, sql } from "drizzle-orm"
 import { type H3Event, HTTPError } from "vite-hub/server"
 import { db } from "vite-hub/database"
 import { arrangeFolder, placeInFolder, type Position } from "#shared/folder-order"
@@ -15,6 +15,7 @@ import {
   permissions,
 } from "./drops"
 import type { AgentMetadata } from "#shared/agent"
+import { inBatch, type Save } from "./drop-actions"
 import type { Identity } from "./identity"
 import { logDrop } from "./logs"
 import { depthOf, derivedLink, heightOf, nextPlacedAt, touchFolder, uniqueSlug } from "./nodes"
@@ -171,7 +172,7 @@ export async function createFolder(
   })
 }
 
-export async function moveNode(drop: DropRow, target: DropRow | null) {
+export async function moveNode(drop: DropRow, target: DropRow | null, save: Save) {
   if ((target?.id ?? null) === drop.parentId) return
   const now = Date.now()
   const own = drop.raw ?? drop
@@ -187,7 +188,11 @@ export async function moveNode(drop: DropRow, target: DropRow | null) {
       ...life,
     })
     .where(eq(drops.id, drop.id))
-  await db.batch([move, ...(target ? [touchFolder(target.id, now)] : [])])
+  await save(
+    sql`${drops.parentId} is not ${target?.id ?? null}`,
+    move,
+    ...(target ? [touchFolder(target.id, now)] : []),
+  )
 }
 
 const siblingsOf = (folderId: string) =>
@@ -198,14 +203,14 @@ const siblingsOf = (folderId: string) =>
     .orderBy(desc(drops.placedAt))
     .limit(500)
 
-async function writePlaces(folderId: string, places: Map<string, number>) {
+async function writePlaces(folderId: string, places: Map<string, number>, save: Save) {
   const [first, ...rest] = [...places].map(([id, placedAt]) =>
     db
       .update(drops)
       .set({ placedAt })
       .where(and(eq(drops.id, id), eq(drops.parentId, folderId))),
   )
-  if (first) await db.batch([first, ...rest])
+  if (first) await save(undefined, first, ...rest)
 }
 
 export async function planPlacement(folder: DropRow | null, id: string | undefined, position: Position) {
@@ -213,7 +218,8 @@ export async function planPlacement(folder: DropRow | null, id: string | undefin
   const places = placeInFolder(await siblingsOf(folder.id), id ?? "", position, Date.now())
   if (!places)
     throw new HTTPError({ status: 400, statusText: `before and after take a drop that's in ${folder.title}.` })
-  return (dropId: string) => writePlaces(folder.id, new Map([...places].map(([key, rank]) => [key || dropId, rank])))
+  return (dropId: string, save = inBatch) =>
+    writePlaces(folder.id, new Map([...places].map(([key, rank]) => [key || dropId, rank])), save)
 }
 
 export async function planFolderOrder(folder: DropRow, ids: string[], who: Identity, event?: H3Event) {
@@ -225,5 +231,5 @@ export async function planFolderOrder(folder: DropRow, ids: string[], who: Ident
   if (stray !== undefined) throw new HTTPError({ status: 400, statusText: `${stray} isn't in ${folder.title}.` })
   if (new Set(ids).size !== ids.length) throw new HTTPError({ status: 400, statusText: "Name each drop once." })
   const places = arrangeFolder(siblings, ids, Date.now())
-  return () => writePlaces(folder.id, places)
+  return (save = inBatch) => writePlaces(folder.id, places, save)
 }
