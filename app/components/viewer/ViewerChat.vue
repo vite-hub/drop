@@ -162,7 +162,7 @@ function openThread(id: string, take?: ThreadDraft) {
 }
 function moveToThread(id: string) {
   openThread(id, (held) => {
-    const written = composer.value!.take(held)
+    const written = composer.value?.take(held)
     if (written) replyId.value = undefined
     return written
   })

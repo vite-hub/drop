@@ -59,15 +59,52 @@ test("thread Escape returns to Chat without reaching Inbox or overriding a compo
 test("a closed thread's attachments count before taking the Chat reply", async () => {
   const bindings = { arrivingDrafts: new Map(), threadChats: new Map(), nextTick }
   const hold = handler("DropViewer.vue", "holdThread", bindings)
-  const open = handler("DropViewer.vue", "openChatThread", bindings)
+  const threadTab = ref()
+  const open = handler("DropViewer.vue", "openChatThread", {
+    ...bindings,
+    comments: ref([]),
+    threadTab,
+    showThread: () => {
+      if (threadTab.value) bindings.threadChats.set("one", { fileCount: 0 })
+    },
+    showChat: () => {},
+  })
   const files = Array.from({ length: 4 }, () => new File(["image"], "photo.png"))
   hold("one", { hasDraft: true, snapshot: () => ({ files, body: "", mentions: [] }) })
   hold("one", null)
   const counts = []
+  await open("one", (count) => counts.push(count))
+  assert.deepEqual(counts, [])
+  threadTab.value = "one"
   await open("one", (count) => {
     counts.push(count)
     return undefined
   })
   assert.deepEqual(counts, [4])
   assert.equal(bindings.arrivingDrafts.get("one").files, files)
+})
+
+test("an Inbox link to another reply refreshes and reveals it in the active thread", async () => {
+  const comment = { id: "one", n: 1, replies: [] }
+  const revealed = []
+  const open = handler("DropViewer.vue", "openLinkedComment", {
+    route: { query: { comment: "1", reply: "second" } },
+    textValue: String,
+    hasComments: ref(true),
+    activeComment: ref(comment),
+    inInbox: ref(true),
+    drop: ref({ kind: "text" }),
+    comments: ref([comment]),
+    nextTick,
+    state: {
+      preferPrimaryComments() {},
+      comments: { refresh: () => comment.replies.push({ id: "second" }) },
+    },
+    site: null,
+    activityScope: ref(),
+    commentsStatus: ref(),
+    focusComment: (item, options) => revealed.push(item.replies.find(({ id }) => id === options.linkedReply)),
+  })
+  await open()
+  assert.deepEqual(revealed, [{ id: "second" }])
 })

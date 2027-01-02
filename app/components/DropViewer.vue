@@ -335,12 +335,14 @@ async function focusChat() {
   if (!coarse.value) (threadTab.value ? threadChats.get(threadTab.value) : chatRef.value)?.focus()
 }
 async function openChatThread(id: string, take?: InstanceType<typeof ViewerPageComposer>["take"]) {
-  const written = take?.(arrivingDrafts.get(id)?.files.length ?? threadChats.get(id)?.fileCount)
-  if (take && !written) return
   const started = !comments.value.find((comment) => comment.id === id)?.replies.length
   await showThread(id)
-  if (written) threadChats.get(id)?.restore(written)
-  if (started || written || !coarse.value) threadChats.get(id)?.focus()
+  const target = threadChats.get(id)
+  if (!target || threadTab.value !== id) return
+  const written = take?.(arrivingDrafts.get(id)?.files.length ?? target.fileCount)
+  if (take && !written) return showChat()
+  if (written) target.restore(written)
+  if (started || written || !coarse.value) target.focus()
 }
 async function finishThread(id: string, done: boolean) {
   await state.resolveComment(id, done)
@@ -3178,7 +3180,7 @@ function showPlace(comment: DropComment) {
 const keepThreadFocus = computed(() => popover.value?.type === "thread" && popover.value.keepFocus)
 async function openLinkedComment() {
   const n = Number(route.query.comment)
-  if (!n || !hasComments.value || activeComment.value?.n === n) return
+  if (!n || !hasComments.value || (!inInbox.value && activeComment.value?.n === n)) return
   if (["markdown", "image", "html", "app"].includes(drop.value.kind))
     await until(ready)
       .toBe(true, { timeout: 10000 })
