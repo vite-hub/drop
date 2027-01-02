@@ -76,7 +76,7 @@ try {
       await driver.findElement(By.xpath(`//label[contains(., "A team or self-hosted Drop")]`)).click()
       await driver.findElement(By.css("#drop-address")).sendKeys(`http://localhost:${HTTP_PORT}`)
       await checkAddress(false)
-      await driver.wait(async () => (await statusText()).includes("Press Check and choose Allow"), 5000)
+      await driver.wait(async () => (await statusText()).includes("Click Check and choose Allow"), 5000)
       await checkAddress(true)
       await driver.wait(async () => (await statusText()).startsWith("Found"), 10_000)
       const text = await statusText()
@@ -101,7 +101,7 @@ try {
       const text = await ready.getText()
       writeFileSync(join(shots, "welcome-examples-firefox.png"), await driver.takeScreenshot(), "base64")
       if (
-        !text.includes("next to the address bar") ||
+        !text.includes("in your toolbar") ||
         !text.includes("Comments") ||
         text.includes("Pin Drop") ||
         text.includes("PDF")

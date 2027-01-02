@@ -62,21 +62,21 @@ const forTeam = computed(() => me.value?.mode === "team" || Boolean(drop.team))
         </template>
         <template v-if="drop.shareReview">
           <p class="font-medium text-highlighted">
-            {{ drop.shareReview === "pending" ? "Public link awaiting admin approval" : "Public link rejected" }}
+            {{ drop.shareReview === "pending" ? "Public link waiting for approval" : "Public link rejected" }}
           </p>
           <p>{{ forTeam ? "The team can still open this drop." : "Only the owner and admins can open this drop." }}</p>
         </template>
         <p v-else>{{ shareHint(drop.share, drop.kind) }}</p>
-        <p v-if="drop.sharedFrom && drop.isOwner">Move this drop to the top level to remove folder access.</p>
+        <p v-if="drop.sharedFrom && drop.isOwner">Move to top level to remove folder access.</p>
         <p v-if="noPublic && drop.isOwner">{{ noPublic }}</p>
         <p v-if="label && drop.isOwner && explainLink"><LinkNote /></p>
       </div>
       <slot />
     </div>
-    <span class="sr-only" role="status">{{ saving ? "Saving access…" : "" }}</span>
+    <span class="sr-only" role="status">{{ saving ? "Saving…" : "" }}</span>
     <p v-if="failure" class="mt-3 flex items-start gap-1.5 text-sm wrap-anywhere text-error" role="alert">
       <Icon name="i-mingcute-warning-line" class="mt-0.5 size-4 shrink-0" />
-      Couldn’t save access. {{ failure }}
+      Couldn't save. {{ failure }}
     </p>
   </div>
 </template>

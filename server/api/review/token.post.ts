@@ -27,8 +27,7 @@ export default defineValidatedHandler({
     )
       throw new HTTPError({
         status: 404,
-        statusText:
-          "You can't comment on this site anymore, or its review was deleted. Press Comment on the site again.",
+        statusText: "This site review is unavailable or was deleted. Click Comment on the site again.",
       })
     const author = who ? who.name : name?.trim() ? `${name.trim()} (guest)` : "Guest"
     const { token, expiresAt } = await signReviewToken(event, {

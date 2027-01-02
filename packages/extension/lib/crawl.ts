@@ -167,7 +167,7 @@ export async function crawl(
   read: ReadTab,
   redirects: Record<string, string>,
 ) {
-  if (isFirefox && !source.cookieStoreId) return "Couldn’t identify the Firefox container. Add screens manually."
+  if (isFirefox && !source.cookieStoreId) return "Couldn't detect Firefox container. Add screens manually."
   const { origin } = new URL(first.url)
   const seen = new Set([pageOf(first.url)])
   const visits = new Map<string, number>()
@@ -229,10 +229,10 @@ export async function crawl(
   }
   if (signal.aborted) return
   const notes = [
-    queue.length && visited >= MAX_PAGES && `Stopped at ${MAX_PAGES} pages, with ${queue.length} more found.`,
-    large.length && `Left out ${pages(large.length)} that didn’t fit in 4 MiB: ${named(large)}.`,
+    queue.length && visited >= MAX_PAGES && `Stopped at ${MAX_PAGES} pages (${queue.length} more found).`,
+    large.length && `Skipped ${pages(large.length)} over 4 MiB: ${named(large)}.`,
     queue.length && misfits >= MAX_MISFITS && `Stopped with ${pages(queue.length)} still to visit.`,
-    missed.length && `Skipped ${pages(missed.length)} that didn’t load or belong to another Drop: ${named(missed)}.`,
+    missed.length && `Skipped ${pages(missed.length)} that failed to load or belong to another Drop: ${named(missed)}.`,
   ]
   return notes.filter(Boolean).join(" ") || undefined
 }

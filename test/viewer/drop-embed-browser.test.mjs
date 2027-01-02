@@ -377,7 +377,7 @@ test("a PDF, image or video drop and an attached PDF show in the doc's flow, the
       figure.querySelector(".drop-embed-note").textContent,
       figure.querySelector(".drop-embed-note a").getAttribute("href"),
     ]),
-    [500, "The doc shows the first 500 of 640 pages. Open Archive for the rest.", `/d/${HUGE}`],
+    [500, "Showing first 500 of 640 pages. Open Archive for the rest.", `/d/${HUGE}`],
   )
 
   // An attached PDF past the cap says so and links its file.

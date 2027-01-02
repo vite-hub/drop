@@ -511,7 +511,7 @@ export async function createSiteDrop(
   if (event && !isSitePattern(siteUrl) && siteCoversDrop(event, siteUrl))
     throw new HTTPError({
       status: 400,
-      statusText: "That address is Drop itself or where it shows drops, which can't be a site to review.",
+      statusText: "Can't review Drop itself or its content host.",
     })
   const folder =
     input.folder ?? (!input.lifetime || input.lifetime === "review" ? await siteReviewsFolder(who, event) : null)

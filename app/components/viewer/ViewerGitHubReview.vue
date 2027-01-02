@@ -87,7 +87,7 @@ async function send() {
       >{{ review.repo }}#{{ review.number }}</NuxtLink
     >
     <template v-if="!connected">
-      <p class="px-1 text-xs text-muted">Connect your GitHub account once. The review goes out as you.</p>
+      <p class="px-1 text-xs text-muted">Connect GitHub to post reviews as yourself.</p>
       <UiButton block external icon="i-mingcute-github-line" label="Connect GitHub" size="sm" :to="connectUrl" />
     </template>
     <template v-else>
@@ -121,8 +121,8 @@ async function send() {
         :rows="5"
       />
       <p class="px-1 text-xs text-muted">
-        Your unsent Drop comments{{ review.preview ? " on this preview" : "" }} since your last review outside Drop on
-        this pull request go in it.
+        Includes your unsent Drop comments{{ review.preview ? " on this preview" : "" }} since your last review outside
+        Drop.
       </p>
       <p v-if="problem" aria-live="polite" class="px-1 text-xs text-error">{{ problem }}</p>
       <UiButton block label="Send review" :loading="sending" size="sm" type="submit" />

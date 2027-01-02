@@ -94,7 +94,7 @@ test("cached pins become outdated when their element's words change in place", a
         .querySelector("drop-review")
         .shadowRoot.querySelector(".pill-actions")
         .shadowRoot.querySelector("[data-action=comments]")
-        ?.title.includes("1 open comment"),
+        ?.title.includes("1 open"),
     null,
     { timeout: 3000 },
   )
@@ -113,7 +113,7 @@ test("cached pins become outdated when their element's words change in place", a
         .querySelector("drop-review")
         .shadowRoot.querySelector(".pill-actions")
         .shadowRoot.querySelector("[data-action=comments]")
-        ?.title.includes("3 open comments"),
+        ?.title.includes("3 open"),
     null,
     { timeout: 3000 },
   )
@@ -130,7 +130,7 @@ test("pins of comments whose element changed or is gone don't land elsewhere on 
   assert.ok(Math.abs(headingPin.y + headingPin.height - (heading.y + heading.height / 2)) < 2, "found by its words")
 
   // The toolbar counts the three that are still on the page; the list keeps the outdated two behind a toggle.
-  assert.match(await ui.locator("[data-action=comments]").getAttribute("title"), /3 open comments/)
+  assert.match(await ui.locator("[data-action=comments]").getAttribute("title"), /3 open/)
   await pickFromMenu(ui, "list")
   const rows = ui.locator(".list .row-item")
   assert.equal(await rows.count(), 3)

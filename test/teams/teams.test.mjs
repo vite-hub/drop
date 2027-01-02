@@ -114,7 +114,7 @@ test("a team's owner and admins keep its folders in the browser, not through the
 
 test("team shares work only inside a team's folders", async () => {
   const outside = await call(publish, { markdown: "# Mine", note: "x", lifetime: "review", share: "team" })
-  assert.match(outside.message, /Only drops in a team's folders share with a team/)
+  assert.match(outside.message, /Move this drop to a team folder to share with a team/)
   const folder = await acmeFolder()
   const inside = await call(publish, { markdown: "# Ours", note: "x", folder: folder.id, share: "team_edit" })
   assert.ok(!inside.isError, inside.message)

@@ -9,7 +9,7 @@ const items = computed<DropdownMenuItem[]>(() => [
     ? [
         {
           label: "Folder",
-          description: "Groups related drops",
+          description: "Group related drops",
           icon: "i-mingcute-folder-line",
           onSelect: () => emit("folder"),
         },
@@ -17,13 +17,13 @@ const items = computed<DropdownMenuItem[]>(() => [
     : []),
   {
     label: "Doc",
-    description: "A Markdown doc to write together",
+    description: "Markdown doc to write together",
     icon: KIND_ICONS.markdown,
     onSelect: () => emit("doc"),
   },
   {
     label: "Board",
-    description: "A whiteboard to draw on together",
+    description: "Whiteboard to draw together",
     icon: "i-mingcute-drawing-board-line",
     onSelect: () => emit("board"),
   },

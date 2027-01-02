@@ -31,7 +31,7 @@ async function submit(event: FormSubmitEvent<InferInput<typeof ReportSchema>>) {
     sent.value = true
   } catch (cause) {
     reportClientError("report", cause)
-    error.value = errorText(cause, "Could not send the report. Try again shortly.")
+    error.value = errorText(cause, "Couldn't send report. Try again.")
   } finally {
     sending.value = false
   }

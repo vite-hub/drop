@@ -650,7 +650,7 @@ for (const engine of (process.env.ENGINES ?? "chromium,firefox,webkit").split(",
     const waiting = await tab()
     await waiting.goto(new URL(`/drops/${linked.id}`, origin).href)
     check(
-      await until(() => bar(waiting).getByText("wait for an admin").isVisible()),
+      await until(() => bar(waiting).getByText("Waiting for an admin").isVisible()),
       "a member sees that the connections wait for an admin",
     )
     // WebKit keeps no cookie for the app's frame in the viewer, so its calls there have no grant at all (401).
@@ -670,7 +670,10 @@ for (const engine of (process.env.ENGINES ?? "chromium,firefox,webkit").split(",
     await page.screenshot({ path: `${shots}${engine}-connections-asked.png` })
     await approve.click()
     check(await until(() => bar(page).getByText("Approved by Admin").isVisible()), "the bar says who approved it")
-    check(await bar(page).getByRole("button", { name: "Take back" }).isVisible(), "a Take back button shows")
+    check(
+      await bar(page).getByRole("button", { name: "Remove approval" }).isVisible(),
+      "a Remove approval button shows",
+    )
 
     const tabPage = await ownTab(linked, "/", admin)
     check(await appPage(tabPage, "connected", BOOT, "hello from the API"), "the app's own tab shows the API's data")

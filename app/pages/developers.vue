@@ -75,7 +75,7 @@ watch(
         color="warning"
         icon="i-mingcute-lock-line"
         title="Sign in again to continue"
-        description="Changing where your activity goes needs a sign-in from the last 10 minutes. Your drafts stay as they are."
+        description="Changing webhooks requires a sign-in from the last 10 minutes. Your drafts are safe."
         :actions="[{ label: 'Sign in again', color: 'neutral', to: signInAgain, size: 'sm', variant: 'outline' }]"
         close
         @update:open="(open) => !open && (reauth = false)"
@@ -86,11 +86,11 @@ watch(
           <h2 id="webhooks-title" class="text-sm font-medium text-highlighted">Webhooks</h2>
           <template v-if="list?.enabled">
             <p class="text-sm text-pretty text-muted">
-              Drop posts a signed event with IDs only when a comment, approval or decision happens. Connect only a
-              server you can verify and may share this data with.
+              Drop posts signed events with IDs only for comments, approvals, and decisions. Only connect a server you
+              can verify and are allowed to share this data with.
             </p>
             <p class="text-sm text-muted">
-              Only want to hear about comments and approvals? Use your
+              For personal alerts, use your
               <NuxtLink class="text-highlighted underline underline-offset-4" to="/inbox">Inbox</NuxtLink>.
             </p>
           </template>
@@ -101,12 +101,12 @@ watch(
           <UiSkeleton class="h-24 w-full rounded-lg" />
         </div>
         <div v-else-if="error" class="space-y-2 text-sm text-muted">
-          <p>Couldn't load your webhooks.</p>
+          <p>Couldn't load webhooks.</p>
           <UiButton color="neutral" label="Try again" size="sm" variant="outline" @click="() => refresh()" />
         </div>
         <div v-else-if="list && !list.enabled" class="text-sm text-muted">
           <p class="font-medium text-highlighted">Webhooks are off on this Drop</p>
-          <p>Whoever runs it turns them on by listing the hosts Drop may send to.</p>
+          <p>An operator enables them by setting allowed hosts.</p>
         </div>
         <template v-else-if="list">
           <section
@@ -124,10 +124,10 @@ watch(
                 <p class="text-xs text-muted">
                   {{
                     group.owner.kind === "user"
-                      ? "Activity from docs you own outside teams. Never team docs."
+                      ? "Your personal docs only. Never team docs."
                       : group.owner.id === TEAM_DROP
-                        ? "Activity from every doc the team can open. Never restricted docs."
-                        : `Activity from ${group.owner.name}'s docs.`
+                        ? "Team-visible docs only. Never restricted docs."
+                        : `${group.owner.name} docs.`
                   }}
                   <span class="ms-1 whitespace-nowrap">{{ quotaText(group) }}.</span>
                 </p>
@@ -146,7 +146,7 @@ watch(
 
             <p v-if="!group.canManage" class="text-xs text-muted">{{ cannotManage(group) }}</p>
             <p v-else-if="!group.hosts.length" class="text-xs text-muted">
-              None of this team's hosts are available. Ask a team admin to update the rules.
+              No allowed hosts for this team. Ask a team admin to update the rules.
             </p>
 
             <WebhookTeamPolicy
@@ -174,7 +174,7 @@ watch(
             <p v-else class="text-sm text-muted">
               No webhooks yet.
               <template v-if="group.canManage && group.hosts.length"
-                >A new one starts as a draft and sends nothing until you verify it.</template
+                >Create a draft, then verify it to start sending.</template
               >
             </p>
           </section>

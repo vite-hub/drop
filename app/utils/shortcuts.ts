@@ -42,8 +42,8 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
     shortcuts: [
       { keys: ["?"], label: "Show or hide this list", on: "always" },
       { keys: ["meta", "k"], label: "Search and commands", where: "Any page, signed in", on: "signedIn" },
-      { keys: ["meta", "b"], label: "Hide or show the sidebar", where: "Outside Docs, signed in", on: "signedIn" },
-      { keys: ["/"], label: "Search the Drops page", where: "The Drops page" },
+      { keys: ["meta", "b"], label: "Toggle sidebar", where: "Outside Docs, signed in", on: "signedIn" },
+      { keys: ["/"], label: "Search drops", where: "The Drops page" },
       { keys: ["escape"], label: "Close what is open", on: "always" },
     ],
   },
@@ -80,13 +80,13 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
       { keys: ["m"], label: "Design mode", where: "An HTML page", on: "rearrange" },
       { keys: ["x"], label: "X-ray", where: "An HTML page", on: "xray" },
       { keys: ["m"], label: "Copy as Markdown", where: "A Markdown doc", on: "markdown" },
-      { keys: ["l"], label: "Copy the link", on: "always" },
+      { keys: ["l"], label: "Copy link", on: "always" },
       { keys: ["Shift+D"], label: "Download original", where: "A drop with a file", on: "download" },
       { keys: ["j"], label: "Next drop in the folder", where: "A drop in a folder", on: "folder" },
       { keys: ["k"], label: "Previous drop in the folder", where: "A drop in a folder", on: "folder" },
-      { keys: ["["], label: "Show the folder's drops", where: "A drop in a folder", on: "folderList" },
+      { keys: ["["], label: "Show folder drops", where: "A drop in a folder", on: "folderList" },
       { keys: ["z"], label: "Zen mode", on: "zen" },
-      { keys: ["meta", "s"], label: "Save now", where: "The live editor", on: "editing" },
+      { keys: ["meta", "s"], label: "Save", where: "The live editor", on: "editing" },
     ],
   },
   {
@@ -94,10 +94,10 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
     where: "A folder's page",
     shortcuts: [
       { keys: ["/"], label: "Search this folder" },
-      { keys: ["arrowdown"], label: "Preview the next drop, or the previous one with ↑", where: "A wide window" },
-      { keys: ["enter"], label: "Open the drop picked" },
-      { keys: ["F2"], label: "Rename the drop picked", where: "A drop you manage" },
-      { keys: ["escape"], label: "Close the preview" },
+      { keys: ["arrowdown"], label: "Preview next or previous drop (↓ / ↑)", where: "A wide window" },
+      { keys: ["enter"], label: "Open selected drop" },
+      { keys: ["F2"], label: "Rename selected drop", where: "A drop you manage" },
+      { keys: ["escape"], label: "Close preview" },
     ],
   },
   {
@@ -106,7 +106,7 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
     shortcuts: [
       {
         keys: ["F2"],
-        label: "Rename the drop in place. Enter saves and Escape keeps the name",
+        label: "Rename drop",
         where: "A drop you manage",
       },
     ],
