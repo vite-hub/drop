@@ -101,7 +101,7 @@ export async function writeBoard(
         changed && change.who
           ? (await db.batch([actionRow(drop, change.who, "board", agent, now, untouched), update]))[1]
           : await update
-    } catch (error) {
+    } catch (saveError) {
       // The response can fail after commit. Check ownership on the writer
       // before scheduling deletion, so a lost response never deletes the live board.
       await afterSave(
@@ -115,7 +115,7 @@ export async function writeBoard(
         "board-cleanup",
         drop.id,
       )
-      throw error
+      throw saveError
     }
     if (!saved.length) {
       await deleteBlobKeys([key])
