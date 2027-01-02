@@ -270,7 +270,6 @@ export async function saveGrant(event: H3Event, userId: string, grant: ForgeUser
     updatedAt: new Date(),
   }
   const existing = await accountOf(userId)
-  // A GitHub account belongs to one person, so connecting it here disconnects it from anyone else.
   await db.batch([
     db
       .delete(account)
