@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, ne } from "drizzle-orm"
+import { and, eq, inArray, isNull, or } from "drizzle-orm"
 import { type DefaultTreeAdapterTypes, parseFragment } from "parse5"
 import { type H3Event, HTTPError } from "vite-hub/server"
 import * as v from "valibot"
@@ -260,8 +260,8 @@ export async function openConnectState(event: H3Event, text: string, userId: str
   return state && state.u === userId && state.e > now ? state.d : null
 }
 
-export async function saveGrant(event: H3Event, userId: string, grant: ForgeUserGrant) {
-  const values = {
+async function grantValues(event: H3Event, grant: ForgeUserGrant) {
+  return {
     accountId: String(grant.id),
     accessToken: await sealToken(event, grant.token),
     refreshToken: grant.refreshToken ? await sealToken(event, grant.refreshToken) : null,
@@ -269,16 +269,17 @@ export async function saveGrant(event: H3Event, userId: string, grant: ForgeUser
     refreshTokenExpiresAt: grant.refreshTokenExpiresAt ?? null,
     updatedAt: new Date(),
   }
-  const existing = await accountOf(userId)
+}
+
+export async function saveGrant(event: H3Event, userId: string, grant: ForgeUserGrant) {
+  const values = await grantValues(event, grant)
   await db.batch([
     db
       .delete(account)
       .where(
-        and(eq(account.providerId, PROVIDER), eq(account.accountId, values.accountId), ne(account.userId, userId)),
+        and(eq(account.providerId, PROVIDER), or(eq(account.accountId, values.accountId), eq(account.userId, userId))),
       ),
-    existing
-      ? db.update(account).set(values).where(eq(account.id, existing.id))
-      : db.insert(account).values({ id: crypto.randomUUID(), providerId: PROVIDER, userId, ...values }),
+    db.insert(account).values({ id: crypto.randomUUID(), providerId: PROVIDER, userId, ...values }),
   ])
 }
 
@@ -294,7 +295,14 @@ async function tokenFor(event: H3Event, userId: string, now = Date.now()) {
   if (!refreshToken || (row.refreshTokenExpiresAt && row.refreshTokenExpiresAt.getTime() <= now)) throw connectAgain()
   const [error, grant] = await requireGitHubReview(event).refresh({ refreshToken, signal: AbortSignal.timeout(10_000) })
   if (error) throw connectAgain()
-  await saveGrant(event, userId, grant)
+  // Only a connection callback can transfer ownership. Reconnecting replaces the row.
+  if (String(grant.id) !== row.accountId) throw connectAgain()
+  const [updated] = await db
+    .update(account)
+    .set(await grantValues(event, grant))
+    .where(and(eq(account.id, row.id), eq(account.userId, userId)))
+    .returning({ id: account.id })
+  if (!updated) throw connectAgain()
   return { token: grant.token, id: grant.id }
 }
 
