@@ -18,7 +18,7 @@ afterEach(settle)
 
 const call = mcp([sessions, chatTool, publish])
 const key = crypto.randomUUID()
-const hash = await openSession(agent, key)
+const hash = await openSession({ ...agent, clientId: undefined }, key)
 async function run(tool, input) {
   const result = await call(agent, tool, input)
   assert.ok(!result.isError, result.content[0].text)
