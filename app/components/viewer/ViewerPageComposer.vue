@@ -61,7 +61,8 @@ function clear() {
 function restore(taken: CommentComposerSubmit) {
   body.value = [taken.body, body.value].filter(Boolean).join("\n")
   mentions.value = [...new Set([...taken.mentions, ...mentions.value])]
-  images.add(taken.files)
+  // A failed pick may already have reattached its automatic screenshot.
+  images.add(taken.files.filter((file) => !files.value.includes(file)))
 }
 async function send(sent: CommentComposerSubmit) {
   if (missing.value.length) {

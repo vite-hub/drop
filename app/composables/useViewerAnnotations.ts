@@ -28,7 +28,15 @@ type Lightbox = {
   file?: File
 }
 export type ViewerPopover = { x: number; y: number } & (
-  | { type: "new"; pending: PendingComment; body?: string; error?: string; shot?: number; start?: boolean }
+  | {
+      type: "new"
+      pending: PendingComment
+      body?: string
+      error?: string
+      shot?: number
+      frameShot?: boolean
+      start?: boolean
+    }
   | { type: "thread"; id: string; requestId?: string; keepFocus?: boolean }
 )
 export type ViewerTool = "browse" | "comment" | "measure" | "mark" | "move"
@@ -400,7 +408,7 @@ export function useViewerAnnotations(options: {
           },
           x: x(message.rect.left),
           y: y(message.rect.bottom),
-          ...(shot === undefined ? {} : { shot }),
+          ...(shot === undefined ? {} : { shot, frameShot: true }),
           ...(message.start ? { start: true } : {}),
         }
       }

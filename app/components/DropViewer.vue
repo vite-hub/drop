@@ -229,10 +229,21 @@ const commentsRef = useTemplateRef<{
 }>("commentsRef")
 const chatRef = useTemplateRef<InstanceType<typeof ViewerChat>>("chatRef")
 const threadChats = shallowReactive(new Map<string, InstanceType<typeof ViewerChat>>())
+const arrivingDrafts = new Map<string, NonNullable<ReturnType<InstanceType<typeof ViewerPageComposer>["take"]>>>()
 function holdThread(id: string, chat: Element | ComponentPublicInstance | null) {
   // SAFETY: only ViewerChat's ref in this template calls this.
   if (chat) threadChats.set(id, chat as InstanceType<typeof ViewerChat>)
   else threadChats.delete(id)
+  if (chat && arrivingDrafts.has(id)) {
+    // Let the composer load its persisted text on mount before merging the pending draft.
+    void nextTick(() => {
+      const draft = arrivingDrafts.get(id)
+      const target = threadChats.get(id)
+      if (!draft || !target) return
+      arrivingDrafts.delete(id)
+      target.restore(draft)
+    })
+  }
 }
 const startedThreads = ref(new Map<string, string | undefined>())
 const threads = computed<ChatThread[]>((before) => {
@@ -353,16 +364,19 @@ async function replyInThread(thread: string, body: string, files: File[], mentio
   popover.value = null
   send({ type: "clear-selection" })
   const picture = taken ?? (await late)
-  const marked = picture && ((await markedScreenshot(picture, pending)) ?? picture)
-  const pictures = marked ? [new File([marked], "screenshot.webp", { type: marked.type })] : []
+  const marked = picture && !open.frameShot ? await markedScreenshot(picture, pending) : null
+  const screenshot = marked ? new File([marked], "screenshot.webp", { type: marked.type }) : picture
   const sending = sendToThread(
     thread,
     [pending.quote?.replace(/^/gm, "> "), body, changeLines(pending, "").trim()].filter(Boolean).join("\n\n"),
-    [...pictures, ...files.filter((file) => file !== taken)],
+    [...(screenshot ? [screenshot] : []), ...files.filter((file) => file !== taken)],
     mentions,
   )
   const sent = await (pending.changes ? annotations.sendMoves(sending) : sending)
-  if (!("value" in sent) && !taken && !popover.value) popover.value = open
+  if (!("value" in sent) && !popover.value && threadTab.value === thread) {
+    popover.value = open
+    if (picture) annotations.attachShot(picture)
+  }
   return sent
 }
 async function openSidebar(tab: PanelTab) {
@@ -492,6 +506,7 @@ const reviewDraft = provideReviewDraft(
   () => (isApp.value ? JSON.stringify([drop.value.id, page.value]) : drop.value.id),
   () => (isApp.value ? drop.value.id : undefined),
 )
+watch(reviewDraft.scope, () => arrivingDrafts.clear(), { flush: "sync" })
 useServerAppIsolation(() => Boolean(drop.value.serverOrigin))
 const serverRuns = ref(0)
 const serverStart = ref(appAt.value)
@@ -3743,11 +3758,17 @@ const threadComment = computed(() => {
 })
 watch(comments, (listed) => {
   const shown = threadTab.value
-  if (shown && !listed.some((comment) => comment.id === shown)) {
-    const landed = landedId(shown, startedThreads.value.get(shown), listed)
-    if (landed) startedThreads.value.set(landed, undefined)
-    panelTab.value = landed ? `thread:${landed}` : "chat"
+  for (const [id, requestId] of startedThreads.value) {
+    if (!requestId) continue
+    const landed = landedId(id, requestId, listed)
+    if (!landed) continue
+    const draft = threadChats.get(id)?.take()
+    startedThreads.value.delete(id)
+    startedThreads.value.set(landed, undefined)
+    if (shown === id) panelTab.value = `thread:${landed}`
+    if (draft) arrivingDrafts.set(landed, draft)
   }
+  if (shown && threadTab.value === shown && !listed.some((comment) => comment.id === shown)) panelTab.value = "chat"
   const open = popover.value
   if (open?.type !== "thread") return
   const id = landedId(open.id, open.requestId, listed)

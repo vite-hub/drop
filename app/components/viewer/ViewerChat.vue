@@ -417,6 +417,7 @@ defineExpose({
   focus,
   images: computed(() => composer.value?.images),
   fileCount: computed(() => composer.value?.fileCount),
+  take: () => composer.value?.take(),
   restore: (taken: NonNullable<ReturnType<ThreadDraft>>) => composer.value?.restore(taken),
   fail: (reason?: string) => composer.value?.fail(reason),
   show,
