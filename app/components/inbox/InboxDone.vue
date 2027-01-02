@@ -10,7 +10,7 @@ const { item, finish } = defineProps<{
 
 const saving = ref(false)
 async function toggle() {
-  if (!item || item.recipientName || saving.value) return
+  if (!item || saving.value) return
   saving.value = true
   try {
     await finish(item)
@@ -22,7 +22,7 @@ async function toggle() {
 
 <template>
   <UiButton
-    v-if="item && !item.recipientName"
+    v-if="item"
     class="shrink-0"
     :icon="restore ? 'i-mingcute-back-line' : 'i-mingcute-check-line'"
     :aria-label="restore ? 'Restore' : 'Done'"

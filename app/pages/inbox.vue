@@ -268,7 +268,7 @@ async function finish(item: InboxItem, snoozeUntil?: number, group?: InboxItem[]
         query: { id: item.conversationId },
         timeout: 3000,
       })
-      thread = inboxDoneTargets(conversation.items, complete)
+      thread = inboxFinishTargets(conversation.items, complete)
       later?.forget(thread.map((entry) => entry.id))
     } catch (cause) {
       if (cause instanceof Error && "status" in cause && cause.status) {
@@ -276,7 +276,7 @@ async function finish(item: InboxItem, snoozeUntil?: number, group?: InboxItem[]
         notify.fail("Couldn't load conversation", cause)
         return false
       }
-      thread = inboxDoneTargets(thread, complete)
+      thread = inboxFinishTargets(thread, complete)
     }
   }
   const completed = await source.changeDone(thread, snoozeUntil ? { snoozeUntil } : { done: complete })

@@ -148,6 +148,12 @@ export function inboxDoneTargets(items: InboxItem[], done: boolean) {
   return items.filter((item) => !item.recipientName && Boolean(item.done) !== done)
 }
 
+// A conversation with only sent messages is finished through those.
+export function inboxFinishTargets(items: InboxItem[], done: boolean) {
+  if (done && items.some((item) => !item.recipientName)) return inboxDoneTargets(items, true)
+  return items.filter((item) => Boolean(item.done) !== done)
+}
+
 export type InboxAction = (threadId?: string) =>
   | {
       item: InboxItem

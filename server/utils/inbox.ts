@@ -1,4 +1,4 @@
-import { and, eq, inArray, sql, type SQL } from "drizzle-orm"
+import { and, eq, inArray, ne, sql, type SQL } from "drizzle-orm"
 import { type H3Event, HTTPError } from "vite-hub/server"
 import { requireRateLimit } from "vite-hub/rate-limit"
 import * as v from "valibot"
@@ -347,7 +347,7 @@ function newest(
       SELECT 'm:' || ${messageKey} AS id, i.kind AS kind, ${at} AS at, i.created_at,
         CASE WHEN i.recipient_id = ${userId} THEN i.snoozed_until END AS snoozed_until, i.drop_id AS drop_id,
         (i.recipient_id <> ${userId} OR (i.snoozed_until IS NULL AND i.read_at IS NOT NULL)) AS read,
-        CASE WHEN i.recipient_id = ${userId} THEN coalesce(i.done, i.kind = 'share' AND i.snoozed_until IS NULL AND i.read_at IS NOT NULL) END AS done,
+        CASE WHEN i.recipient_id = ${userId} THEN coalesce(i.done, i.kind = 'share' AND i.snoozed_until IS NULL AND i.read_at IS NOT NULL) ELSE i.sender_done END AS done,
         CASE WHEN i.recipient_id = ${userId} THEN i.done_by END AS done_by,
         i.body AS body, i.sender_id AS author_id, u.name AS author_name,
         u.image AS author_image, ${messageAgent}, i.subject AS subject, NULL AS thread_id, NULL AS n,
@@ -622,6 +622,22 @@ export async function readInbox(
         ),
       )
     updates.push(update.returning({ id: inboxMessages.id }))
+    if (done !== undefined)
+      updates.push(
+        db
+          .update(inboxMessages)
+          .set({ senderDone: done })
+          .where(
+            and(
+              eq(inboxMessages.senderId, who.userId),
+              ne(inboxMessages.recipientId, who.userId),
+              sql`${inboxMessages.id} IN (SELECT i.id FROM inbox_messages i
+                WHERE ${messageKey} IN (SELECT value FROM json_each(${JSON.stringify(messages)}))
+                AND i.sender_id = ${who.userId})`,
+            ),
+          )
+          .returning({ id: inboxMessages.id }),
+      )
   }
   const changed = await Promise.all(updates)
   if (changed.some((rows) => rows.length)) {
@@ -851,7 +867,7 @@ export async function inboxConversation(event: H3Event, who: Identity, id: strin
   const rows = await db.all<Row>(sql`
     SELECT 'm:' || ${messageKey} AS id, i.kind AS kind, i.created_at AS at, i.created_at, i.drop_id AS drop_id,
       (i.sender_id = ${who.userId} OR (i.snoozed_until IS NULL AND i.read_at IS NOT NULL)) AS read, i.body AS body, i.sender_id AS author_id,
-      CASE WHEN i.recipient_id = ${who.userId} THEN coalesce(i.done, i.kind = 'share' AND i.snoozed_until IS NULL AND i.read_at IS NOT NULL) END AS conversation_done,
+      CASE WHEN i.recipient_id = ${who.userId} THEN coalesce(i.done, i.kind = 'share' AND i.snoozed_until IS NULL AND i.read_at IS NOT NULL) ELSE i.sender_done END AS conversation_done,
       u.name AS author_name, u.image AS author_image, ${messageAgent}, i.subject AS subject, NULL AS thread_id,
       NULL AS n, i.link AS link, i.conversation_id AS conversation_id, NULL AS folder_id,
       CASE WHEN i.recipient_id <> ${who.userId} THEN coalesce(nullif(trim(recipient.name), ''), 'Guest') END AS recipient_name

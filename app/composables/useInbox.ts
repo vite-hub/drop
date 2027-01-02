@@ -179,10 +179,13 @@ export function useInbox(view: "pending" | "done" = "pending") {
     if (older.value) older.value = { ...older.value, items: older.value.items.map(mark) }
   }
 
-  const setDone = (item: InboxItem) => changeDone(inboxThread(items.value, item), { done: view !== "done" })
+  const setDone = (item: InboxItem) => {
+    const done = view !== "done"
+    return changeDone(inboxFinishTargets(inboxThread(items.value, item), done), { done })
+  }
 
   async function changeDone(thread: InboxItem[], action: { done: boolean } | { snoozeUntil: number | null }) {
-    const ids = thread.filter((entry) => !entry.recipientName).map((entry) => entry.id)
+    const ids = thread.map((entry) => entry.id)
     try {
       while (ids.length) {
         await delivery.enqueue(`state:${thread[0]?.conversationId ?? thread[0]?.threadId ?? thread[0]?.id}`, {

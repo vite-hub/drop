@@ -589,6 +589,30 @@ test("Done hides sent replies for me until I restore the conversation or receive
   assert.deepEqual(await ids(ada, "done"), [received])
 })
 
+test("Done moves a sent message without a reply to my Done list and leaves the recipient's Inbox alone", async () => {
+  for (const kind of ["message", "review"]) {
+    const { body: sent } = await send(ada, { to: bob.email, kind, body: "Results" })
+    const [item] = await feed(ada)
+    const bobsInbox = await feed(bob)
+    const ids = async (view) => (await feed(ada, view)).map(({ id }) => id)
+    assert.equal((await finish(cy, [item.id])).status, 409)
+    assert.equal((await finish(ada, [item.id])).status, 200)
+    assert.deepEqual(await ids(), [])
+    assert.ok((await ids("done")).includes(item.id))
+    assert.equal((await conversation(ada, sent.conversationId)).body.items[0].done, true)
+    assert.deepEqual(await feed(bob), bobsInbox)
+
+    assert.equal((await finish(ada, [item.id], false)).status, 200)
+    assert.deepEqual(await ids(), [item.id])
+    assert.ok(!(await ids("done")).includes(item.id))
+
+    await finish(ada, [item.id])
+    const { body: reply } = await send(bob, { conversationId: sent.conversationId, body: "Thanks" })
+    assert.deepEqual(await ids(), [`m:${reply.id}`])
+    await finish(ada, [`m:${reply.id}`])
+  }
+})
+
 test("the web feed identifies the recipient of each sent conversation", async () => {
   for (const recipient of [bob, cy]) {
     await send(ada, { to: recipient.email, subject: "Hi", body: "Hello" })
