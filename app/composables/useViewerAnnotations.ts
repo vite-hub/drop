@@ -505,7 +505,7 @@ export function useViewerAnnotations(options: {
             : { kind: "image", selector, imageKey, ...area, label: (alt || "image").slice(0, MAX_COMMENT_LABEL) },
       x,
       y,
-      ...(shot === undefined ? {} : { shot }),
+      ...(shot === undefined ? { start: true } : { shot }),
     }
     if (file) attachShot(file)
   }

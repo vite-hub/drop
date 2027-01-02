@@ -415,6 +415,7 @@ defineExpose({
     return true
   },
   focus,
+  hasDraft: computed(() => composer.value?.hasDraft),
   images: computed(() => composer.value?.images),
   fileCount: computed(() => composer.value?.fileCount),
   take: () => composer.value?.take(),

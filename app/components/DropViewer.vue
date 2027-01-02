@@ -241,6 +241,7 @@ function holdThread(id: string, chat: Element | ComponentPublicInstance | null) 
       if (!draft || !target) return
       arrivingDrafts.delete(id)
       target.restore(draft)
+      if (target.images && autoShot.value && draft.files.includes(autoShot.value)) shotImages.value = target.images
     })
   }
 }
@@ -1109,6 +1110,7 @@ watch(
   () => shotImages.value.picks.value.map((pick) => pick.file),
   (files, before) => {
     if (!autoShot.value || files.includes(autoShot.value)) return
+    if (threadTab.value && arrivingDrafts.get(threadTab.value)?.files.includes(autoShot.value)) return
     const index = before.indexOf(autoShot.value)
     if (index < 0) return
     if (files.length === before.length) autoShot.value = files[index]!
@@ -1185,9 +1187,10 @@ const threadSpot = computed(() => {
 })
 const pinThread = computed(() => Boolean(threadSpot.value))
 function hasUnsentDraft() {
-  return (
-    popover.value?.type === "new" && Boolean(reviewDraft.body.value.trim() || reviewDraft.images.picks.value.length)
-  )
+  if (popover.value?.type !== "new") return false
+  const thread = threadTab.value
+  if (thread) return Boolean(threadChats.get(thread)?.hasDraft || arrivingDrafts.has(thread))
+  return Boolean(reviewDraft.body.value.trim() || reviewDraft.images.picks.value.length)
 }
 const THREAD_WIDTH = 340
 const pinRef = useTemplateRef<HTMLElement>("pinRef")

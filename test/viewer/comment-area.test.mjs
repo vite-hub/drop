@@ -754,3 +754,13 @@ test("failed pins track the restored screenshot until removal or replacement and
     assert.equal(state.shots.at(-1), null)
   }
 })
+
+test("an image selection without a screenshot starts an anchored comment", () => {
+  const state = viewer()
+  state.lightbox.value = { src: "image.png", selector: "#photo", imageKey: "photo" }
+  const area = { ox: 0.1, oy: 0.2, ow: 0.3, oh: 0.4 }
+  state.pickImage(area, 12, 24)
+  assert.equal(state.popover.value.start, true)
+  assert.equal(state.popover.value.pending.selector, "#photo")
+  assert.equal(state.popover.value.pending.ow, area.ow)
+})
