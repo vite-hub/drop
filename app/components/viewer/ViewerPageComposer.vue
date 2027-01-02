@@ -9,12 +9,14 @@ const {
   deliver,
   draft,
   threadId,
+  threadMissing,
   pin,
 } = defineProps<{
   label?: string
   placeholder?: string
   deliver?: (body: string, files: File[], mentions: string[]) => Promise<Sent<unknown>>
   threadId?: string
+  threadMissing?: boolean
   draft?: Pick<NonNullable<ReturnType<typeof injectReviewDraft>>, "images" | "mentions" | "scope">
   pin?: (body: string, files: File[], mentions: string[]) => void
 }>()
@@ -32,7 +34,7 @@ const root = useTemplateRef<HTMLElement>("root")
 const empty = computed(() => !body.value.trim() && !files.value.length)
 const sending = ref(0)
 watch(
-  () => !empty.value || sending.value > 0,
+  () => !threadMissing && (!empty.value || sending.value > 0),
   (pending) => emit("draftChange", draftId, pending),
   { flush: "sync", immediate: true },
 )

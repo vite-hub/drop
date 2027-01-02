@@ -4,6 +4,7 @@ import type { McpOAuthOptions } from "vite-hub/auth/mcp"
 import { db } from "vite-hub/database"
 import { NOTES_PATH } from "#shared/oauth-consent"
 import { REVIEW_TOKEN_HOURS } from "#shared/review"
+import { agentListeners } from "../databases/default/agent-mentions"
 import { oauthAccessToken, oauthClient, oauthConsent, oauthRefreshToken } from "../databases/default/index"
 
 export const NOTES_TOKEN_SECONDS = 300
@@ -50,6 +51,7 @@ export async function revokeAgentClient(userId: string, clientId: string) {
     and(eq(table.clientId, clientId), eq(table.userId, userId))
   await db.delete(oauthRefreshToken).where(mine(oauthRefreshToken))
   await db.delete(oauthAccessToken).where(mine(oauthAccessToken))
+  await db.delete(agentListeners).where(and(eq(agentListeners.clientId, clientId), eq(agentListeners.userId, userId)))
   await db.delete(oauthConsent).where(and(eq(oauthConsent.clientId, clientId), eq(oauthConsent.userId, userId)))
 }
 

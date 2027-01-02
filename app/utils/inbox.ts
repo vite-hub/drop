@@ -145,7 +145,18 @@ export function inboxThread(items: InboxItem[], item: InboxItem) {
 }
 
 export function inboxDoneTargets(items: InboxItem[], done: boolean) {
-  return items.filter((item) => !item.recipientName && Boolean(item.done) !== done)
+  const now = Date.now()
+  return items.filter((item) => !item.recipientName && Boolean(item.done) !== done && (item.snoozedUntil ?? 0) <= now)
+}
+
+export function inboxFinishTargets(items: InboxItem[], done: boolean) {
+  if (done && items.some((item) => !item.recipientName)) {
+    const incoming = inboxDoneTargets(items, true)
+    if (incoming.length) return incoming
+    return items.filter((item) => item.recipientName && item.done === false)
+  }
+  const now = Date.now()
+  return items.filter((item) => Boolean(item.done) !== done && (item.snoozedUntil ?? 0) <= now)
 }
 
 export type InboxAction = (threadId?: string) =>

@@ -13,7 +13,7 @@ const { default: imageGet } = await import("../../server/api/review-images/[tick
 const { default: callbackGet } = await import("../../server/api/github-review/callback.get.ts")
 const { findDrop } = await import("../../server/utils/drops.ts")
 const { authRequest } = await import("../../server/utils/logs.ts")
-const { githubReviewOf, lastReviewAt, pullRequestFor, reviewBody, reviewFailure, saveGrant } =
+const { githubFor, githubReviewOf, lastReviewAt, pullRequestFor, reviewBody, reviewFailure, saveGrant } =
   await import("../../server/utils/github-review.ts")
 const { previewPull, previewPullsProblem } = await import("../../shared/review.ts")
 const { default: publish } = await import("../../server/mcp/tools/publish.ts")
@@ -71,8 +71,8 @@ const review = (id, body) =>
     }),
   )
 
-const connect = () =>
-  saveGrant(request("/"), "owner", {
+const connect = (userId = "owner") =>
+  saveGrant(request("/"), userId, {
     token: "gho_person",
     expiresAt: undefined,
     refreshToken: undefined,
@@ -265,6 +265,46 @@ test("a GitHub user grant from the callback can submit a review", async () => {
   const history = reviewHistory()
   await review("doc", { event: "APPROVE" })
   assert.equal(history.length, 1)
+})
+
+test("connecting a GitHub account that someone else connected moves it to the new person", async () => {
+  sql.prepare("INSERT INTO user (id, name, email) VALUES (?, ?, ?)").run("second", "Second", "second@example.com")
+  const holders = () =>
+    sql
+      .prepare("SELECT user_id FROM account WHERE provider_id = 'github-app' AND account_id = '42'")
+      .all()
+      .map((row) => row.user_id)
+  await connect()
+  await connect()
+  assert.deepEqual(holders(), ["owner"])
+  await connect("second")
+  assert.deepEqual(holders(), ["second"])
+})
+
+test("a refresh cannot take back a transferred GitHub account", async () => {
+  sql.prepare("INSERT INTO user (id, name, email) VALUES (?, ?, ?)").run("second", "Second", "second@example.com")
+  await saveGrant(request("/"), "owner", {
+    token: "expired",
+    expiresAt: new Date(1),
+    refreshToken: "refresh",
+    refreshTokenExpiresAt: undefined,
+    login: "owner",
+    id: 42,
+  })
+  vi.stubGlobal("fetch", async (input, init) => {
+    if (new URL(new Request(input, init).url).pathname === "/login/oauth/access_token") {
+      await connect("second")
+      return Response.json({ access_token: "renewed" })
+    }
+    return Response.json({ login: "owner", id: 42 })
+  })
+  await assert.rejects(githubFor(request("/"), "owner"), (error) => error.status === 409)
+  assert.equal(sql.prepare("SELECT user_id FROM account WHERE provider_id = 'github-app'").get().user_id, "second")
+})
+
+test("concurrent connections leave one review grant for the user", async () => {
+  await Promise.all([connect(), connect()])
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM account WHERE provider_id = 'github-app'").get().n, 1)
 })
 
 test("a review sends the comments written since that person's last review on the pull request", async () => {

@@ -1,4 +1,4 @@
-import { and, eq, inArray, sql, type SQL } from "drizzle-orm"
+import { and, eq, inArray, ne, sql, type SQL } from "drizzle-orm"
 import { type H3Event, HTTPError } from "vite-hub/server"
 import { requireRateLimit } from "vite-hub/rate-limit"
 import * as v from "valibot"
@@ -273,12 +273,12 @@ function newest(
   const sent = includeSent && !snoozed
   const pendingConversation =
     view === "pending"
-      ? sql`AND coalesce((
+      ? sql`AND (i.sender_done = 0 OR coalesce((
         SELECT min(coalesce(incoming.snoozed_until > ${now}, 0)
           OR coalesce(incoming.done, incoming.kind = 'share' AND incoming.snoozed_until IS NULL AND incoming.read_at IS NOT NULL))
         FROM inbox_messages incoming
         WHERE incoming.conversation_id = i.conversation_id AND incoming.recipient_id = ${userId}
-      ), 0) = 0`
+      ), 0) = 0)`
       : sql``
   const split = (alias: string, date: string) =>
     snoozed
@@ -351,7 +351,7 @@ function newest(
       SELECT 'm:' || ${messageKey} AS id, i.kind AS kind, ${at} AS at, i.created_at,
         CASE WHEN i.recipient_id = ${userId} THEN i.snoozed_until END AS snoozed_until, i.drop_id AS drop_id,
         (i.recipient_id <> ${userId} OR (i.snoozed_until IS NULL AND i.read_at IS NOT NULL)) AS read,
-        CASE WHEN i.recipient_id = ${userId} THEN coalesce(i.done, i.kind = 'share' AND i.snoozed_until IS NULL AND i.read_at IS NOT NULL) END AS done,
+        CASE WHEN i.recipient_id = ${userId} THEN coalesce(i.done, i.kind = 'share' AND i.snoozed_until IS NULL AND i.read_at IS NOT NULL) ELSE i.sender_done END AS done,
         CASE WHEN i.recipient_id = ${userId} THEN i.done_by END AS done_by,
         i.body AS body, i.sender_id AS author_id, u.name AS author_name,
         u.image AS author_image, ${messageAgent}, i.subject AS subject, NULL AS thread_id, NULL AS n,
@@ -523,6 +523,7 @@ export async function listInbox(
       Boolean(row.drop_id && known.get(row.drop_id)?.ancestors?.some((node) => node.id === folderId))
     for (const row of rows) {
       const item = !folderId || inFolder(row) ? toItem(row, known, who, now, sites) : null
+      if (item && view === "done") item.done = true
       if (item) items.push(item)
       if (item && row.session) sessions.set(item, row.session)
       if (items.length > INBOX_PAGE) break
@@ -650,6 +651,28 @@ export async function readInbox(
         ),
       )
     updates.push(update.returning({ id: inboxMessages.id }))
+    if (done || snoozeUntil)
+      await db.run(sql`UPDATE inbox_messages SET sender_done = NULL
+        WHERE sender_id = ${who.userId} AND sender_done = 0 AND conversation_id IN (
+          SELECT i.conversation_id FROM inbox_messages i WHERE i.recipient_id = ${who.userId}
+          AND ${messageKey} IN (SELECT value FROM json_each(${JSON.stringify(messages)}))
+        )`)
+    if (done !== undefined)
+      updates.push(
+        db
+          .update(inboxMessages)
+          .set({ senderDone: done })
+          .where(
+            and(
+              eq(inboxMessages.senderId, who.userId),
+              ne(inboxMessages.recipientId, who.userId),
+              sql`${inboxMessages.id} IN (SELECT i.id FROM inbox_messages i
+                WHERE ${messageKey} IN (SELECT value FROM json_each(${JSON.stringify(messages)}))
+                AND i.sender_id = ${who.userId})`,
+            ),
+          )
+          .returning({ id: inboxMessages.id }),
+      )
   }
   const changed = await Promise.all(updates)
   if (changed.some((rows) => rows.length)) {
@@ -879,7 +902,8 @@ export async function inboxConversation(event: H3Event, who: Identity, id: strin
   const rows = await db.all<Row>(sql`
     SELECT 'm:' || ${messageKey} AS id, i.kind AS kind, i.created_at AS at, i.created_at, i.drop_id AS drop_id,
       (i.sender_id = ${who.userId} OR (i.snoozed_until IS NULL AND i.read_at IS NOT NULL)) AS read, i.body AS body, i.sender_id AS author_id,
-      CASE WHEN i.recipient_id = ${who.userId} THEN coalesce(i.done, i.kind = 'share' AND i.snoozed_until IS NULL AND i.read_at IS NOT NULL) END AS conversation_done,
+      CASE WHEN i.recipient_id = ${who.userId} THEN i.snoozed_until END AS snoozed_until,
+      CASE WHEN i.recipient_id = ${who.userId} THEN coalesce(i.done, i.kind = 'share' AND i.snoozed_until IS NULL AND i.read_at IS NOT NULL) ELSE i.sender_done END AS conversation_done,
       u.name AS author_name, u.image AS author_image, ${messageAgent}, i.subject AS subject, NULL AS thread_id,
       NULL AS n, i.link AS link, i.conversation_id AS conversation_id, NULL AS folder_id,
       CASE WHEN i.recipient_id <> ${who.userId} THEN coalesce(nullif(trim(recipient.name), ''), 'Guest') END AS recipient_name

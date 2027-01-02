@@ -687,6 +687,11 @@ test("opening chat reads the visible part of a backlog and leaves the rest for s
   await frame.evaluate((element) => (element.style.display = ""))
   await page.waitForFunction(() => window.read.flat().includes("flat"))
   await settle(page)
+  await page.evaluate(() => {
+    window.read.length = 0
+    window.chat.mention("flat")
+  })
+  await page.waitForFunction(() => window.read.flat().includes("flat"))
   assert.equal(await inSight(page, "last"), false)
   assert.equal(await page.evaluate(() => window.read.flat().includes("last")), false)
   await page.getByRole("button", { name: "Scroll to the newest message" }).click()

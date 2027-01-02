@@ -247,7 +247,6 @@ function holdThread(id: string, chat: Element | ComponentPublicInstance | null) 
       const target = threadChats.get(id)
       if (!draft || !target) return
       arrivingDrafts.delete(id)
-      // A remounted composer already loaded its persisted text.
       target.restore(target.snapshot()?.body === draft.body ? { ...draft, body: "" } : draft)
       if (target.images && autoShot.value && draft.files.includes(autoShot.value)) shotImages.value = target.images
     })
@@ -518,9 +517,12 @@ async function focusCommentsPanel(selected?: string) {
   else panel?.focusComposer()
 }
 async function commentOnPage() {
-  if (chatAvailable.value) return showChat()
   if (!(await finishTyping())) return
   popover.value = null
+  if (chatAvailable.value) {
+    chatRef.value?.clearReply()
+    return showChat()
+  }
   showComments()
   await focusCommentsPanel()
 }
@@ -648,7 +650,8 @@ const {
 } = annotations
 const coarse = useMediaQuery("(pointer: coarse)")
 const selectionBarShown = computed(
-  () => annotationsEnabled.value && Boolean(selection.value) && (!commentsOpen.value || !popover.value),
+  () =>
+    annotationsEnabled.value && Boolean(selection.value) && (!commentsOpen.value || !popover.value || chatPick.value),
 )
 const selectionBarRef = useTemplateRef<HTMLElement>("selectionBarRef")
 const { width: selectionBarWidth } = useElementSize(selectionBarRef, undefined, { box: "border-box" })
@@ -4646,7 +4649,6 @@ const handleLabel = computed(() => {
 watch(
   () => activeComment.value?.n,
   (n) => {
-    // The Inbox selection still identifies the item when Details hides its thread.
     if (!n && inInbox.value) return
     if (textValue(route.query.comment) !== (n ? String(n) : undefined)) void setQuery({ comment: n, reply: undefined })
   },

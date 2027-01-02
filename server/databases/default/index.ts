@@ -3,7 +3,14 @@ import { commentsSchema } from "vite-hub/comments/database"
 import type { DropAction, DropChoice } from "../../../shared/types.ts"
 import { sql } from "drizzle-orm"
 import { index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core"
-import { agentDeliveries, agentEvents, agentListening, agentPublications, agentTargets } from "./agent-mentions"
+import {
+  agentDeliveries,
+  agentEvents,
+  agentListeners,
+  agentListening,
+  agentPublications,
+  agentTargets,
+} from "./agent-mentions"
 import { quotaReservations } from "./quotas"
 import { abuseReports } from "./trust"
 import { skillSettings } from "./skills"
@@ -271,6 +278,7 @@ export const inboxMessages = sqliteTable(
     done: integer("done", { mode: "boolean" }),
     doneBy: text("done_by"),
     snoozedUntil: integer("snoozed_until"),
+    senderDone: integer("sender_done", { mode: "boolean" }),
   },
   (table) => [
     index("inbox_messages_wake_idx")
@@ -461,7 +469,10 @@ export const account = sqliteTable(
       .$onUpdate(() => new Date())
       .notNull(),
   },
-  (table) => [index("account_userId_idx").on(table.userId)],
+  (table) => [
+    index("account_userId_idx").on(table.userId),
+    uniqueIndex("account_providerId_accountId_uidx").on(table.providerId, table.accountId),
+  ],
 )
 
 export const verification = sqliteTable(
@@ -555,6 +566,7 @@ export default defineDatabase({
     agentPublications,
     agentDeliveries,
     agentEvents,
+    agentListeners,
     agentListening,
     appUploads,
     quotaReservations,

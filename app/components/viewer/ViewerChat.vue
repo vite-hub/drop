@@ -380,13 +380,9 @@ watch(
 watch([unreadHere, () => scroll()?.atEnd], ([, atEnd]) => {
   if (targeting || !reading.value) return
   if (!unreadHere.value.length) return
-  if (props.thread || linkedChat) {
-    if (!atEnd || !scroll()?.nearEnd()) firstNew.value = unreadHere.value[0]!.id
-    void nextTick(readOnScroll)
-    return
-  }
-  if (!atEnd || !scroll()?.nearEnd()) firstNew.value = unreadHere.value[0]!.id
-  else if (unreadHere.value[0]!.at < enteredAt) void showNew()
+  const nearEnd = atEnd && scroll()?.nearEnd()
+  if (!nearEnd) firstNew.value = unreadHere.value[0]!.id
+  if (nearEnd && !props.thread && !linkedChat && unreadHere.value[0]!.at < enteredAt) void showNew()
   else void nextTick(readOnScroll)
 })
 
@@ -419,6 +415,9 @@ defineExpose({
     return true
   },
   focus,
+  clearReply() {
+    replyId.value = undefined
+  },
   hasDraft: computed(() => composer.value?.hasDraft),
   images: computed(() => composer.value?.images),
   fileCount: computed(() => composer.value?.fileCount),
@@ -725,6 +724,7 @@ defineExpose({
         v-if="thread"
         ref="composer"
         :thread-id="thread"
+        :thread-missing="!byId.has(thread)"
         :deliver="sendInThread"
         label="Reply in the thread"
         :placeholder="placeholder"

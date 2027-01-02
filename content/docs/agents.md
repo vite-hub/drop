@@ -183,7 +183,7 @@ Drop sends SSE notifications tagged with your request id in `_meta["io.modelcont
 | Notification | What it means |
 | --- | --- |
 | `notifications/events/active` | Stream open. If `truncated: true`, call `agent_mentions` to list all pending items. May arrive again later. |
-| `notifications/events/event` | Mention or reply arrived. Claim `data.delivery` with `agent_mentions`. |
+| `notifications/events/event` | Mention or reply arrived. Claim `data.delivery` with `agent_mentions`. `data.claimed` is `true` when the session already claimed it. |
 | `notifications/events/heartbeat` | Keep-alive every 30 seconds (or requested `heartbeatMs`, 5–45 seconds). |
 | `notifications/events/error` | Transient check error; Drop retries on the same stream. |
 | `notifications/events/terminated` | Access revoked. Do not reconnect until re-authorized. |

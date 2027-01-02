@@ -30,6 +30,7 @@ export interface Identity {
   actorName: string
   agentTarget?: string
   agentKeyHash?: string
+  clientId?: string
   teams?: Record<string, TeamRole>
 }
 
@@ -116,6 +117,7 @@ async function resolveIdentity(event: H3Event): Promise<Identity | null> {
     role: appRole(user.role),
     actorKind: caller.kind,
     actorName: caller.kind === "agent" ? (caller.client.name ?? "MCP client") : user.name,
+    ...(caller.kind === "agent" ? { clientId: caller.client.id } : {}),
   }
 }
 

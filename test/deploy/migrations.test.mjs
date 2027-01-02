@@ -937,3 +937,28 @@ test.each(["still has", "no longer has"])(
     }
   },
 )
+
+test("the migrated database rejects a second row for the same account or member", () => {
+  const db = new DatabaseSync(":memory:")
+  try {
+    for (const migration of dropMigrations()) db.exec(migration.sql)
+    db.exec(`INSERT INTO user (id, name, email) VALUES ('ada', 'Ada', 'ada@example.com'), ('bea', 'Bea', 'bea@example.com');
+      INSERT INTO organization (id, name, slug) VALUES ('acme', 'Acme', 'acme')`)
+    const account = db.prepare(
+      "INSERT INTO account (id, provider_id, account_id, user_id, updated_at) VALUES (?, ?, '42', ?, 1)",
+    )
+    account.run("a1", "github", "ada")
+    account.run("a2", "github-app", "ada")
+    assert.throws(
+      () => account.run("a3", "github", "bea"),
+      /UNIQUE constraint failed: account\.provider_id, account\.account_id/,
+    )
+    const member = db.prepare(
+      "INSERT INTO member (id, organization_id, user_id, role) VALUES (?, 'acme', 'ada', 'member')",
+    )
+    member.run("m1")
+    assert.throws(() => member.run("m2"), /UNIQUE constraint failed: member\.user_id, member\.organization_id/)
+  } finally {
+    db.close()
+  }
+})
