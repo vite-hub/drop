@@ -1,7 +1,7 @@
 import { defineHandler } from "vite-hub/server"
 
 export default defineHandler(async (event) => {
-  if (event.req.method !== "GET" || event.url.pathname !== "/") return
+  if (!["GET", "HEAD"].includes(event.req.method) || event.url.pathname !== "/") return
 
   event.res.headers.append("Vary", "Accept")
 
@@ -9,6 +9,7 @@ export default defineHandler(async (event) => {
   if (acceptsMarkdown(event.req.headers.get("accept"))) {
     const { default: agents } = await import("../routes/agents.md.get")
     event.res.headers.set("Content-Type", "text/markdown; charset=utf-8")
-    return agents(event)
+    const body = agents(event)
+    return event.req.method === "HEAD" ? new Response(null, { headers: event.res.headers }) : body
   }
 })
