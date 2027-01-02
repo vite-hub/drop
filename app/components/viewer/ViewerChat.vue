@@ -415,13 +415,9 @@ watch(
 watch([unreadHere, () => scroll()?.atEnd], ([, atEnd]) => {
   if (targeting || !reading.value) return
   if (!unreadHere.value.length) return
-  if (thread.value || linkedChat) {
-    if (!atEnd || !scroll()?.nearEnd()) firstNew.value = unreadHere.value[0]!.id
-    void nextTick(readOnScroll)
-    return
-  }
-  if (!atEnd || !scroll()?.nearEnd()) firstNew.value = unreadHere.value[0]!.id
-  else if (unreadHere.value[0]!.at < enteredAt) void showNew()
+  const nearEnd = atEnd && scroll()?.nearEnd()
+  if (!nearEnd) firstNew.value = unreadHere.value[0]!.id
+  if (nearEnd && !thread.value && !linkedChat && unreadHere.value[0]!.at < enteredAt) void showNew()
   else void nextTick(readOnScroll)
 })
 
