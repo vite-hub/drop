@@ -7,7 +7,7 @@
   },
   "workerUpload": {
     "rawKiB": 33400,
-    "gzipKiB": 8160
+    "gzipKiB": 8170
   },
   "clientRoutes": {
     "entry": {
