@@ -132,6 +132,25 @@ test("a null cursor starts now, and a reply then arrives once with only its deli
   assert.ok(after.nextPollMs > 0)
 })
 
+test("active polling renews the listening lease even at cursor zero", async () => {
+  await poll("0")
+  assert.ok(sql.prepare("SELECT until FROM agent_listening").get()?.until > Date.now())
+})
+
+test("reading multiple backlog pages leaves the stream's listening lease intact", async () => {
+  await start()
+  await answer("First reply")
+  await answer("Second reply")
+  await poll(null)
+  const lease = Date.now() + 30_000
+  sql.prepare("UPDATE agent_listening SET until = ?").run(lease)
+  const options = { arguments: { key, backlog: true }, maxEvents: 1 }
+  const first = await poll("0", options)
+  assert.ok(first.hasMore)
+  await poll(first.cursor, options)
+  assert.equal(sql.prepare("SELECT until FROM agent_listening").get().until, lease)
+})
+
 test("a poll checks only the deliveries on its page even when older replies are pending", async () => {
   await start()
   await answer("Still pending")
@@ -250,7 +269,8 @@ test("a claim replays to its session after a crash until it is acknowledged, and
   const [delivery] = deliveries(page)
   const claim = () => call(agent, sessions, { key, action: "claim", delivery })
   assert.ok(!(await claim()).isError)
-  assert.deepEqual(await poll(cursor), page)
+  const [event] = page.events
+  assert.deepEqual(await poll(cursor), { ...page, events: [{ ...event, data: { delivery, claimed: true } }] })
   assert.deepEqual((await poll(page.cursor)).events, [])
   assert.equal((await claim()).isError, true)
   sql.exec("UPDATE agent_deliveries SET claimed_at = 0")

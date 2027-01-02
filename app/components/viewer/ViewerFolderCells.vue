@@ -15,7 +15,7 @@ defineProps<{
   meta: string
 }>()
 const unseenLabel = (unseen: DropUnseen) =>
-  `${unseen.count} new ${unseen.count === 1 ? "comment" : "comments"} since you last looked, latest from ${unseen.by}`
+  `${unseen.count} new ${unseen.count === 1 ? "comment" : "comments"}, latest from ${unseen.by}`
 </script>
 
 <template>
@@ -47,7 +47,7 @@ const unseenLabel = (unseen: DropUnseen) =>
       aria-label="Linked from another folder"
       class="absolute -right-1 -bottom-1 grid size-4 place-items-center rounded-full bg-default text-muted ring-1 ring-default"
       data-linked
-      title="Linked: it lives in another folder"
+      title="Linked from another folder"
     >
       <Icon name="i-mingcute-link-line" class="size-3.5" />
     </span>

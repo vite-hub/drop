@@ -598,7 +598,7 @@ test("signing out with an unsent comment asks, stays on no, and discards it on y
   returning.value = "1"
   confirm.mockResolvedValueOnce(false)
   await leave()
-  assert.match(confirm.mock.calls[0][0].title, /^1 comment isn't sent\. Sign out and discard it\?$/)
+  assert.match(confirm.mock.calls[0][0].title, /^Discard 1 unsent comment and sign out\?$/)
   assert.equal(signOut.mock.calls.length, 1, "no: still signed in")
   assert.equal(app.entries.value.length, 1, "no: the comment stays")
   assert.equal(returning.value, "1", "no: the sign-in preference stays")

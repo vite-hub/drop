@@ -129,14 +129,14 @@ export function reviewFailure(status: number, message: string) {
   if (/own pull request/i.test(message))
     return new HTTPError({
       status: 422,
-      statusText: "You opened this pull request, so GitHub only lets you comment on it. Pick Comment and send again.",
+      statusText: "GitHub only allows comments on your own pull request. Pick Comment and send again.",
     })
   if (status === 401)
     return new HTTPError({ status: 409, statusText: "Connect GitHub again.", data: { connect: true } })
   if (status === 403 || status === 404)
     return new HTTPError({
       status: 403,
-      statusText: "GitHub didn't let you review this pull request. The Drop GitHub App may not be installed on it.",
+      statusText: "GitHub rejected the review. Check that the Drop GitHub App is installed on this repo.",
     })
   return new HTTPError({ status: 502, statusText: `GitHub refused the review${message ? `: ${message}` : "."}` })
 }

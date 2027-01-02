@@ -3,7 +3,7 @@ const ready = useUpdateReady()
 </script>
 
 <template>
-  <UiTooltip v-if="ready" text="A new version of Drop is out. Reload to use it.">
+  <UiTooltip v-if="ready" text="New version ready. Reload to update.">
     <button
       aria-label="Update ready, reload"
       class="flex h-8 w-full cursor-pointer items-center gap-2 rounded-md px-2 text-left text-sm font-medium text-highlighted transition-colors outline-none hover:bg-accented/60 focus-visible:ring-2 focus-visible:ring-inverted"
@@ -18,5 +18,5 @@ const ready = useUpdateReady()
       <span class="ml-auto shrink-0 text-xs font-normal text-dimmed">Reload</span>
     </button>
   </UiTooltip>
-  <span class="sr-only" role="status">{{ ready ? "A new version of Drop is out. Reload to use it." : "" }}</span>
+  <span class="sr-only" role="status">{{ ready ? "New version ready. Reload to update." : "" }}</span>
 </template>

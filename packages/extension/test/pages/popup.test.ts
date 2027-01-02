@@ -44,7 +44,7 @@ describe("popup", () => {
     const wrapper = await render(Popup)
     const create = vi.spyOn(fakeBrowser.tabs, "create")
     expect(wrapper.find("[data-testid=account]").text()).toBe("Example Reviewer")
-    await press(wrapper, "Restore site access")
+    await press(wrapper, "Restore access")
     expect(create).toHaveBeenCalledWith({
       url: `${fakeBrowser.runtime.getURL("/welcome.html")}?from=popup&back=${tab.id}`,
     })
@@ -185,7 +185,7 @@ describe("popup", () => {
     const site = switchFor(wrapper, "On this site")
     expect(site.attributes("aria-checked")).toBe("true")
     expect(site.attributes("disabled")).toBeDefined()
-    expect(wrapper.text()).toContain("Change this in Settings.")
+    expect(wrapper.text()).toContain("(change in Settings).")
     await press(wrapper, "Settings")
     expect(fakeBrowser.runtime.openOptionsPage).toHaveBeenCalled()
   })
@@ -197,11 +197,11 @@ describe("options", () => {
     await fakeBrowser.storage.local.set({ drop: DROP })
     await linkTo(browser.drop)
     const wrapper = await render(Options)
-    await press(wrapper, "Restore site access")
+    await press(wrapper, "Restore access")
     expect(browser.asked).toEqual([`${DROP}/*`])
     expect(fakeBrowser.identity.launchWebAuthFlow).not.toHaveBeenCalled()
     expect(wrapper.find("[data-testid=account]").text()).toBe("Connected as Example Reviewer")
-    expect(wrapper.text()).not.toContain("Restore site access")
+    expect(wrapper.text()).not.toContain("Restore access")
   })
 
   test("denying all sites in Settings keeps click-to-open", async () => {
@@ -224,7 +224,7 @@ describe("options", () => {
     expect(wrapper.find("[data-testid=account]").text()).toBe("Connected as Example Reviewer")
     await press(wrapper, "Add Drop")
     expect(wrapper.text()).toContain("Not connected")
-    expect(wrapper.text()).toContain("Default for sites without a rule")
+    expect(wrapper.text()).toContain("Default")
     await type(wrapper, "#rule-address", "tickets.example.org")
     await press(wrapper, "Add rule")
     const address = "https://tickets.example.org"
@@ -251,7 +251,7 @@ describe("options", () => {
     expect(await fakeBrowser.storage.local.get("drop")).toEqual({})
     await type(wrapper, "#rule-address", "user:secret@example.org")
     await press(wrapper, "Add rule")
-    expect(wrapper.get("[role=alert]").text()).toContain("Enter an HTTPS site")
+    expect(wrapper.get("[role=alert]").text()).toContain("Enter an HTTPS URL")
     expect(await fakeBrowser.storage.local.get("rules")).toEqual({})
   })
 
@@ -301,7 +301,7 @@ describe("options", () => {
     await startBrowser()
     vi.spyOn(fakeBrowser.runtime, "getManifest").mockReturnValue({ version: "0.1.0.7" } as never)
     const wrapper = await render(Options)
-    expect(wrapper.find("[data-testid=beta]").text()).toContain("You're on the beta.")
+    expect(wrapper.find("[data-testid=beta]").text()).toContain("Beta build:")
   })
 })
 

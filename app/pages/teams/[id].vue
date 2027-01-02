@@ -51,7 +51,7 @@ async function invite() {
     email.value = ""
     await refresh()
   } catch (error) {
-    notify.fail("Couldn't invite them", error)
+    notify.fail("Couldn't send invitation", error)
   } finally {
     inviting.value = false
   }
@@ -70,7 +70,7 @@ async function copy(invitationId: string, title = "Link copied") {
 const cancelling = ref<string | null>(null)
 async function cancelInvite(invitationId: string) {
   cancelling.value = invitationId
-  await act(() => teams.cancelInvite(invitationId), "Couldn't cancel the invitation")
+  await act(() => teams.cancelInvite(invitationId), "Couldn't cancel invitation")
   cancelling.value = null
 }
 
@@ -92,7 +92,7 @@ function menu(person: (typeof members.value)[number]): DropdownMenuItem[][] {
             {
               label: other === "admin" ? "Make admin" : "Make member",
               icon: "i-mingcute-user-setting-line",
-              onSelect: () => void act(() => teams.setRole(id.value, person.id, other), "Couldn't change the role"),
+              onSelect: () => void act(() => teams.setRole(id.value, person.id, other), "Couldn't change role"),
             },
           ]
         : []),
@@ -105,12 +105,12 @@ function menu(person: (typeof members.value)[number]): DropdownMenuItem[][] {
             if (
               await confirm({
                 title: `Remove ${person.user.name}?`,
-                description: "They lose the team's folders. Their drops in them stay theirs, and stay in the folders.",
+                description: "They lose access to team folders. Their drops stay theirs and remain in those folders.",
                 confirmLabel: "Remove",
                 destructive: true,
               })
             )
-              await act(() => teams.removeMember(id.value, person.id), "Couldn't remove them")
+              await act(() => teams.removeMember(id.value, person.id), "Couldn't remove member")
           })(),
       },
     ],
@@ -121,7 +121,7 @@ async function leave() {
   if (
     !(await confirm({
       title: `Leave ${team.value?.name}?`,
-      description: "You lose its folders. Your drops in them stay yours, and stay in the folders.",
+      description: "You lose access to team folders. Your drops stay yours and remain in those folders.",
       confirmLabel: "Leave",
       destructive: true,
     }))
@@ -131,7 +131,7 @@ async function leave() {
     await teams.leave(id.value)
     await navigateTo("/teams")
   } catch (error) {
-    notify.fail("Couldn't leave the team", error)
+    notify.fail("Couldn't leave team", error)
   }
 }
 
@@ -141,7 +141,7 @@ async function makeFolder() {
   try {
     await teams.addFolder(id.value, { title: picked.title, description: picked.description })
   } catch (error) {
-    notify.fail("Couldn't make the folder", error)
+    notify.fail("Couldn't create folder", error)
   }
 }
 
@@ -168,7 +168,7 @@ if (import.meta.client && route.query.billing === "done") {
     :id="`team-${id}`"
     :title="team?.name ?? 'Team'"
     :count="members.length || undefined"
-    description="Its folders reach its members and their agents only."
+    description="Folders here are shared only with team members and their agents."
   >
     <template v-if="team" #actions>
       <UiButton
@@ -190,7 +190,7 @@ if (import.meta.client && route.query.billing === "done") {
       <UiButton v-if="team.role !== 'owner'" label="Leave" size="sm" variant="ghost" @click="leave" />
     </template>
 
-    <p v-if="!team" class="text-sm text-muted">You're not on this team. <NuxtLink to="/teams">Your teams</NuxtLink></p>
+    <p v-if="!team" class="text-sm text-muted">You aren't on this team. <NuxtLink to="/teams">Your teams</NuxtLink></p>
     <div v-else class="space-y-8">
       <section aria-labelledby="team-folders">
         <h2 id="team-folders" class="mb-2 label-mono">Folders</h2>
@@ -292,17 +292,19 @@ if (import.meta.client && route.query.billing === "done") {
             <p v-else class="font-medium text-highlighted">{{ team.paid ? "Team" : "Free" }}</p>
             <p class="text-xs text-muted">
               <template v-if="team.pastDue"
-                >Stripe couldn't charge the team's card. Until it can, the team is on the Free plan: nobody joins past
-                {{ billing.freeMembers }} members, and members lose the Pro plan.
-                {{ runs ? "Update the card to get the Team plan back." : "Ask the team's owner to update its card." }}
+                >Stripe couldn't charge the team's card. Until it's updated, the team is on the Free plan: no new
+                members past {{ billing.freeMembers }}, and members lose the Pro plan.
+                {{
+                  runs ? "Update the card to restore the Team plan." : "Ask a team owner or admin to update the card."
+                }}
               </template>
               <template v-else-if="team.paid"
-                >Billed per member. Everyone on the team gets the Pro plan: any number of drops, more storage, and no
-                limit on drops set to Forever.</template
+                >Billed per member. Includes the Pro plan for everyone: unlimited drops, more storage, and unlimited
+                Forever drops.</template
               >
               <template v-else
-                >{{ seats }} of {{ billing.freeMembers }} free members, invitations included. The Team plan adds more
-                members and gives each the Pro plan.</template
+                >{{ seats }} of {{ billing.freeMembers }} free seats used (including invites). The Team plan adds more
+                members and gives everyone Pro.</template
               >
             </p>
           </div>
@@ -333,7 +335,7 @@ if (import.meta.client && route.query.billing === "done") {
                 @click="pay('yearly', () => teams.upgrade(id, true))"
               />
               <UiButton
-                label="Start the Team plan"
+                label="Start Team plan"
                 :disabled="paying !== null"
                 :loading="paying === 'monthly'"
                 size="sm"

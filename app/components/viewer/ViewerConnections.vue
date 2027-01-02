@@ -8,9 +8,7 @@ const busy = ref(false)
 const connections = computed(() => drop.data.value?.connections)
 const unknown = computed(() => new Set(connections.value?.unknown))
 const known = computed(() => connections.value?.names.filter((name) => !unknown.value.has(name)) ?? [])
-const unusable = computed(() =>
-  connections.value?.approved ? "Not part of this approval" : "Not a connection on this Drop",
-)
+const unusable = computed(() => (connections.value?.approved ? "Not approved" : "Unknown connection"))
 
 async function change(approve: boolean) {
   const current = drop.data.value
@@ -26,7 +24,7 @@ async function change(approve: boolean) {
       : await $fetch<AppConnections>(url, { method: "DELETE" })
     if (drop.data.value?.id === current.id) drop.data.value = { ...drop.data.value, connections: next }
   } catch (error) {
-    notify.fail(approve ? "Couldn't approve the connections" : "Couldn't take the approval back", error)
+    notify.fail(approve ? "Couldn't approve connections" : "Couldn't remove approval", error)
   } finally {
     busy.value = false
   }
@@ -41,10 +39,10 @@ async function change(approve: boolean) {
   >
     <Icon name="i-mingcute-link-line" class="size-4 shrink-0 text-dimmed" />
     <template v-if="connections.public">
-      <span>Connections are off while this app has a public link.</span>
+      <span>Connections are disabled while this app is public.</span>
     </template>
     <template v-else-if="!connections.canApprove">
-      <span>This app's connections wait for an admin to approve them.</span>
+      <span>Waiting for an admin to approve connections.</span>
     </template>
     <template v-else>
       <span class="flex flex-wrap items-center gap-1.5">
@@ -67,7 +65,7 @@ async function change(approve: boolean) {
       <UiButton
         v-if="connections.approved"
         class="ms-auto"
-        label="Take back"
+        label="Remove approval"
         :loading="busy"
         size="xs"
         variant="ghost"

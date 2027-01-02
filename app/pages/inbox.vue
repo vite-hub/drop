@@ -492,7 +492,7 @@ defineShortcuts({ escape: () => (detail.value && (!wide.value || conversationId.
               class="mx-2"
               error
               icon="i-mingcute-warning-line"
-              title="Couldn't load your Inbox"
+              title="Couldn't load Inbox"
             >
               <UiButton label="Try again" variant="outline" @click="refresh()" />
             </EmptyState>
@@ -505,7 +505,7 @@ defineShortcuts({ escape: () => (detail.value && (!wide.value || conversationId.
             </ul>
             <InboxEnd v-else-if="empty" class="lg:hidden" />
             <p v-else-if="!items.length && done && !next" class="px-3 py-12 text-center text-sm text-muted">
-              Nothing marked as done yet.
+              Nothing done yet.
             </p>
             <InboxMessages
               v-else
@@ -613,7 +613,7 @@ defineShortcuts({ escape: () => (detail.value && (!wide.value || conversationId.
               class="grid flex-1 place-content-center justify-items-center gap-3 px-6 text-center"
             >
               <Icon name="i-mingcute-inbox-line" class="size-6 text-dimmed" />
-              <p class="text-sm text-muted">Pick a message to read it here.</p>
+              <p class="text-sm text-muted">Select a message to read it.</p>
             </div>
           </template>
         </WorkspacePanel>

@@ -20,9 +20,9 @@ const replaying = ref<string | null>(null)
 async function replay(id: string) {
   if (
     !(await confirm({
-      title: "Send this event again?",
-      description: `It goes to ${webhook.host} as a new delivery with the same event ID, and only if the event is still allowed.`,
-      confirmLabel: "Send again",
+      title: "Resend this event?",
+      description: `Sends a new delivery to ${webhook.host} with the same event ID, if still allowed.`,
+      confirmLabel: "Resend",
     }))
   )
     return
@@ -32,7 +32,7 @@ async function replay(id: string) {
     notify.done("Queued again")
     await refresh()
   } catch (cause) {
-    failure("Couldn't send it again", cause)
+    failure("Couldn't resend event", cause)
   } finally {
     replaying.value = null
   }
@@ -45,7 +45,7 @@ async function replay(id: string) {
       content: 'inset-y-0 end-0 left-auto max-h-none h-dvh translate-x-0 translate-y-0 rounded-none wrap-anywhere',
     }"
     :title="`Deliveries · ${webhook.name}`"
-    :description="`To ${webhook.host}. Drop keeps sent deliveries for 7 days and failed ones for 30.`"
+    :description="`To ${webhook.host}. Sent deliveries stay 7 days; failed ones stay 30.`"
     @update:open="(open) => !open && emit('close')"
   >
     <template #body>
@@ -53,12 +53,10 @@ async function replay(id: string) {
         <UiSkeleton v-for="row in 4" :key="row" class="h-14 w-full" />
       </div>
       <div v-else-if="error" class="space-y-2 text-sm text-muted">
-        <p>Couldn't load the deliveries.</p>
+        <p>Couldn't load deliveries.</p>
         <UiButton color="neutral" label="Try again" size="sm" variant="outline" @click="() => refresh()" />
       </div>
-      <p v-else-if="!deliveries.length" class="text-sm text-muted">
-        Nothing sent yet. Deliveries show here as activity happens.
-      </p>
+      <p v-else-if="!deliveries.length" class="text-sm text-muted">No deliveries yet. Events appear here once sent.</p>
       <ul v-else class="divide-y divide-default rounded-lg border border-default text-sm">
         <li v-for="item in deliveries" :key="item.id" class="flex items-start gap-3 px-3 py-2.5">
           <div class="min-w-0 flex-1 space-y-0.5">
@@ -80,9 +78,9 @@ async function replay(id: string) {
           </div>
           <UiButton
             v-if="canReplay(item, webhook)"
-            :aria-label="`Send ${item.type} from ${when.format(item.occurredAt)} again`"
+            :aria-label="`Resend ${item.type} from ${when.format(item.occurredAt)}`"
             color="neutral"
-            label="Send again"
+            label="Resend"
             :loading="replaying === item.id"
             variant="outline"
             @click="replay(item.id)"
@@ -90,7 +88,7 @@ async function replay(id: string) {
         </li>
       </ul>
       <p v-if="webhook.status !== 'active' && deliveries.length" class="mt-3 text-xs text-muted">
-        Resume the webhook to send an event again.
+        Resume the webhook to resend events.
       </p>
     </template>
   </UiModal>

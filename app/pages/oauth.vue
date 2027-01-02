@@ -19,7 +19,7 @@ const { data: client } = useAsyncData(
   async () => {
     if (!loggedIn.value || !valid.value) return null
     const { data, error } = await auth.oauth2.publicClient({ query: { client_id: clientId.value } })
-    if (error) throw new Error(error.message || "Couldn't load this agent. Start the connection again.")
+    if (error) throw new Error(error.message || "Couldn't load this agent. Start again from your agent.")
     return data
   },
   {
@@ -70,11 +70,11 @@ async function answer(accept: boolean) {
     const { data, error: failure } = await auth.oauth2.consent({ accept })
     if (failure)
       throw answerError(
-        failure.message || "This authorization link is invalid or has expired. Start again from your agent.",
+        failure.message || "This link expired. Start again from your agent.",
         failure.status,
         answerCode(failure),
       )
-    if (!data?.url) throw new Error("The agent didn't get an answer. Start again from your agent.")
+    if (!data?.url) throw new Error("Couldn't reach the agent. Start again from your agent.")
     reportClientEvent({ event: accept ? "consent.allowed" : "consent.denied" })
   } catch (cause) {
     reportClientError("oauth-consent", cause)
@@ -96,10 +96,8 @@ async function answer(accept: boolean) {
 
       <div class="rounded-xl border border-default bg-default p-6">
         <template v-if="!valid">
-          <h1 class="text-lg font-semibold tracking-tight text-highlighted">This link has expired</h1>
-          <p class="mt-2 text-sm leading-relaxed text-muted">
-            Start the connection again from your agent. It opens a fresh link.
-          </p>
+          <h1 class="text-lg font-semibold tracking-tight text-highlighted">Link expired</h1>
+          <p class="mt-2 text-sm leading-relaxed text-muted">Start again from your agent for a new link.</p>
         </template>
 
         <template v-else-if="!ready">
@@ -130,7 +128,7 @@ async function answer(accept: boolean) {
               {{ grant.title(agentName) }}
             </h1>
           </div>
-          <p class="mt-3 text-sm leading-relaxed text-muted">It acts as {{ user?.email ?? user?.name ?? "you" }}:</p>
+          <p class="mt-3 text-sm leading-relaxed text-muted">Acts as {{ user?.email ?? user?.name ?? "you" }}:</p>
           <ul class="mt-2 space-y-1.5 text-sm">
             <li v-for="item in grant.items" :key="item" class="flex gap-2">
               <Icon name="i-mingcute-check-line" class="mt-0.5 size-4 shrink-0 text-muted" />{{ item }}
@@ -138,13 +136,13 @@ async function answer(accept: boolean) {
           </ul>
           <p v-if="'note' in grant" class="mt-2 text-sm text-muted">{{ grant.note }}</p>
           <p v-if="destination?.local" class="mt-4 text-xs leading-relaxed text-muted">
-            Allow returns to {{ destination.label }}.
+            Returns to {{ destination.label }}.
           </p>
           <p v-else-if="destination" class="mt-4 text-xs leading-relaxed text-warning">
-            Allow gives this access to <span class="font-mono font-medium break-all">{{ destination.label }}</span>.
-            Only allow it if you started this connection from an agent that runs there.
+            Sends access to <span class="font-mono font-medium break-all">{{ destination.label }}</span>. Allow only if
+            you started this connection from an agent running on that host.
           </p>
-          <p class="mt-4 text-xs leading-relaxed text-muted">You can disconnect it any time on the Agents page.</p>
+          <p class="mt-4 text-xs leading-relaxed text-muted">Disconnect any time in Agents.</p>
           <div class="mt-6 grid grid-cols-2 gap-2">
             <UiButton
               block

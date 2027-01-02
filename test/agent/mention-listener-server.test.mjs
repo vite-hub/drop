@@ -12,6 +12,7 @@ import { migrate, settle, sql, state } from "../cost/harness.mjs"
 import { ada, agent, ask, mate, mcp, seed } from "./people.mjs"
 
 const { mcpFor } = await import("../../server/mcp/index.ts")
+const { listenerMcp } = await import("../../server/mcp/listener.ts")
 const { default: sessions } = await import("../../server/mcp/tools/agent_mentions.ts")
 const { default: publish } = await import("../../server/mcp/tools/publish.ts")
 const { default: chat } = await import("../../server/mcp/tools/chat.ts")
@@ -39,7 +40,8 @@ async function serve(url, init) {
   state.who = besides(agent)
   const event = new H3Event(new Request(url, init))
   event.context.log = { set() {}, error() {}, warn() {}, getContext: () => ({}) }
-  return toResponse(await mcpFor("https://drop.example").mcp(event), event)
+  const mcp = event.url.pathname === "/mcp/events" ? listenerMcp : mcpFor("https://drop.example").mcp
+  return toResponse(await mcp(event), event)
 }
 
 async function use(tool, input) {
@@ -138,7 +140,10 @@ test("the first browser comment wakes the connected session, which finishes it w
     assert.deepEqual(await watch(quiet), [])
     assert.deepEqual(woken, [1, 2])
     assert.equal(streams, 3)
-    assert.ok(!methods.includes("events/poll"))
+    assert.deepEqual(
+      methods.filter((method) => method === "tools/call"),
+      [],
+    )
     assert.deepEqual((await use(sessions, { key })).pending, [])
   } finally {
     rmSync(root, { recursive: true, force: true })
@@ -168,6 +173,31 @@ test("publishing without a gateway hook binds the current session before the fir
     })
     assert.equal(response.status, 200, response.text)
     assert.ok((await use(sessions, { key })).pending[0].eventId)
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test("any MCP client publishes and answers with the key from connect, with no saved sign-in", async () => {
+  const root = mkdtempSync(join(tmpdir(), "drop-any-client-"))
+  try {
+    const env = { XDG_CONFIG_HOME: root, DROP_URL: "https://drop.example", CODEX_THREAD_ID: SESSION }
+    const options = { env, fetch: assert.fail, system: { platform: "test" }, out: () => {}, err: () => {} }
+    await run(["autostart", "off"], options)
+    await run(["connect"], options)
+    const { key } = JSON.parse(readFileSync(sessionStore(env).file(SESSION), "utf8"))
+    await use(publish, { previous: "doc", base: 1, html: "<h1>Tabs</h1>", note: "Try tabs", agentKey: key })
+    const response = await ask(ada, comment, "/api/drops/doc/comments", {
+      method: "POST",
+      id: "doc",
+      body: { kind: "page", selector: "", ox: 0, oy: 0, body: "Move this tab." },
+    })
+    assert.equal(response.status, 200, response.text)
+    const [{ id: delivery, comment: number }] = (await use(sessions, { key })).pending
+    const { receipt } = await use(sessions, { key, action: "claim", delivery })
+    await use(chat, { id: "doc", comment: number, message: "Moved.", agentKey: key })
+    await use(sessions, { key, action: "ack", delivery, receipt })
+    assert.deepEqual((await use(sessions, { key })).pending, [])
   } finally {
     rmSync(root, { recursive: true, force: true })
   }

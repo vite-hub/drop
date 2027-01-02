@@ -124,7 +124,7 @@ async function showProgress() {
     await browser.scripting.executeScript({ target: { tabId: tabId.value }, files: ["/content-scripts/capture.js"] })
     window.close()
   } catch {
-    error.value = "Couldn't show progress on this page. Your screens are still here."
+    error.value = "Couldn't show progress here. Your screens are still saved."
   }
 }
 
@@ -161,12 +161,10 @@ const openOptions = () => browser.runtime.openOptionsPage()
       <p v-if="siteNote" class="p-4 text-muted">{{ siteNote }}</p>
 
       <div v-if="state.account && siteAccess === false" class="border-b border-default p-4">
-        <UiButton block label="Restore site access" @click="connect" />
+        <UiButton block label="Restore access" @click="connect" />
       </div>
       <div v-else-if="!state.account" class="border-b border-default p-4">
-        <p v-if="!siteNote" class="mb-2 text-muted">
-          Connect once to save comments across pages and copy them together.
-        </p>
+        <p v-if="!siteNote" class="mb-2 text-muted">Connect to save comments and copy them together.</p>
         <UiButton block label="Connect to Drop" @click="connect" />
       </div>
 
@@ -177,8 +175,7 @@ const openOptions = () => browser.runtime.openOptionsPage()
         <template v-if="native || siteAddress(site.origin)">
           <UiButton block label="Add comment" :loading="opening" @click="addComment" />
           <p v-if="!native" class="text-xs text-muted">
-            Click or drag on the page. When you're done, choose Copy comments on the toolbar to paste this site's
-            feedback into your agent.
+            Click or drag on the page. Use Copy comments in the toolbar to copy feedback for your agent.
           </p>
         </template>
         <p v-else class="text-muted">Comments need HTTPS or localhost.</p>
@@ -241,7 +238,7 @@ const openOptions = () => browser.runtime.openOptionsPage()
             />
           </template>
           <p class="text-xs text-muted">
-            Save a new private design to {{ hostOf(capture.drop) }}. Visible personal data is included.
+            Saves privately to {{ hostOf(capture.drop) }}. Includes visible personal data.
           </p>
           <UiButton
             v-if="capture.running"
@@ -258,7 +255,9 @@ const openOptions = () => browser.runtime.openOptionsPage()
             :loading="busy === 'capture.save'"
             @click="act('capture.save', { tabId, count: capture.titles.length })"
           />
-          <p v-else class="text-muted">Return to {{ hostOf(capture.origin) }} and the original Drop account to save.</p>
+          <p v-else class="text-muted">
+            Return to {{ hostOf(capture.origin) }} with the original Drop account to save.
+          </p>
           <div class="flex gap-2">
             <UiButton
               v-if="canCapture && !capture.running"
@@ -298,8 +297,8 @@ const openOptions = () => browser.runtime.openOptionsPage()
             />
             <p class="text-xs text-muted">
               <template v-if="depth"
-                >Visit up to {{ MAX_PAGES }} pages on {{ siteHost }} in background tabs. One copy per path.</template
-              >
+                >Visits up to {{ MAX_PAGES }} pages on {{ siteHost }} in background tabs.
+              </template>
               Captures can include personal data. Review before saving privately.
             </p>
           </div>
@@ -311,9 +310,7 @@ const openOptions = () => browser.runtime.openOptionsPage()
         class="flex-row-reverse justify-between gap-3 p-4"
         :model-value="everywhere || site.kept"
         label="On this site"
-        :description="
-          everywhere ? 'The hand is on every page. Change this in Settings.' : 'Show the Drop hand on every visit'
-        "
+        :description="everywhere ? 'Shown on every page (change in Settings).' : 'Show Drop automatically on this site'"
         :disabled="everywhere"
         :loading="busy === 'site.keep'"
         @update:model-value="setKept"

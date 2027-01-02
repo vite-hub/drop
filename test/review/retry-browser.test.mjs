@@ -189,7 +189,7 @@ test("a signed-out receipt check stops delivery and keeps the note for reconnect
     drop.signedOut = true
   }
   await comment(page, ui, "Keep me")
-  await ui.getByText("Your review session ended. Press Send to connect again.").waitFor({ timeout: 10_000 })
+  await ui.getByText("Session ended. Press Send to reconnect.").waitFor({ timeout: 10_000 })
   assert.equal(drop.posts, 1)
   assert.equal(await ui.getByRole("textbox", { name: "Comment" }).inputValue(), "Keep me")
 }, 20_000)

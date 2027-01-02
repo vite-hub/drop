@@ -4,7 +4,7 @@ import { insertDrop, migrate, planOf, queries, settle, sql, state } from "../cos
 import { ada, agent, ask, boss, guest, mate, mcp, seed } from "./people.mjs"
 
 const { startListening, stopListening } = await import("../../server/utils/agent-states.ts")
-const { sessionHash } = await import("../../server/utils/agent-mentions.ts")
+const { openSession } = await import("../../server/utils/agent-listeners.ts")
 const { default: sessions } = await import("../../server/mcp/tools/agent_mentions.ts")
 const { default: chatTool } = await import("../../server/mcp/tools/chat.ts")
 const { default: publish } = await import("../../server/mcp/tools/publish.ts")
@@ -18,7 +18,7 @@ afterEach(settle)
 
 const call = mcp([sessions, chatTool, publish])
 const key = crypto.randomUUID()
-const hash = await sessionHash(agent, key)
+const hash = await openSession({ ...agent, clientId: undefined }, key)
 async function run(tool, input) {
   const result = await call(agent, tool, input)
   assert.ok(!result.isError, result.content[0].text)
