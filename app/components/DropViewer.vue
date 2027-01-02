@@ -5661,41 +5661,43 @@ watch(
       </ClientOnly>
     </template>
     <template #thread="{ id }">
-      <LazyViewerChat
-        v-if="chatOpened"
-        :key="`${drop.id}:${id}`"
-        :ref="(chat) => holdThread(id, chat)"
-        :asked-at="decisionsAskedAt"
-        :asker="droppedBy"
-        :comments="comments"
-        :decisions="[]"
-        :owner="drop.isOwner"
-        :pick="threadTab === id ? pickNote : undefined"
-        :picks="[]"
-        :peeking="phone && threadShown !== id"
-        :readonly="!canDecide"
-        :reply-in="replyInThread"
-        :thread="id"
-        :unread="unreadMessages"
-        :variants="variants?.variants"
-        :version="drop.version"
-        @draft-change="trackPageDraft"
-        @open-comment="showPlace"
-        @read="markSeen"
-        @show="showMessage"
-        @unpick="popover = null"
-      >
-        <template #tray><ReuseChatTray :thread="id" /></template>
-        <template #agent-mentions="{ activity }">
-          <LazyViewerAgentMentions
-            v-if="me && threadShown === id"
-            :key="me.id"
-            :user-id="me.id"
-            :drop-id="drop.id"
-            :activity="activity"
-          />
-        </template>
-      </LazyViewerChat>
+      <ClientOnly>
+        <LazyViewerChat
+          v-if="chatOpened"
+          :key="`${drop.id}:${id}`"
+          :ref="(chat) => holdThread(id, chat)"
+          :asked-at="decisionsAskedAt"
+          :asker="droppedBy"
+          :comments="comments"
+          :decisions="[]"
+          :owner="drop.isOwner"
+          :pick="threadTab === id ? pickNote : undefined"
+          :picks="[]"
+          :peeking="phone && threadShown !== id"
+          :readonly="!canDecide"
+          :reply-in="replyInThread"
+          :thread="id"
+          :unread="unreadMessages"
+          :variants="variants?.variants"
+          :version="drop.version"
+          @draft-change="trackPageDraft"
+          @open-comment="showPlace"
+          @read="markSeen"
+          @show="showMessage"
+          @unpick="popover = null"
+        >
+          <template #tray><ReuseChatTray :thread="id" /></template>
+          <template #agent-mentions="{ activity }">
+            <LazyViewerAgentMentions
+              v-if="me && threadShown === id"
+              :key="me.id"
+              :user-id="me.id"
+              :drop-id="drop.id"
+              :activity="activity"
+            />
+          </template>
+        </LazyViewerChat>
+      </ClientOnly>
     </template>
   </ViewerReviewLayout>
 
