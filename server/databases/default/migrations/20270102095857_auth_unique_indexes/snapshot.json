@@ -3,7 +3,7 @@
   "dialect": "sqlite",
   "id": "8b368fd0-2ebf-43a3-a290-2944cc649607",
   "prevIds": [
-    "cdf6e83f-5442-4964-af76-166526c5e27c"
+    "146568df-3909-4017-868a-c4346c2b18fd"
   ],
   "ddl": [
     {
@@ -24,6 +24,10 @@
     },
     {
       "name": "agent_events",
+      "entityType": "tables"
+    },
+    {
+      "name": "agent_listeners",
       "entityType": "tables"
     },
     {
@@ -726,6 +730,36 @@
       "table": "agent_events",
       "name": "at",
       "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "agent_listeners",
+      "name": "key",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "agent_listeners",
+      "name": "user_id",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "agent_listeners",
+      "name": "client_id",
+      "type": "text",
       "notNull": true,
       "autoincrement": false,
       "default": null,
@@ -8121,6 +8155,21 @@
       "entityType": "fks"
     },
     {
+      "table": "agent_listeners",
+      "name": "fk_agent_listeners_user_id_user_id_fk",
+      "columns": [
+        "user_id"
+      ],
+      "tableTo": "user",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "CASCADE",
+      "nameExplicit": false,
+      "entityType": "fks"
+    },
+    {
       "table": "agent_listening",
       "name": "fk_agent_listening_user_id_user_id_fk",
       "columns": [
@@ -9249,6 +9298,15 @@
       "name": "agent_events_pk",
       "columns": [
         "seq"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "table": "agent_listeners",
+      "name": "agent_listeners_pk",
+      "columns": [
+        "key"
       ],
       "nameExplicit": false,
       "entityType": "pks"
