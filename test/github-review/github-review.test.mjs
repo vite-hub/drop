@@ -71,8 +71,8 @@ const review = (id, body) =>
     }),
   )
 
-const connect = () =>
-  saveGrant(request("/"), "owner", {
+const connect = (userId = "owner") =>
+  saveGrant(request("/"), userId, {
     token: "gho_person",
     expiresAt: undefined,
     refreshToken: undefined,
@@ -265,6 +265,20 @@ test("a GitHub user grant from the callback can submit a review", async () => {
   const history = reviewHistory()
   await review("doc", { event: "APPROVE" })
   assert.equal(history.length, 1)
+})
+
+test("connecting a GitHub account that someone else connected moves it to the new person", async () => {
+  sql.prepare("INSERT INTO user (id, name, email) VALUES (?, ?, ?)").run("second", "Second", "second@example.com")
+  const holders = () =>
+    sql
+      .prepare("SELECT user_id FROM account WHERE provider_id = 'github-app' AND account_id = '42'")
+      .all()
+      .map((row) => row.user_id)
+  await connect()
+  await connect()
+  assert.deepEqual(holders(), ["owner"])
+  await connect("second")
+  assert.deepEqual(holders(), ["second"])
 })
 
 test("a review sends the comments written since that person's last review on the pull request", async () => {

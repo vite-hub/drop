@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull } from "drizzle-orm"
+import { and, eq, inArray, isNull, ne } from "drizzle-orm"
 import { type DefaultTreeAdapterTypes, parseFragment } from "parse5"
 import { type H3Event, HTTPError } from "vite-hub/server"
 import * as v from "valibot"
@@ -270,8 +270,17 @@ export async function saveGrant(event: H3Event, userId: string, grant: ForgeUser
     updatedAt: new Date(),
   }
   const existing = await accountOf(userId)
-  if (existing) await db.update(account).set(values).where(eq(account.id, existing.id))
-  else await db.insert(account).values({ id: crypto.randomUUID(), providerId: PROVIDER, userId, ...values })
+  // A GitHub account belongs to one person, so connecting it here disconnects it from anyone else.
+  await db.batch([
+    db
+      .delete(account)
+      .where(
+        and(eq(account.providerId, PROVIDER), eq(account.accountId, values.accountId), ne(account.userId, userId)),
+      ),
+    existing
+      ? db.update(account).set(values).where(eq(account.id, existing.id))
+      : db.insert(account).values({ id: crypto.randomUUID(), providerId: PROVIDER, userId, ...values }),
+  ])
 }
 
 const connectAgain = () => new HTTPError({ status: 409, statusText: "Connect GitHub first.", data: { connect: true } })
