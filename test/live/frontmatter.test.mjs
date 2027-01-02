@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "vite-plus/test"
-import { joinFrontmatter, splitFrontmatter } from "../../shared/frontmatter.ts"
+import { frontmatterYaml, joinFrontmatter, splitFrontmatter } from "../../shared/frontmatter.ts"
 
 test("the editor gets the body; publishing puts the front matter back without the old supersedes", () => {
   const source = "---\ntitle: Plan\nsupersedes: 3f1c7a52-0000-4000-8000-000000000000\n---\n\n# Plan\n\nText.\n"
@@ -20,4 +20,18 @@ test("empty padded front matter leaves the first section and horizontal rule in 
   const { frontmatter, body } = splitFrontmatter(`--- \n--- \n\n${section}`)
   assert.equal(body, section)
   assert.equal(joinFrontmatter(frontmatter, body), section)
+})
+
+test("padded fences preserve header fields even when the first key starts with dashes", () => {
+  const yaml = "---custom: value\r\ntitle: Plan\r\n"
+  const source = `---\t\r\n${yaml}--- \n\n# Plan`
+  const { frontmatter, body } = splitFrontmatter(source)
+  assert.equal(frontmatterYaml(source), yaml)
+  assert.equal(joinFrontmatter(frontmatter, body), source)
+})
+
+test("resources are read inside padded fences", async () => {
+  const { frontmatterResources } = await import("../../server/utils/resources.ts")
+  const url = "https://example.com/plan"
+  assert.deepEqual(frontmatterResources(`---\t\nresources:\n  - ${url}\n--- \n`), [{ url }])
 })

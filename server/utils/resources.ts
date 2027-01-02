@@ -3,7 +3,7 @@ import { parseYAML } from "confbox"
 import { HTTPError } from "vite-hub/server"
 import * as v from "valibot"
 import { db } from "vite-hub/database"
-import { splitFrontmatter } from "#shared/frontmatter"
+import { frontmatterYaml } from "#shared/frontmatter"
 import { MAX_RESOURCE_TITLE, MAX_RESOURCE_URL, MAX_RESOURCES, mergeResources, resourceUrl } from "#shared/resources"
 import type { DropResource } from "#shared/types"
 import { drops } from "../databases/default/index"
@@ -53,7 +53,7 @@ export function resourceList(input: v.InferOutput<typeof ResourcesInput>): DropR
 }
 
 export function frontmatterResources(markdown: string): DropResource[] {
-  const yaml = splitFrontmatter(markdown).frontmatter.match(/^---\r?\n([\s\S]*?)\r?\n---/)?.[1]
+  const yaml = frontmatterYaml(markdown)
   if (!yaml) return []
   let data: unknown
   try {
