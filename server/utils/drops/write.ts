@@ -184,7 +184,7 @@ async function readPublishedSettings(row: DropRow) {
   if (saved) Object.assign(row, saved)
 }
 
-export async function queueBlobCleanup(keys: string[], cleanupNotBefore: number) {
+async function queueBlobCleanup(keys: string[], cleanupNotBefore: number) {
   const unique = [...new Set(keys)]
   if (!unique.length) return
   try {

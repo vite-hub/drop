@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm"
+import { and, eq, sql } from "drizzle-orm"
 import { HTTPError } from "vite-hub/server"
 import { blob } from "vite-hub/blob"
 import { db } from "vite-hub/database"
@@ -19,17 +19,9 @@ import { actionRow } from "./drop-actions"
 import { afterSave } from "./logs"
 import type { AgentMetadata } from "#shared/agent"
 import { base64, fromBase64 } from "#shared/utils/bytes"
-import { drops, dropTexts } from "../databases/default/index"
+import { blobCleanup, drops, dropTexts, dropVersions } from "../databases/default/index"
 import { reviseDecisions } from "./decisions"
-import {
-  deleteBlobKeys,
-  type DropRow,
-  escapesFolder,
-  MAX_FILE_BYTES,
-  queueBlobCleanup,
-  readText,
-  storageFailure,
-} from "./drops"
+import { deleteBlobKeys, type DropRow, escapesFolder, MAX_FILE_BYTES, readText, storageFailure } from "./drops"
 import type { Identity } from "./identity"
 import { insertCurrentText, searchableText } from "./search"
 
@@ -42,6 +34,21 @@ export async function readBoard(drop: DropRow): Promise<Board> {
     if (HTTPError.isError(error)) throw error
     throw new HTTPError({ status: 500, statusText: "This board's file can't be read.", cause: error })
   }
+}
+
+function indexBoard(drop: DropRow, key: string, board: Board) {
+  const searchText = searchableText(drop.kind, board)
+  return afterSave(
+    db.batch([
+      insertCurrentText(drop.id, key, searchText).onConflictDoUpdate({
+        target: dropTexts.dropId,
+        set: { text: searchText },
+        setWhere: sql`${dropTexts.text} is not ${searchText}`,
+      }),
+    ]),
+    "board-saved",
+    drop.id,
+  )
 }
 
 const SAVE_ATTEMPTS = 6
@@ -76,6 +83,15 @@ export async function writeBoard(
       change.who?.actorName,
       "indexRepairs" in change ? change.indexRepairs : undefined,
     )
+    if (!changed) {
+      const [current] = await db
+        .select({ updatedAt: drops.updatedAt })
+        .from(drops)
+        .where(and(eq(drops.id, drop.id), eq(drops.blobKey, stored!)))
+      if (!current) continue
+      await indexBoard(drop, stored!, board)
+      return { board, changed, updatedAt: current.updatedAt }
+    }
     const text = serializeBoard(board)
     const bytes = new TextEncoder().encode(text)
     if (bytes.byteLength > MAX_FILE_BYTES)
@@ -84,33 +100,51 @@ export async function writeBoard(
     const [error] = await blob.put(key, bytes, { contentType: BOARD_CONTENT_TYPE })
     if (error) throw storageFailure(error)
     const now = Date.now()
-    const saved = await db
+    const untouched = eq(drops.blobKey, stored!)
+    const update = db
       .update(drops)
       .set({
         blobKey: key,
         size: bytes.byteLength,
         updatedAt: now,
-        ...(changed ? { decisionsRevisedAt: reviseDecisions(now) } : {}),
+        decisionsRevisedAt: reviseDecisions(now),
       })
-      .where(and(eq(drops.id, drop.id), eq(drops.blobKey, stored!)))
+      .where(and(eq(drops.id, drop.id), untouched))
       .returning({ id: drops.id })
+    const cleanup = db
+      .insert(blobCleanup)
+      .select(sql`select ${crypto.randomUUID()}, ${stored}, ${now + 60_000}
+        from ${drops} where ${drops.id} = ${drop.id} and ${untouched}`)
+      .onConflictDoNothing()
+    let saved
+    try {
+      saved = change.who
+        ? (await db.batch([actionRow(drop, change.who, "board", agent, now, untouched), cleanup, update]))[2]
+        : (await db.batch([cleanup, update]))[1]
+    } catch (saveError) {
+      await afterSave(
+        db
+          .insert(blobCleanup)
+          .select(sql`
+          select ${crypto.randomUUID()}, ${key}, ${now + 60_000}
+          where not exists (select 1 from ${drops} where ${drops.blobKey} = ${key})
+            and not exists (select 1 from ${dropVersions} where ${dropVersions.blobKey} = ${key})
+        `)
+          .onConflictDoNothing(),
+        "board-cleanup",
+        drop.id,
+      )
+      saved = await db
+        .select({ id: drops.id })
+        .from(drops)
+        .where(and(eq(drops.id, drop.id), eq(drops.blobKey, key)))
+      if (!saved.length) throw saveError
+    }
     if (!saved.length) {
       await deleteBlobKeys([key])
       continue
     }
-    await queueBlobCleanup([stored!], now + 60_000)
-    const searchText = searchableText(drop.kind, board)
-    await afterSave(
-      db.batch([
-        insertCurrentText(drop.id, key, searchText).onConflictDoUpdate({
-          target: dropTexts.dropId,
-          set: { text: searchText },
-        }),
-        ...(changed && change.who ? [actionRow(drop, change.who, "board", agent, now)] : []),
-      ]),
-      "board-saved",
-      drop.id,
-    )
+    await indexBoard(drop, key, board)
     return { board, changed, updatedAt: now }
   }
   throw new HTTPError({ status: 409, statusText: "Other people are saving this board. Try again." })

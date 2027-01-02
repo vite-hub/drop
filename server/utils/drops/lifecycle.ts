@@ -11,11 +11,14 @@ import { expiryPolicy, inTrash } from "../expiry"
 import type { Identity } from "../identity"
 import { logAudit } from "../logs"
 import type { DropRow } from "./types"
+import type { Save } from "../drop-actions"
 import { drainBlobCleanup, deleteBlobKeys } from "./write"
 
-export async function trashDrop(row: DropRow, now = Date.now()) {
-  await db.update(drops).set({ trashedAt: now, trashReason: "deleted" }).where(eq(drops.id, row.id))
-}
+export const trashDrop = (row: DropRow, now = Date.now()) =>
+  db
+    .update(drops)
+    .set({ trashedAt: now, trashReason: "deleted" })
+    .where(and(eq(drops.id, row.id), isNull(drops.trashedAt)))
 
 const ROLE_TAKEN = {
   "notes-folder": "You already have a Browser notes folder. Move it to the Trash first, then restore this one.",
@@ -35,10 +38,23 @@ async function roleTaken(row: DropRow) {
   return Boolean(other)
 }
 
-export async function restoreDrop(row: DropRow, now = Date.now()) {
+export async function restoreDrop(row: DropRow, now = Date.now(), save?: Save) {
   if (row.role && row.role !== "agent-image" && (await roleTaken(row)))
     throw new HTTPError({ status: 409, statusText: ROLE_TAKEN[row.role] })
-  await db.update(drops).set({ trashedAt: null, trashReason: null, lastAccessedAt: now }).where(eq(drops.id, row.id))
+  const update = db.update(drops).set({ trashedAt: null, trashReason: null, lastAccessedAt: now })
+  if (!save) {
+    await update.where(eq(drops.id, row.id))
+    return
+  }
+  const stored = row.raw ?? row
+  const unchanged =
+    stored.trashedAt !== null
+      ? eq(drops.trashedAt, stored.trashedAt)
+      : and(
+          or(isNull(drops.trashedAt), eq(drops.trashReason, "expired")),
+          sql`${drops.lastAccessedAt} is ${stored.lastAccessedAt}`,
+        )!
+  await save(unchanged, update.where(and(eq(drops.id, row.id), unchanged)))
 }
 
 const DELETE_BATCH = 50

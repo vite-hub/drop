@@ -1,4 +1,4 @@
-import { and, eq, isNull } from "drizzle-orm"
+import { and, eq, isNull, sql } from "drizzle-orm"
 import { parseYAML } from "confbox"
 import { HTTPError } from "vite-hub/server"
 import * as v from "valibot"
@@ -85,12 +85,14 @@ export function addedResources(row: Pick<DropRow, "resources"> | null, list: Dro
   return next
 }
 
-export async function saveResources(row: Pick<DropRow, "id">, list: DropResource[]) {
-  await db
+export const resourcesDiffer = (list: DropResource[]) =>
+  sql`${drops.resources} is not ${list.length ? sql.param(list, drops.resources) : null}`
+
+export const saveResources = (row: Pick<DropRow, "id">, list: DropResource[]) =>
+  db
     .update(drops)
     .set({ resources: list.length ? list : null })
     .where(eq(drops.id, row.id))
-}
 
 export async function appendResources(
   id: string,

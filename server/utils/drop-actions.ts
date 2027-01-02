@@ -1,9 +1,10 @@
-import { desc, eq } from "drizzle-orm"
+import { and, desc, eq, or, sql, type SQL } from "drizzle-orm"
+import type { BatchItem } from "drizzle-orm/batch"
 import { db } from "vite-hub/database"
 import { defineActions } from "whoacted"
 import type { AgentMetadata } from "#shared/agent"
 import { actionLabels, type DropAction } from "#shared/types"
-import { dropActions, user } from "../databases/default/index"
+import { dropActions, drops, user } from "../databases/default/index"
 import { actorOf, agentOf } from "./comments"
 import type { DropRow } from "./drops/types"
 import type { Identity } from "./identity"
@@ -14,12 +15,42 @@ const actions = defineActions(actionLabels)
 export const recordAction = (...action: Parameters<typeof actionRow>) =>
   afterSave(actionRow(...action), "record-action", action[0].id)
 
+type Writes = [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]]
+export type Save = (changes: SQL, ...writes: Writes) => Promise<void>
+export const inBatch: Save = async (_changes, ...writes) => {
+  await db.batch(writes)
+}
+
+export function actionRecorder(drop: Pick<DropRow, "id" | "version">, who: Identity, declared?: AgentMetadata) {
+  const conditions: SQL[] = []
+  const pending: BatchItem<"sqlite">[] = []
+  const save: Save = async (changes, ...writes) => {
+    conditions.push(changes)
+    pending.push(...writes)
+  }
+  async function commit(kind: DropAction["kind"], resources?: { changes: SQL; write: BatchItem<"sqlite"> }) {
+    const changed = or(...conditions)
+    if (!changed && !resources) return
+    const now = Date.now()
+    const lines = changed ? [actionRow(drop, who, kind, declared, now, changed)] : []
+    if (resources) {
+      const onlyLinks = changed ? and(resources.changes, sql`not (${changed})`) : resources.changes
+      lines.push(actionRow(drop, who, "resources", declared, now, onlyLinks))
+      pending.push(resources.write)
+    }
+    const [first, ...rest] = lines
+    await db.batch([first!, ...rest, ...pending])
+  }
+  return { save, commit }
+}
+
 export function actionRow(
   drop: Pick<DropRow, "id" | "version">,
   who: Identity,
   kind: DropAction["kind"],
   declared?: AgentMetadata,
   at = Date.now(),
+  when?: SQL,
 ) {
   const event = actions[kind]({
     principal: { id: who.userId },
@@ -27,14 +58,11 @@ export function actionRow(
     at,
     ...(who.actorKind === "agent" && { client: who.actorName, agent: declared ?? {} }),
   })
-  return db.insert(dropActions).values({
-    dropId: event.subject,
-    version: drop.version,
-    kind: event.action,
-    userId: event.principal.id,
-    agent: agentOf(actorOf(who, declared), declared?.session?.thread),
-    at: event.at,
-  })
+  const agent = agentOf(actorOf(who, declared), declared?.session?.thread)
+  return db.insert(dropActions).select(
+    sql`select null, ${drops.id}, ${event.principal.id}, ${when ? drops.version : drop.version}, ${event.action},
+      ${agent && sql.param(agent, dropActions.agent)}, ${event.at} from ${drops} where ${and(eq(drops.id, drop.id), when)}`,
+  )
 }
 
 export async function recentActions(id: string, reader: string): Promise<DropAction[]> {

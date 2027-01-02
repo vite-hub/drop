@@ -1,9 +1,11 @@
-import { eq, sql } from "drizzle-orm"
+import { eq, is, isNull, or, SQL, sql } from "drizzle-orm"
 import { type H3Event, HTTPError } from "vite-hub/server"
 import type * as v from "valibot"
 import { db } from "vite-hub/database"
 import { agentMetadata } from "#shared/agent"
-import { recordAction } from "./drop-actions"
+import { actionRecorder } from "./drop-actions"
+import { resourcesDiffer, saveResources } from "./resources"
+import type { DropResource } from "#shared/types"
 import type { DropPatchSchema } from "#shared/schemas"
 import { isPublic, type Share } from "#shared/share"
 import { slugify } from "#shared/links"
@@ -42,7 +44,13 @@ export function requireMetadataChange(found: DropRow, body: Pick<DropChange, "fo
     throw new HTTPError({ status: 400, statusText: "Browser notes cannot be moved to another folder." })
 }
 
-export async function updateDrop(found: DropRow, who: Identity, { agent, ...body }: DropChange, event?: H3Event) {
+export async function updateDrop(
+  found: DropRow,
+  who: Identity,
+  { agent, ...body }: DropChange,
+  event?: H3Event,
+  links?: DropResource[],
+) {
   const can = permissions(found, who)
   const onlyTrash = body.trashed === true && Object.keys(body).length === 1
   const restoreOwnTrash = body.trashed === false && Object.keys(body).length === 1 && found.raw?.trashedAt != null
@@ -129,52 +137,76 @@ export async function updateDrop(found: DropRow, who: Identity, { agent, ...body
         ? { slug: await uniqueSlug(moved.parentId, slugify(body.title), own.id), followsTitle: true }
         : {}
   const change = { ...share, ...life, ...slug, ...title }
+  const fields = Object.keys(body)
+  const only = fields.length === 1 && body.trashed !== undefined
+  const action = only ? (body.trashed ? "trash" : "restore") : "update"
+  const { save, commit } = actionRecorder(found, who, agentMetadata(agent))
   let drop = found
   if (restoring) {
-    await restoreDrop(drop, now)
+    await restoreDrop(drop, now, save)
     drop = { ...drop, trashedAt: null, trashReason: null, lastAccessedAt: now, expired: false }
   }
   if (body.folder !== undefined) {
-    await moveNode(drop, target)
-    drop = (await findDrop(drop.id, event)) ?? drop
+    await moveNode(drop, target, save)
   }
   if (place || order) {
-    await place?.(drop.id)
-    await order?.()
-    drop = (await findDrop(drop.id, event)) ?? drop
+    await place?.(drop.id, save)
+    await order?.(save)
   }
   if (Object.keys(change).length) {
-    const [saved] = await db
-      .update(drops)
-      .set({
-        ...change,
-        ...(slug.followsTitle ? derivedLink(slug.slug) : {}),
-        ...(title.siteUrl !== undefined
-          ? {
-              decisionsRevisedAt: sql`case when ${drops.siteUrl} is not ${title.siteUrl} then ${reviseDecisions(now)} else ${drops.decisionsRevisedAt} end`,
-            }
-          : {}),
-      })
-      .where(eq(drops.id, drop.id))
-      .returning({ slug: drops.slug, followsTitle: drops.followsTitle })
-    if (saved && slug.followsTitle) Object.assign(change, saved)
+    const set = { ...change, ...(slug.followsTitle ? derivedLink(slug.slug) : {}) }
+    const differs = Object.entries(set).map(([key, value]) => {
+      // SAFETY: Object.entries gives set's own keys, each a column it writes.
+      const column = drops[key as keyof typeof set]
+      return sql`${column} is not ${is(value, SQL) ? value : sql.param(value, column)}`
+    })
+    await save(
+      or(...differs)!,
+      db
+        .update(drops)
+        .set({
+          ...set,
+          ...(title.siteUrl !== undefined
+            ? {
+                decisionsRevisedAt: sql`case when ${drops.siteUrl} is not ${title.siteUrl} then ${reviseDecisions(now)} else ${drops.decisionsRevisedAt} end`,
+              }
+            : {}),
+        })
+        .where(eq(drops.id, drop.id)),
+    )
   }
   const renewed = body.renew || body.lifetime ? { lastAccessedAt: now } : {}
-  if (renewed.lastAccessedAt) await renewDrop(rootOf(drop), now)
-  if (body.trashed === true && !drop.expired) await trashDrop(drop, now)
+  if (renewed.lastAccessedAt) {
+    const root = rootOf(moved)
+    const differs = sql`${drops.lastAccessedAt} is not ${now}`
+    await save(
+      sql`exists (select 1 from ${drops} where ${drops.id} = ${root.id} and ${differs})`,
+      renewDrop(root, now, differs),
+    )
+  }
+  if (body.trashed === true && !drop.expired) await save(isNull(drops.trashedAt), trashDrop(drop, now))
+  await commit(action, links ? { changes: resourcesDiffer(links), write: saveResources(drop, links) } : undefined)
   const trashed =
     body.trashed === true
       ? { trashedAt: drop.trashedAt ?? now, trashReason: drop.trashReason ?? ("deleted" as const), expired: true }
       : {}
-  if (stored.share !== own.share || (drop.parentId && Object.keys(share).length))
+  if (restoring) {
+    const restored = await findDrop(drop.id, event)
+    if (!restored || restored.expired)
+      throw new HTTPError({ status: 409, statusText: "This drop changed during restore. Reload and try again." })
+    drop = restored
+  } else if (
+    body.folder !== undefined ||
+    place ||
+    order ||
+    slug.followsTitle ||
+    stored.share !== own.share ||
+    (drop.parentId && Object.keys(share).length)
+  )
     drop = (await findDrop(drop.id, event)) ?? drop
   else drop = { ...drop, ...change, raw: { ...(drop.raw ?? drop), ...change } }
   if (drop.kind === "folder") await notifyQueues(event, drop.id)
   else await notifyQueues(event, found.parentId, drop.parentId)
-  const fields = Object.keys(body)
-  const only = fields.length === 1 && body.trashed !== undefined
-  const action = only ? (body.trashed ? "trash" : "restore") : "update"
-  if (fields.length) await recordAction(drop, who, action, agentMetadata(agent), now)
   logDrop(event, drop, { change: action, fields })
   const updated = { ...drop, ...title, ...renewed, ...trashed }
   const summary = { ...toSummary(updated, undefined, days), ...(await noteDomain(updated)) }

@@ -76,15 +76,25 @@ test("two people saving a board at the same moment both keep their change", asyn
   assert.equal(queued.length, 2)
 })
 
+/** Runs `instead` in place of the next batch that writes search text. A save's other batches run as they are. */
+function onSearchBatch(instead) {
+  const batch = state.db.batch.bind(state.db)
+  let seen = false
+  return vi.spyOn(state.db, "batch").mockImplementation(async (queries) => {
+    if (seen || !queries.some((query) => query.toSQL().sql.includes("drop_texts"))) return batch(queries)
+    seen = true
+    return instead(() => batch(queries))
+  })
+}
+
 test("a delayed search update cannot overwrite a newer board", async () => {
   const drop = await createBoard()
-  const batch = state.db.batch.bind(state.db)
-  const spy = vi.spyOn(state.db, "batch").mockImplementationOnce(async (queries) => {
+  const spy = onSearchBatch(async (write) => {
     await writeBoard(await findDrop(drop.id), {
       who: owner,
       edit: { add: [{ type: "note", id: "ben", text: "ben" }] },
     })
-    return batch(queries)
+    return write()
   })
   try {
     await writeBoard(drop, { who: owner, edit: { add: [{ type: "note", id: "ana", text: "ana" }] } })
@@ -96,7 +106,9 @@ test("a delayed search update cannot overwrite a newer board", async () => {
 
 test("a failed search batch still answers with the saved board and queues the replaced one for cleanup", async () => {
   const drop = await createBoard()
-  const spy = vi.spyOn(state.db, "batch").mockRejectedValueOnce(new Error("index failed"))
+  const spy = onSearchBatch(async () => {
+    throw new Error("index failed")
+  })
   try {
     const saved = await writeBoard(drop, { who: owner, edit: { add: [{ type: "note", id: "ana", text: "ana" }] } })
     assert.ok(saved.changed)

@@ -308,7 +308,7 @@ function labelFor(container: BoardElement, text: string, box: { x: number; y: nu
 
 const isFrame = (element: BoardElement) => element.type === "frame" || element.type === "magicframe"
 
-function textOf(liveById: Map<string, BoardElement>, item: BoardElement) {
+function textOf(liveById: Pick<Map<string, BoardElement>, "get">, item: BoardElement) {
   if (isFrame(item)) return item.name ?? ""
   if (item.type === "text") return item.originalText ?? item.text ?? ""
   const bound = item.boundElements?.find((each) => each.type === "text")
@@ -537,6 +537,12 @@ export function boardChanges(board: Board, edit: BoardEdit, author: string) {
           : { strokeColor: palette.stroke },
       )
     }
+    const previousText = textOf({ get: current }, item)
+    const words = changeTo.text ?? previousText
+    const unchanged = () =>
+      words === previousText &&
+      Object.entries(fields).every(([key, value]) => key === "customData" || item[key] === value)
+    if (unchanged() && !["arrow", "line", "freedraw"].includes(item.type)) continue
     if (changeTo.text !== undefined) {
       if (isFrame(item)) fields.name = changeTo.text
       else if (item.type === "text")
@@ -548,7 +554,6 @@ export function boardChanges(board: Board, edit: BoardEdit, author: string) {
       else if (item.type === "arrow" || item.type === "line" || item.type === "freedraw")
         fail(`"${changeTo.id}" is a ${item.type}, which holds no text.`)
     }
-    const words = changeTo.text ?? textOf(liveById, item)
     if ((item.type === "rectangle" || item.type === "ellipse" || item.type === "diamond") && words) {
       const w = fields.width ?? item.width
       const minimum = kind === "note" ? NOTE : (changeTo.h ?? item.height)
@@ -557,11 +562,12 @@ export function boardChanges(board: Board, edit: BoardEdit, author: string) {
     }
     if (item.type === "text" && (changeTo.text !== undefined || changeTo.w !== undefined) && changeTo.h === undefined)
       fields.height = textHeight(words, fields.width ?? item.width)
+    if (unchanged()) continue
     change(item.id, fields)
     const now = current(item.id)!
     if (!isFrame(item) && item.type !== "text" && item.type !== "arrow") {
       const bound = item.boundElements?.find((b) => b.type === "text")?.id
-      if (words) {
+      if (words || (bound && changeTo.text === "")) {
         const fresh = labelFor(now, words, boxOf(now))
         const old = bound ? current(bound) : undefined
         const { width, height, text, originalText } = fresh
