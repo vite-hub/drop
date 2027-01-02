@@ -96,7 +96,8 @@ export function mcpEvents(subscribe: Subscribe): ExtensionPlugin {
           const { who, keyHash } = subscriber
           const page = await mentionPage(who.userId, keyHash, { cursor, limit })
           const { events, truncated } = await wakingEvents(event, who, keyHash, page.rows, since)
-          await startListening(event, who.userId, keyHash)
+          const listing = cursor === 0
+          if (!listing) await startListening(event, who.userId, keyHash)
           return {
             events: events.map(occurrence),
             cursor: String(page.cursor),

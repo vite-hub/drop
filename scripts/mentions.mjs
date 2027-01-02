@@ -597,8 +597,11 @@ async function autostart({ args, service, out }) {
 async function disconnect({ args, env, store, service, out }) {
   const session = args[0] ?? currentSession(env)[1]
   if (args.length > 1 || !UUID.test(session)) throw new UsageError("Usage: drop-mentions disconnect [<session-id>]")
-  const connected = Boolean(store.get(session))
-  await withLock(`${store.file(session)}.connect.lock`, () => store.remove(session))
+  const connected = await withLock(`${store.file(session)}.connect.lock`, async () => {
+    const found = Boolean(store.get(session))
+    await store.remove(session)
+    return found
+  })
   if (connected) out(`Disconnected ${session}.`)
   let removed
   try {

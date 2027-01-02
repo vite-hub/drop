@@ -132,6 +132,14 @@ test("a null cursor starts now, and a reply then arrives once with only its deli
   assert.ok(after.nextPollMs > 0)
 })
 
+test("reading every pending reply from the start doesn't mark the session as listening", async () => {
+  const until = () => sql.prepare("SELECT until FROM agent_listening").get()?.until
+  await poll("0")
+  assert.equal(until(), undefined)
+  await poll(null)
+  assert.ok(until() > Date.now())
+})
+
 test("a poll checks only the deliveries on its page even when older replies are pending", async () => {
   await start()
   await answer("Still pending")
