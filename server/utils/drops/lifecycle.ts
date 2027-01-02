@@ -42,8 +42,6 @@ export async function restoreDrop(row: DropRow, now = Date.now(), save?: Save) {
   if (row.role && row.role !== "agent-image" && (await roleTaken(row)))
     throw new HTTPError({ status: 409, statusText: ROLE_TAKEN[row.role] })
   const update = db.update(drops).set({ trashedAt: null, trashReason: null, lastAccessedAt: now })
-  // Direct callers can reuse the row they passed to trashDrop. Only a
-  // recorded restore needs to match the snapshot that justified its action.
   if (!save) {
     await update.where(eq(drops.id, row.id))
     return

@@ -539,7 +539,6 @@ export function boardChanges(board: Board, edit: BoardEdit, author: string) {
     }
     const previousText = textOf({ get: current }, item)
     const words = changeTo.text ?? previousText
-    // Browser wrapping and measured heights are not part of a logical text edit.
     const unchanged = () =>
       words === previousText &&
       Object.entries(fields).every(([key, value]) => key === "customData" || item[key] === value)
@@ -563,7 +562,6 @@ export function boardChanges(board: Board, edit: BoardEdit, author: string) {
     }
     if (item.type === "text" && (changeTo.text !== undefined || changeTo.w !== undefined) && changeTo.h === undefined)
       fields.height = textHeight(words, fields.width ?? item.width)
-    // A requested height may already have been expanded to fit its label.
     if (unchanged()) continue
     change(item.id, fields)
     const now = current(item.id)!

@@ -214,8 +214,6 @@ const siblingsOf = (folderId: string) =>
 async function writePlaces(folderId: string, places: Map<string, number>, save: Save) {
   if (!places.size) return
   const ranks = JSON.stringify(Object.fromEntries(places))
-  // A retry can assign fresh timestamps without moving anything. Compare the
-  // visible order inside the batch, after any concurrent placement has landed.
   const reordered = sql`exists (
     select 1 from (
       select row_number() over (order by child.placed_at desc, child.id) as previous,

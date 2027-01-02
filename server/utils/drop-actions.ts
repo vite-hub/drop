@@ -34,7 +34,6 @@ export function actionRecorder(drop: Pick<DropRow, "id" | "version">, who: Ident
     const now = Date.now()
     const lines = changed ? [actionRow(drop, who, kind, declared, now, changed)] : []
     if (resources) {
-      // Only label the request as a resource edit when nothing else changed.
       const onlyLinks = changed ? and(resources.changes, sql`not (${changed})`) : resources.changes
       lines.push(actionRow(drop, who, "resources", declared, now, onlyLinks))
       pending.push(resources.write)

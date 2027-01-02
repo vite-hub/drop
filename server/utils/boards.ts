@@ -109,8 +109,6 @@ export async function writeBoard(
         ? (await db.batch([actionRow(drop, change.who, "board", agent, now, untouched), update]))[1]
         : await update
     } catch (saveError) {
-      // The response can fail after commit. Check ownership on the writer
-      // before scheduling deletion, so a lost response never deletes the live board.
       await afterSave(
         db
           .insert(blobCleanup)
@@ -123,7 +121,6 @@ export async function writeBoard(
         "board-cleanup",
         drop.id,
       )
-      // A confirmed commit still needs the normal indexing and cleanup below.
       saved = await db
         .select({ id: drops.id })
         .from(drops)
