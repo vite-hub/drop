@@ -428,10 +428,11 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
       const button = block.querySelector(":scope > .drop-draft-actions > .drop-draft-thread");
       if (!button) continue;
       const count = threads.reduce((sum, m) => sum + 1 + (m.replies || 0), 0), unread = threads.some((m) => m.unread);
-      const label = count ? "Open the thread, " + count + (count === 1 ? " message" : " messages") + (unread ? ", new replies" : "") : "Start a thread";
+      const title = threads.length > 1 ? "Choose from " + threads.length + " threads" : count ? "Open the thread" : "Start a thread";
+      const label = title + (count ? ", " + count + (count === 1 ? " message" : " messages") : "") + (unread ? ", new replies" : "");
       if (button.getAttribute("aria-label") === label) continue;
       button.setAttribute("aria-label", label);
-      button.title = count ? "Open the thread" : "Start a thread";
+      button.title = title;
       if (count) button.dataset.count = String(count); else delete button.dataset.count;
       button.querySelector("i")?.remove();
       if (unread) button.appendChild(document.createElement("i"));
@@ -1321,10 +1322,25 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     if (!block) return;
     e.preventDefault();
     e.stopPropagation();
-    const threads = draftThreads.get(block) || [], thread = threads.find((m) => m.unread) || threads.at(-1);
+    const threads = draftThreads.get(block) || [];
     const at = button.getBoundingClientRect(), r = block.getBoundingClientRect();
-    if (thread) post({ type: "marker", id: thread.id, clientX: at.right, clientY: at.top });
-    else finishArea(r.left, r.top, r.right, r.bottom, true);
+    const openThread = (thread) => post({ type: "marker", id: thread.id, clientX: at.right, clientY: at.top });
+    if (!threads.length) return finishArea(r.left, r.top, r.right, r.bottom, true);
+    if (threads.length === 1) return openThread(threads[0]);
+    const choices = document.createElement("div");
+    choices.popover = "auto";
+    choices.className = "drop-draft-threads";
+    choices.dataset.dropAdded = "";
+    for (const thread of threads) {
+      const row = document.createElement("button");
+      row.type = "button";
+      row.textContent = (thread.unread ? "Unread · " : "") + "#" + thread.n + (thread.body ? " " + thread.body : "");
+      row.onclick = () => { choices.hidePopover(); openThread(thread); };
+      choices.appendChild(row);
+    }
+    choices.addEventListener("toggle", (event) => { if (event.newState === "closed") choices.remove(); });
+    document.body.appendChild(choices);
+    choices.showPopover({ source: button });
   });
   // Promote and Discard, for people who can change the doc: Drop turns them on and publishes the change.
   document.addEventListener("click", (e) => {

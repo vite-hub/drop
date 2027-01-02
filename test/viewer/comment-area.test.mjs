@@ -764,3 +764,12 @@ test("an image selection without a screenshot starts an anchored comment", () =>
   assert.equal(state.popover.value.pending.selector, "#photo")
   assert.equal(state.popover.value.pending.ow, area.ow)
 })
+
+test("a zoomed frame image without a screenshot starts its own anchored comment", () => {
+  const state = viewer()
+  state.reviewOpen.value = true
+  state.receive({ ...area, kind: "image", selector: "#photo", imageKey: "photo" }, frame)
+  assert.equal(state.popover.value.start, true)
+  assert.equal(state.popover.value.pending.imageKey, "photo")
+  assert.equal(state.popover.value.pending.ow, area.ow)
+})

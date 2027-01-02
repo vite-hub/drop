@@ -201,6 +201,25 @@ test("the thread button on a Human only block starts a thread about it, then ope
   await page.evaluate(() => window.toFrame({ type: "focus", id: "about", open: true }))
   assert.equal((await nextPost("marker", 1)).focused, true)
   assert.equal((await posted("area")).length, 1)
+
+  await page.evaluate(({ selector, label, ox, oy, ow, oh }) => {
+    const anchor = { kind: "area", selector, label, ox, oy, ow, oh }
+    window.toFrame({
+      type: "markers",
+      markers: [
+        { ...anchor, id: "about", n: 1 },
+        { ...anchor, id: "another", n: 2 },
+      ],
+      on: true,
+      scroll: null,
+    })
+  }, area)
+  for (const [index, id] of ["about", "another"].entries()) {
+    await block.getByRole("button", { name: "Choose from 2 threads" }).click()
+    const before = (await posted("marker")).length
+    await frame.getByRole("button", { name: "#" + (index + 1), exact: true }).click()
+    assert.equal((await nextPost("marker", before)).id, id)
+  }
   await page.close()
 })
 

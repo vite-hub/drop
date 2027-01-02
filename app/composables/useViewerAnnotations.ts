@@ -409,7 +409,7 @@ export function useViewerAnnotations(options: {
           x: x(message.rect.left),
           y: y(message.rect.bottom),
           ...(shot === undefined ? {} : { shot, frameShot: true }),
-          ...(message.start ? { start: true } : {}),
+          ...(message.start || (kind === "image" && shot === undefined) ? { start: true } : {}),
         }
       }
     }
