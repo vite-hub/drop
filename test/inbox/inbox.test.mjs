@@ -599,6 +599,7 @@ test("Done moves a sent message without a reply to my Done list and leaves the r
     assert.equal((await finish(ada, [item.id])).status, 200)
     assert.deepEqual(await ids(), [])
     assert.ok((await ids("done")).includes(item.id))
+    assert.equal((await feed(ada, "done")).find((entry) => entry.id === item.id)?.done, true)
     assert.equal((await conversation(ada, sent.conversationId)).body.items[0].done, true)
     assert.deepEqual(await feed(bob), bobsInbox)
 

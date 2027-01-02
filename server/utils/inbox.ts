@@ -523,6 +523,7 @@ export async function listInbox(
       Boolean(row.drop_id && known.get(row.drop_id)?.ancestors?.some((node) => node.id === folderId))
     for (const row of rows) {
       const item = !folderId || inFolder(row) ? toItem(row, known, who, now, sites) : null
+      if (item && view === "done") item.done = true
       if (item) items.push(item)
       if (item && row.session) sessions.set(item, row.session)
       if (items.length > INBOX_PAGE) break
