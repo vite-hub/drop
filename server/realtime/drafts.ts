@@ -47,7 +47,6 @@ export default defineRealtime({
       const source = await readText(drop.blobKey)
       const { [FRONTMATTER_FIELD]: pasted, ...kept } = fields ?? {}
       const { frontmatter } = splitFrontmatter(typeof pasted === "string" ? pasted : source)
-      // Once saved, the pasted front matter leaves the room, so it can't undo a later change to the document's.
       const stored = pasted === undefined ? {} : { stored: { body, fields: kept } }
       const content = joinFrontmatter(frontmatter, body)
       if (content === source) {
