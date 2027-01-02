@@ -14,7 +14,6 @@ export interface Grant {
   publishOnly?: true
 }
 
-/** Writes a title-derived link only while the stored one still follows the title, so a link chosen meanwhile stays. */
 export function derivedLink(slug: string | null) {
   const follows = sql`(${drops.followsTitle} OR ${drops.slug} IS NULL)`
   return {
