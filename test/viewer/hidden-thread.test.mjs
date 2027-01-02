@@ -68,7 +68,7 @@ const build = new Function(
     if (!frameShortcut(message.key, message.tool)) pressed(message.key, message.tool)
   }
   const finishTyping = async () => true, chatPick = computed(() => popover.value?.type === "new")
-  const annotationsEnabled = ref(true), chatAvailable = ref(true), chatRef = ref(null)
+  const annotationsEnabled = ref(true), chatAvailable = ref(true)
   const showChat = () => showPanel("chat")
   ${source.match(/const selectionBarShown = computed\([\s\S]*?\n\)/)[0]}
   ${source.match(/async function commentOnPage\(\) \{[\s\S]*?\n\}/)[0]}

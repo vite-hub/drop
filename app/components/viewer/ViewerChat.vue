@@ -791,6 +791,7 @@ defineExpose({
         :key="id"
         :ref="(held) => holdComposer(id, held)"
         :thread-id="id"
+        :thread-missing="!byId.has(id)"
         :deliver="sendInThread(id)"
         label="Reply in the thread"
         placeholder="Reply in the thread…"
