@@ -340,6 +340,10 @@ async function show(id: string) {
   flashed.value = id
   endFlash.start()
 }
+function browseQuote(id: string) {
+  readOnScroll()
+  void show(id)
+}
 async function open(index: number, option?: number, reply?: string) {
   const decision = props.decisions[index]
   if (!decision) return
@@ -485,7 +489,13 @@ defineExpose({
       :data-view="view.id ?? ''"
     >
       <MessageScroller class="min-h-0 flex-1">
-        <ViewerChatScroll ref="scrolls">
+        <ViewerChatScroll
+          ref="scrolls"
+          @pointerdown.self="readOnScroll"
+          @wheel.passive="readOnScroll"
+          @touchmove.passive="readOnScroll"
+          @keydown.self.up.down.page-up.page-down.home.end="readOnScroll"
+        >
           <MessageScrollerContent
             :aria-label="view.id ? 'Thread' : 'Chat'"
             class="gap-0! overflow-x-clip px-3 pb-4"
@@ -614,7 +624,7 @@ defineExpose({
                           :changes="message.ref.comment.changes"
                         />
                       </button>
-                      <ViewerChatQuote v-if="quote" class="quoted" :item="quote" jumps @click="show(quote.id)" />
+                      <ViewerChatQuote v-if="quote" class="quoted" :item="quote" jumps @click="browseQuote(quote.id)" />
                       <ViewerChatEdit
                         v-if="message.edit && editing === item.id && answerIndex(message) !== undefined"
                         :busy="busy"
@@ -719,7 +729,7 @@ defineExpose({
             </MessageScrollerItem>
           </MessageScrollerContent>
         </ViewerChatScroll>
-        <MessageScrollerButton aria-label="Scroll to the newest message">
+        <MessageScrollerButton aria-label="Scroll to the newest message" @click="readOnScroll">
           <Icon name="i-mingcute-down-line" />
         </MessageScrollerButton>
       </MessageScroller>

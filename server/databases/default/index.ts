@@ -3,9 +3,7 @@ import { commentsSchema } from "vite-hub/comments/database"
 import type { DropAction, DropChoice } from "../../../shared/types.ts"
 import { sql } from "drizzle-orm"
 import { index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core"
-import { dropAgentSessions } from "./agent-feed"
-import { agentDeliveries, agentEvents, agentPublications, agentTargets } from "./agent-mentions"
-import { oldPushKeys, oldPushSubscriptions } from "./push"
+import { agentDeliveries, agentEvents, agentListening, agentPublications, agentTargets } from "./agent-mentions"
 import { quotaReservations } from "./quotas"
 import { abuseReports } from "./trust"
 import { skillSettings } from "./skills"
@@ -262,8 +260,6 @@ export const inboxMessages = sqliteTable(
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
     kind: text("kind", { enum: ["message", "share", "review"] }).notNull(),
-    accessRole: text("access_role"),
-    accessState: text("access_state"),
     subject: text("subject").notNull(),
     body: text("body").notNull(),
     dropId: text("drop_id").references(() => drops.id, { onDelete: "set null" }),
@@ -513,7 +509,6 @@ export const rateLimit = sqliteTable("rate_limit", {
 })
 
 export {
-  dropAgentSessions,
   commentFieldSchemas,
   activityCursor,
   webhookAudit,
@@ -552,8 +547,6 @@ export {
   oauthConsent,
   oauthRefreshToken,
   oauthResource,
-  oldPushKeys,
-  oldPushSubscriptions,
 }
 
 export default defineDatabase({
@@ -562,7 +555,7 @@ export default defineDatabase({
     agentPublications,
     agentDeliveries,
     agentEvents,
-    dropAgentSessions,
+    agentListening,
     appUploads,
     quotaReservations,
     abuseReports,
@@ -620,8 +613,6 @@ export default defineDatabase({
     oauthRefreshToken,
     oauthResource,
     organization,
-    oldPushKeys,
-    oldPushSubscriptions,
     rateLimit,
     session,
     subscription,

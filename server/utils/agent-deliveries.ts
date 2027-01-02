@@ -11,7 +11,7 @@ import { findDrops, permissions, privateNote } from "./drops"
 import type { Identity } from "./identity"
 import { isTeamDrop, onTeam, teamsOfPeople } from "./teams"
 
-const LEASE = 15 * 60_000
+export const LEASE = 15 * 60_000
 const conflict = () =>
   new HTTPError({ status: 409, message: "This delivery has changed. List pending mentions again." })
 

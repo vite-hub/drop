@@ -51,7 +51,9 @@ test("opening a pin or linked reply in Chat leaves hidden replies unread", async
     })
     const show = vi.fn((target) => view.markSeen([target === "pin" ? "root" : target]))
     view.chatRef.value.show = show
+    view.activityScope.value = ["pin"]
     await view.showMessage("pin", "reply")
+    assert.equal(view.activityScope.value, null)
     assert.deepEqual(show.mock.calls, [["reply"]])
     assert.deepEqual(fetch.mock.calls[0][1].body.messages, ["reply"])
     assert.equal(fetch.mock.calls.filter(([, options]) => options.method === "PUT").length, 1)

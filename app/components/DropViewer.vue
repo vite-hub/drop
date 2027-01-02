@@ -976,6 +976,7 @@ watch(
   },
 )
 async function showMessage(thread: string, target = thread) {
+  activityScope.value = null
   await showChat(false)
   const chat = chatRef.value
   if (!chat || !chatShown.value) return
@@ -5524,6 +5525,7 @@ watch(
               :key="me.id"
               :user-id="me.id"
               :drop-id="drop.id"
+              :version="drop.version"
               :activity="activity"
             />
           </template>
