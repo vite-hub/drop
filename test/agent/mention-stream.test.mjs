@@ -229,11 +229,13 @@ test("disconnecting mid-replay stops before the next page and leaves the remaini
     queries.length = 0
     controller.abort()
     await vi.advanceTimersByTimeAsync(60_000)
-    assert.equal(queries.length, 0)
     let buffered = 0
     while (await live.read()) buffered++
     assert.ok(buffered < 90, "the disconnected stream finished replaying the page")
-    assert.equal(queries.length, 0)
+    assert.deepEqual(
+      queries.map(({ query }) => query.startsWith('delete from "agent_listening"')),
+      [true],
+    )
     await live.close()
 
     // Replay needs no timers. Wait for the push transport's async session hash and
@@ -296,6 +298,28 @@ test("maxAgeMs and a lost cursor report the gap on active and carry on from a us
   sql.exec("DELETE FROM agent_deliveries; UPDATE sqlite_sequence SET seq = 1 WHERE name = 'agent_events'")
   const again = await lost.expect("active")
   assert.deepEqual([again.truncated, again.cursor], [true, "1"])
+})
+
+test("a session listens while its stream is open, and closes with it unless another stream took over", async () => {
+  await start()
+  const lease = () => sql.prepare("SELECT until FROM agent_listening").get()?.until ?? 0
+  const live = await stream()
+  await live.expect("active")
+  const opened = lease()
+  assert.ok(opened > Date.now())
+  await live.within(500)
+  await live.within(130_000)
+  await live.within(130_000)
+  assert.ok(lease() > Date.now(), "an open stream lost its lease")
+  await vi.advanceTimersByTimeAsync(1)
+  const next = await stream()
+  await next.expect("active")
+  await live.close()
+  await settle()
+  assert.ok(lease() > Date.now(), "the old stream closed the new one's session")
+  await next.close()
+  await settle()
+  assert.equal(lease(), 0)
 })
 
 const closed = (live) => live.close()
