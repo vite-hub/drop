@@ -14,6 +14,15 @@ export interface Grant {
   publishOnly?: true
 }
 
+/** Writes a title-derived link only while the stored one still follows the title, so a link chosen meanwhile stays. */
+export function derivedLink(slug: string | null) {
+  const follows = sql`(${drops.followsTitle} OR ${drops.slug} IS NULL)`
+  return {
+    slug: sql<string | null>`CASE WHEN ${follows} THEN ${slug} ELSE ${drops.slug} END`,
+    followsTitle: sql<boolean>`${follows}`,
+  }
+}
+
 const MAX_WALK = MAX_DEPTH + 2
 
 export async function ancestorsOf(rows: (Pick<Row, "id" | "parentId" | "ownerId"> & { teamFolder?: boolean })[]) {

@@ -17,7 +17,7 @@ import {
 import type { AgentMetadata } from "#shared/agent"
 import type { Identity } from "./identity"
 import { logDrop } from "./logs"
-import { depthOf, heightOf, nextPlacedAt, touchFolder, uniqueSlug } from "./nodes"
+import { depthOf, derivedLink, heightOf, nextPlacedAt, touchFolder, uniqueSlug } from "./nodes"
 import { requireKeepSlot, withDropQuota } from "./quotas"
 import { modeFor, shareFor, sharePolicy } from "./share"
 import { shareReviewFor } from "./trust"
@@ -177,18 +177,14 @@ export async function moveNode(drop: DropRow, target: DropRow | null) {
   if ((target?.id ?? null) === drop.parentId) return
   const now = Date.now()
   const own = drop.raw ?? drop
-  const slug = await uniqueSlug(
-    target?.id ?? null,
-    own.followsTitle || own.slug === null ? slugify(own.title) : own.slug,
-    own.id,
-  )
+  const derived = own.followsTitle || own.slug === null
+  const slug = await uniqueSlug(target?.id ?? null, derived ? slugify(own.title) : own.slug!, own.id)
   const life = target ? {} : { lifetime: drop.lifetime, keepReason: drop.keepReason, lastAccessedAt: now }
   const move = db
     .update(drops)
     .set({
       parentId: target?.id ?? null,
-      slug,
-      followsTitle: own.followsTitle || own.slug === null,
+      ...(derived ? derivedLink(slug) : { slug }),
       placedAt: await nextPlacedAt(target?.id, now),
       ...life,
     })

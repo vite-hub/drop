@@ -27,7 +27,7 @@ import type { Identity } from "./identity"
 import { notifyQueues } from "./inbox-notices"
 import { logDrop } from "./logs"
 import { linkAddress } from "./link-items"
-import { isAttachment, itemCounts, parentNode, resolveNode, rootOf, uniqueSlug } from "./nodes"
+import { derivedLink, isAttachment, itemCounts, parentNode, resolveNode, rootOf, uniqueSlug } from "./nodes"
 import { requireKeepSlot } from "./quotas"
 import { modeFor, shareFor } from "./share"
 import { shareReviewFor } from "./trust"
@@ -143,11 +143,12 @@ export async function updateDrop(found: DropRow, who: Identity, { agent, ...body
     await order?.()
     drop = (await findDrop(drop.id, event)) ?? drop
   }
-  if (Object.keys(change).length)
-    await db
+  if (Object.keys(change).length) {
+    const [saved] = await db
       .update(drops)
       .set({
         ...change,
+        ...(slug.followsTitle ? derivedLink(slug.slug) : {}),
         ...(title.siteUrl !== undefined
           ? {
               decisionsRevisedAt: sql`case when ${drops.siteUrl} is not ${title.siteUrl} then ${reviseDecisions(now)} else ${drops.decisionsRevisedAt} end`,
@@ -155,6 +156,9 @@ export async function updateDrop(found: DropRow, who: Identity, { agent, ...body
           : {}),
       })
       .where(eq(drops.id, drop.id))
+      .returning({ slug: drops.slug, followsTitle: drops.followsTitle })
+    if (saved && slug.followsTitle) Object.assign(change, saved)
+  }
   const renewed = body.renew || body.lifetime ? { lastAccessedAt: now } : {}
   if (renewed.lastAccessedAt) await renewDrop(rootOf(drop), now)
   if (body.trashed === true && !drop.expired) await trashDrop(drop, now)

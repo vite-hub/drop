@@ -114,3 +114,12 @@ test("a title-derived link stays unique after moving, renaming and publishing", 
   assert.equal(await change({ slug: "chosen" }), "chosen")
   assert.equal(await change({ title: "Other" }), "chosen")
 })
+
+test("a link chosen while a rename or a move is being saved stays", async () => {
+  const { id } = await doc("", { title: "Untitled doc" })
+  const before = await findDrop(id)
+  await updateDrop(before, who, { slug: "chosen" })
+  assert.equal((await updateDrop(before, who, { title: "Plan" })).slug, "chosen")
+  assert.equal((await updateDrop(before, who, { folder: "box" })).slug, "chosen")
+  assert.equal((await updateDrop(await findDrop(id), who, { title: "Other" })).slug, "chosen")
+})
