@@ -23,7 +23,7 @@ const label = computed(() => (props.install.skill || props.install.skills === 1 
           />
         </div>
         <p class="px-1 text-xs text-muted">
-          Run it in your project. <code class="font-mono">npx skills update</code> gets new versions.
+          Run in your project. Update later with <code class="font-mono">npx skills update</code>.
         </p>
       </div>
     </template>

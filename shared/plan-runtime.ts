@@ -1130,7 +1130,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
       if (m.image) { const img = document.createElement("img"); img.src = m.image; img.alt = ""; img.referrerPolicy = "no-referrer"; img.onerror = () => { img.remove(); avatar.textContent = initials(m.author).slice(0, 1); }; avatar.appendChild(img); }
       else avatar.textContent = initials(m.author).slice(0, 1);
       name.textContent = m.author || "Comment";
-      body.textContent = m.body || (m.suggestion == null ? "" : m.suggestion ? "Suggested an edit" : "Suggested deleting this");
+      body.textContent = m.body || (m.suggestion == null ? "" : m.suggestion ? "Suggested edit" : "Suggested deletion");
       activityBadge(card, null, m.unread);
       activityBadge(name, m.activity, false, true);
       entry.append(avatar, name, body);

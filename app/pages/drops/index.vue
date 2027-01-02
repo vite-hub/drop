@@ -235,7 +235,7 @@ async function newTeamFolder() {
                   searchStatus === "pending" ? "…" : found.length
                 }}</span>
                 <UiButton
-                  aria-label="Clear the search"
+                  aria-label="Clear search"
                   icon="i-mingcute-close-line"
                   size="xs"
                   variant="ghost"
@@ -296,7 +296,7 @@ async function newTeamFolder() {
             </div>
 
             <p v-if="place === 'trash' && trash.length" class="-mt-2 mb-6 text-sm text-muted">
-              Deleted and expired drops stay here {{ TRASH_DAYS }} days, then they're gone for good.
+              Deleted and expired drops are permanently deleted after {{ TRASH_DAYS }} days.
             </p>
 
             <ul
@@ -330,9 +330,9 @@ async function newTeamFolder() {
 
             <EmptyState
               v-else-if="place === 'trash' && !trash.length"
-              :description="`Deleted and expired drops stay here for ${TRASH_DAYS} days, then they're gone for good.`"
+              :description="`Deleted and expired drops are permanently deleted after ${TRASH_DAYS} days.`"
               icon="i-mingcute-delete-2-line"
-              title="The Trash is empty"
+              title="Trash is empty"
             />
 
             <EmptyState
@@ -340,12 +340,12 @@ async function newTeamFolder() {
               :description="
                 team
                   ? me?.role === 'admin'
-                    ? 'Make one per kind of thing, like meeting notes. Agents file drops by its description.'
-                    : 'Folders your admins make, and what teammates drop for the team, show up here.'
-                  : 'Public links you open while signed in show up here.'
+                    ? 'Create a folder for each topic, like meeting notes. Agents file drops using its description.'
+                    : 'Team folders and drops shared with the team appear here.'
+                  : 'Public drops you open while signed in appear here.'
               "
               :icon="team ? 'i-mingcute-group-2-line' : 'i-mingcute-folder-open-line'"
-              :title="team ? 'No team folders yet' : 'Nothing shared with you yet'"
+              :title="team ? 'No team folders yet' : 'Nothing shared with you'"
             >
               <template v-if="team && me?.role === 'admin'" #default>
                 <UiButton icon="i-mingcute-new-folder-line" label="New team folder" @click="newTeamFolder" />
@@ -361,9 +361,9 @@ async function newTeamFolder() {
 
             <EmptyState
               v-else-if="!place && !searching && !showingPinned && !drops.length && !uploading"
-              description="Plans, specs, and small apps from your agents land here. You can drop a file on this page too."
+              description="Connect an agent or drop a file here to start."
               icon="i-mingcute-layers-line"
-              title="Nothing dropped yet"
+              title="No drops yet"
             >
               <UiButton label="Connect an agent" to="/agents" />
               <UiButton icon="i-mingcute-upload-2-line" label="Upload" variant="outline" @click="openPicker()" />
@@ -372,11 +372,11 @@ async function newTeamFolder() {
             <EmptyState
               v-else-if="showingPinned && pinnedStatus === 'success' && !pinned.length && !showsUploads"
               class="mb-8"
-              description="Pin a drop from a card's menu, its page, or ⌘K."
+              description="Pin a drop from its menu or press ⌘K."
               icon="i-mingcute-pin-line"
-              title="Nothing pinned yet"
+              title="No pinned drops"
             >
-              <UiButton label="See recent drops" variant="outline" @click="show('recent')" />
+              <UiButton label="View recent" variant="outline" @click="show('recent')" />
             </EmptyState>
 
             <p v-else-if="!visible.length && !showsUploads" class="py-16 text-center text-sm text-muted">

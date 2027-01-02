@@ -304,7 +304,11 @@ async function show(id: string) {
   flashed.value = id
   endFlash.start()
 }
-const jump = (item: ChatItem) => (inView(item, props.thread) ? void show(item.id) : emit("show", item.id))
+function jump(item: ChatItem) {
+  readOnScroll()
+  if (inView(item, props.thread)) void show(item.id)
+  else emit("show", item.id)
+}
 async function open(index: number, option?: number, reply?: string) {
   const decision = props.decisions[index]
   if (!decision) return
@@ -432,7 +436,13 @@ defineExpose({
 <template>
   <div ref="log" class="chat flex min-h-0 flex-1 flex-col" @scroll.capture="readOnScroll">
     <MessageScroller class="min-h-0 flex-1">
-      <ViewerChatScroll ref="scroller">
+      <ViewerChatScroll
+        ref="scroller"
+        @pointerdown.self="readOnScroll"
+        @wheel.passive="readOnScroll"
+        @touchmove.passive="readOnScroll"
+        @keydown.self.up.down.page-up.page-down.home.end="readOnScroll"
+      >
         <MessageScrollerContent
           :aria-label="thread ? 'Thread' : 'Chat'"
           class="gap-0! overflow-x-clip px-3 pt-3 pb-4"
@@ -440,7 +450,7 @@ defineExpose({
           role="log"
         >
           <p v-if="!items.length" class="m-auto max-w-xs p-6 text-center text-sm text-balance text-muted">
-            No messages yet. What you write here is a comment on the whole drop.
+            No messages yet. Messages here comment on the whole drop.
           </p>
           <MessageScrollerItem
             v-for="{
@@ -671,7 +681,7 @@ defineExpose({
           </MessageScrollerItem>
         </MessageScrollerContent>
       </ViewerChatScroll>
-      <MessageScrollerButton aria-label="Scroll to the newest message">
+      <MessageScrollerButton aria-label="Scroll to the newest message" @click="readOnScroll">
         <Icon name="i-mingcute-down-line" />
       </MessageScrollerButton>
     </MessageScroller>

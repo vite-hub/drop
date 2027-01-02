@@ -3,7 +3,7 @@
 ## 2. Hero
 <!-- Layout: split -->
 
-**Headline:** "Shared review links for your agent's plans and previews."
+**Headline:** "Shared review links for your agent's plans and previews"
 **Subhead:** "Connect Claude Code, Codex, ChatGPT or any MCP client. Markdown docs, interactive prototypes and live site reviews each get their own review link. Pin feedback where your agent can read it."
 **Checklist:**
 - ✓ Publish Markdown plans, sandboxed HTML pages, static apps and boards over MCP
@@ -31,7 +31,7 @@ Ask your agent to publish a Markdown doc, an interactive HTML prototype, a stati
 <!-- TODO: needs screenshot of an agent publishing a drop and returning its URL -->
 
 ### Step 2: You and your team pin comments on the exact spot
-Select a sentence in a plan, click a point on an image, drag a box on a running preview site or draw with Marker. Choose 'Public, anyone comments' to let guests comment without an account. With 'Public link', reviewers must sign in to comment.
+Select a sentence in a plan, click a point on an image, drag a box on a running preview site or draw with Marker. Choose 'Public comments' to let guests comment without an account. With 'Public link', reviewers sign in to comment.
 
 > **Visual:** Guest dragging a comment box on a live preview
 <!-- TODO: needs screenshot of a live preview under review with a box comment and a guest comment on a public drop (proof.md C1, C3) -->

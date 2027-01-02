@@ -196,7 +196,7 @@ const create = computed<CommandPaletteItem[]>(() => {
     {
       label: "New doc",
       suffix,
-      description: "A Markdown doc, opened in the editor",
+      description: "Blank Markdown doc",
       icon: KIND_ICONS.markdown,
       onSelect: async () => {
         const doc = await createDoc(inside)
@@ -206,7 +206,7 @@ const create = computed<CommandPaletteItem[]>(() => {
     {
       label: "New board",
       suffix,
-      description: "A whiteboard canvas to draw on together",
+      description: "Blank whiteboard",
       icon: KIND_ICONS.board,
       onSelect: async () => {
         const board = await createBoard(inside)
@@ -216,7 +216,7 @@ const create = computed<CommandPaletteItem[]>(() => {
     {
       label: "New folder",
       suffix: folderInside && `in ${folderInside.title}`,
-      description: "Groups related drops",
+      description: "Group related drops",
       icon: KIND_ICONS.folder,
       onSelect: async () => {
         const offerTeam = !folderInside && me.value?.mode === "team" && me.value.role === "admin"
@@ -234,9 +234,9 @@ const create = computed<CommandPaletteItem[]>(() => {
       onSelect: () => newSite(inside),
     },
     {
-      label: "Upload a file",
+      label: "Upload file",
       suffix,
-      description: "A doc, page, image, video, or any file",
+      description: "Doc, page, image, video, or other file",
       icon: "i-mingcute-upload-2-line",
       onSelect: () => picker.open(),
     },
@@ -255,8 +255,8 @@ const topResults = computed<CommandPaletteGroup<CommandPaletteItem>[]>(() => {
   if (named.value || !(words || picked.length)) return []
   const query = { q: words || undefined, kind: picked.length ? picked.join(",") : undefined }
   const label = words
-    ? `Show every drop matching “${words}”`
-    : `Show every ${picked.map((kind) => KIND_LABELS[kind]).join(", ")}`
+    ? `Show all drops matching “${words}”`
+    : `Show all ${picked.map((kind) => KIND_LABELS[kind]).join(", ")}`
   return [
     {
       id: "top-results",
@@ -267,7 +267,7 @@ const topResults = computed<CommandPaletteGroup<CommandPaletteItem>[]>(() => {
           id: "show-all",
           label,
           icon: "i-mingcute-search-line",
-          suffix: "on the Drops page",
+          suffix: "in Drops",
           to: { path: "/drops", query },
         },
       ],
@@ -333,7 +333,7 @@ const groups = computed<CommandPaletteGroup<CommandPaletteItem>[]>(() => [
         v-model:search-term="term"
         :groups="groups"
         :loading="pending && !unknownFolder"
-        placeholder="Search drops, docs and pages, or make one"
+        placeholder="Search drops, docs, or actions"
       >
         <template #empty>
           <p class="py-6 text-center text-sm text-muted">

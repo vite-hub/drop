@@ -34,7 +34,7 @@ export function sendFile<Schema extends v.GenericSchema>(
       if (parsed.success) resolve(parsed.output)
       else
         reject(
-          new SendFileError(request.status, "Drop answered the upload with something unexpected.", data, {
+          new SendFileError(request.status, "Unexpected upload response from Drop.", data, {
             requestId: request.getResponseHeader("cf-ray") ?? request.getResponseHeader("x-request-id") ?? undefined,
           }),
         )
@@ -42,7 +42,7 @@ export function sendFile<Schema extends v.GenericSchema>(
     request.addEventListener("error", () =>
       reject(
         new SendFileError(0, undefined, undefined, {
-          message: "The upload couldn't reach Drop. Check your connection and try again.",
+          message: "Upload couldn't reach Drop. Check your connection and try again.",
         }),
       ),
     )

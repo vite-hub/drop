@@ -375,7 +375,7 @@ function sync(
         unsaved.value = `Not saved: ${errorText(error)}`
       else {
         schedule(saveRetryDelay(++failures))
-        unsaved.value = "Not saved. Trying again…"
+        unsaved.value = "Not saved. Retrying…"
       }
     } finally {
       saving.value = false
@@ -586,9 +586,9 @@ function sync(
     <div v-if="state !== 'ready'" class="absolute inset-0 grid place-items-center text-sm text-muted">
       <span v-if="state === 'loading'" class="flex items-center gap-2">
         <Icon name="i-mingcute-loading-line" class="size-4 animate-spin" />
-        Loading the board…
+        Loading board…
       </span>
-      <span v-else>This board couldn't be opened. Reload to try again.</span>
+      <span v-else>Couldn't open board. Reload to try again.</span>
     </div>
     <div
       v-if="state === 'ready'"

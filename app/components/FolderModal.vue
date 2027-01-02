@@ -30,7 +30,7 @@ const submit = (event: FormSubmitEvent<v.InferOutput<typeof schema>>) =>
           label="Description"
           name="description"
           hint="Optional"
-          help="What goes in it and how to name it. Agents read this to file drops here."
+          help="What belongs here and how to name it. Agents use this to file drops."
         >
           <UiTextarea
             v-model="state.description"
@@ -44,8 +44,8 @@ const submit = (event: FormSubmitEvent<v.InferOutput<typeof schema>>) =>
         <UiSwitch
           v-if="offerTeam"
           v-model="state.team"
-          description="Everyone adds to it and finds it under Team. Only admins rename, describe, or share it."
-          label="The team's folder"
+          description="Everyone can add to it under Team. Only admins can rename, describe, or share it."
+          label="Team folder"
         />
       </UiForm>
     </template>

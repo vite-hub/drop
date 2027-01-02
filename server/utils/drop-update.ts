@@ -27,7 +27,7 @@ import type { Identity } from "./identity"
 import { notifyQueues } from "./inbox-notices"
 import { logDrop } from "./logs"
 import { linkAddress } from "./link-items"
-import { isAttachment, itemCounts, parentNode, resolveNode, rootOf, uniqueSlug } from "./nodes"
+import { derivedLink, isAttachment, itemCounts, parentNode, resolveNode, rootOf, uniqueSlug } from "./nodes"
 import { requireKeepSlot } from "./quotas"
 import { modeFor, shareFor } from "./share"
 import { shareReviewFor } from "./trust"
@@ -52,7 +52,7 @@ export async function updateDrop(found: DropRow, who: Identity, { agent, ...body
   if ((isAttachment(found) && !restoreOwnTrash) || !(can.manage || (onlyTrash && can.trash) || (onlyPlace && can.view)))
     throw new HTTPError({ status: 404, statusText: "No drop with that id." })
   if (body.trashed !== undefined && !can.owner && who.role !== "admin" && !(onlyTrash && can.trash))
-    throw new HTTPError({ status: 403, statusText: "Only the drop's owner can move it to the Trash or restore it." })
+    throw new HTTPError({ status: 403, statusText: "Only the owner can move this drop to Trash or restore it." })
   const described = found.kind === "folder" || found.kind === "link"
   if (body.description !== undefined && (!described || (found.teamFolder && who.actorKind !== "browser")))
     throw new HTTPError({
@@ -86,7 +86,7 @@ export async function updateDrop(found: DropRow, who: Identity, { agent, ...body
         message: `It's in ${trashedFolder(found, days).title}, which is in the Trash. Restore that folder.`,
       })
   } else if (found.expired && Object.keys(body).some((key) => key !== "trashed"))
-    throw new HTTPError({ status: 409, statusText: "This drop is in the Trash. Restore it first." })
+    throw new HTTPError({ status: 409, statusText: "Restore this drop from Trash first." })
   const moved =
     body.folder === undefined
       ? found
@@ -96,7 +96,7 @@ export async function updateDrop(found: DropRow, who: Identity, { agent, ...body
   if (body.lifetime !== undefined && moved.parentId)
     throw new HTTPError({
       status: 400,
-      statusText: "It lives as long as its folder. Change the folder's lifetime, or move it out first.",
+      statusText: "Follows its folder's lifetime. Change the folder's lifetime or move it out first.",
     })
   const own = found.raw ?? found
   const share: { share?: Share; shareReview?: "pending" | "rejected" | null } = {}
@@ -122,7 +122,12 @@ export async function updateDrop(found: DropRow, who: Identity, { agent, ...body
       : {}
   if (body.lifetime !== undefined)
     await requireKeepSlot(moved.ownerId, { lifetime: body.lifetime }, moved.lifetime === "keep", !moved.parentId)
-  const slug = body.slug !== undefined ? { slug: await uniqueSlug(moved.parentId, slugify(body.slug), own.id) } : {}
+  const slug =
+    body.slug !== undefined
+      ? { slug: await uniqueSlug(moved.parentId, slugify(body.slug), own.id), followsTitle: false }
+      : body.title !== undefined && (own.followsTitle || own.slug === null)
+        ? { slug: await uniqueSlug(moved.parentId, slugify(body.title), own.id), followsTitle: true }
+        : {}
   const change = { ...share, ...life, ...slug, ...title }
   let drop = found
   if (restoring) {
@@ -138,11 +143,12 @@ export async function updateDrop(found: DropRow, who: Identity, { agent, ...body
     await order?.()
     drop = (await findDrop(drop.id, event)) ?? drop
   }
-  if (Object.keys(change).length)
-    await db
+  if (Object.keys(change).length) {
+    const [saved] = await db
       .update(drops)
       .set({
         ...change,
+        ...(slug.followsTitle ? derivedLink(slug.slug) : {}),
         ...(title.siteUrl !== undefined
           ? {
               decisionsRevisedAt: sql`case when ${drops.siteUrl} is not ${title.siteUrl} then ${reviseDecisions(now)} else ${drops.decisionsRevisedAt} end`,
@@ -150,6 +156,9 @@ export async function updateDrop(found: DropRow, who: Identity, { agent, ...body
           : {}),
       })
       .where(eq(drops.id, drop.id))
+      .returning({ slug: drops.slug, followsTitle: drops.followsTitle })
+    if (saved && slug.followsTitle) Object.assign(change, saved)
+  }
   const renewed = body.renew || body.lifetime ? { lastAccessedAt: now } : {}
   if (renewed.lastAccessedAt) await renewDrop(rootOf(drop), now)
   if (body.trashed === true && !drop.expired) await trashDrop(drop, now)

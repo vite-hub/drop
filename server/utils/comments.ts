@@ -1,6 +1,6 @@
 import { commentPosition } from "./drops/comment-anchors"
 import { commentAnchor } from "#shared/comment-anchor"
-import { and, count, desc, eq, gt, inArray, like, or, type SQL, sql } from "drizzle-orm"
+import { and, count, desc, eq, gt, inArray, like, lte, max, or, type SQL, sql } from "drizzle-orm"
 import { HTTPError } from "vite-hub/server"
 import * as v from "valibot"
 import type {
@@ -451,6 +451,8 @@ export function toComment(
 type OneThread = number | { id: string }
 export type ThreadSelection = "recent" | "open" | "all" | { onTruncated: () => void } | OneThread
 
+const THREAD_LIMIT = 10_000
+
 async function threadsOf(
   list: CommentList,
   version: number | undefined,
@@ -466,7 +468,7 @@ async function threadsOf(
     if (error) throw commentsFailure(error)
     return threads.flatMap((thread) => dropThread(thread) ?? [])
   }
-  const [error, result] = await listCommentThreads(comments, query, 10_000)
+  const [error, result] = await listCommentThreads(comments, query, THREAD_LIMIT)
   if (error) throw commentsFailure(error)
   if (result.more) {
     if (typeof selection === "string")
@@ -571,6 +573,30 @@ export function mappedAnchor(thread: DropThread, version: number) {
     latest = at
   }
   return position ? { ...position, inheritedFrom: latest < version ? latest : undefined } : position
+}
+
+export async function chatComments(row: Commented, reader: Reader, since: number) {
+  if (!since) return listComments(row, reader, "all")
+  const { subject } = await commentList(row)
+  const threads = commentsSchema.vitehubCommentThreads
+  const messages = commentsSchema.vitehubCommentMessages
+  const [activity] = await db
+    .select({
+      total: count(),
+      latest: max(threads.createdAt),
+      hasReplies: sql`max(exists (select 1 from ${messages}
+        where ${messages.threadId} = ${threads.id} and ${messages.createdAt} > ${since}))`.mapWith(Boolean),
+    })
+    .from(threads)
+    .where(
+      and(
+        eq(threads.subjectKind, subject.kind),
+        eq(threads.subjectId, subject.id),
+        subject.kind === "drop" ? lte(threads.revision, row.version) : undefined,
+      ),
+    )
+  if (activity && !activity.hasReplies && (activity.latest ?? 0) <= since && activity.total <= THREAD_LIMIT) return null
+  return listComments(row, reader, "all")
 }
 
 export async function listComments(row: Commented, reader: Reader, selection: ThreadSelection = "recent") {

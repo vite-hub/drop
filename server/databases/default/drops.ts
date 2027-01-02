@@ -31,10 +31,10 @@ export const drops = sqliteTable(
     size: integer("size").notNull().default(0),
     version: integer("version").notNull().default(1),
     slug: text("slug"),
+    followsTitle: integer("follows_title", { mode: "boolean" }).notNull().default(false),
     share: text("share", { enum: ["private", "team", "team_edit", "public", "public_comment", "public_edit"] })
       .notNull()
       .default("private"),
-    publicUntil: integer("public_until"),
     teamFolder: integer("team_folder", { mode: "boolean" }).notNull().default(false),
     shareReview: text("share_review", { enum: ["pending", "rejected"] }),
     quarantinedAt: integer("quarantined_at"),
@@ -74,7 +74,6 @@ export const drops = sqliteTable(
     decisions: text("decisions", { mode: "json" }).$type<DropDecision[]>(),
     decisionsRevisedAt: integer("decisions_revised_at"),
     pageActions: text("page_actions", { mode: "json" }).$type<PageAction[]>(),
-    agentProject: text("agent_project"),
   },
   (table) => [
     index("drops_owner_idx").on(table.ownerId, table.updatedAt),

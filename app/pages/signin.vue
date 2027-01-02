@@ -10,7 +10,7 @@ const pending = ref(false)
 const { query } = useRoute()
 const error = ref(
   query.error === "state_mismatch"
-    ? "That sign-in expired. Sign in again."
+    ? "Sign-in expired. Try again."
     : query.error
       ? "GitHub sign-in didn't finish. Try again."
       : "",
@@ -69,13 +69,13 @@ async function connect() {
       >
       <div class="rounded-xl border border-default bg-default p-6">
         <h1 class="text-lg font-semibold tracking-tight text-highlighted">
-          {{ me ? "Choose your Drop account" : "Sign in to Drop" }}
+          {{ me ? "Choose an account" : "Sign in to Drop" }}
         </h1>
         <p v-if="me" class="mt-2 text-sm text-muted">
           Signed in as <span class="font-medium text-highlighted">{{ me.email }}</span>.
         </p>
         <p v-if="shareUnsaved" class="mt-2 text-sm text-pretty text-error" role="alert">
-          What you shared wasn't saved because you were signed out. Sign in, then share it again.
+          Your share wasn't saved while signed out. Sign in and share it again.
         </p>
         <p class="mt-2 text-sm text-pretty text-muted">
           Use the account your agent connects with. Private drops belong to it.

@@ -23,6 +23,7 @@ export function commentAnchorWrites(
   version: number,
   revision: string | null,
   fields?: Record<string, unknown>,
+  resourceGuard?: ReturnType<typeof eq>,
 ) {
   if (!revision || !fields) return []
   const anchors = Object.entries(fields).flatMap(([key, value]) => {
@@ -51,7 +52,7 @@ export function commentAnchorWrites(
             eq(threads.subjectId, id),
             sql`json_extract(${threads.metadata}, '$.kind') = 'text'`,
             sql`${threads.id} in (select json_extract(value, '$.id') from json_each(${input}))`,
-            sql`exists (select 1 from ${drops} where ${drops.id} = ${id} and ${drops.blobKey} = ${revision})`,
+            sql`exists (select 1 from ${drops} where ${and(eq(drops.id, id), eq(drops.blobKey, revision), resourceGuard)})`,
           ),
         ),
     )

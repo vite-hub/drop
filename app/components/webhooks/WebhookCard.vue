@@ -55,11 +55,11 @@ async function sendTest() {
 const testText = computed(() => {
   const result = tested.value
   if (!result) return null
-  if (result.error === "timeout") return "It didn't answer within 10 seconds. The code still counts if it arrived."
-  if (result.error === "redirect") return "It answered with a redirect, which Drop doesn't follow."
-  if (result.error === "host") return "That host isn't allowed anymore."
-  if (result.error === "network") return "Drop couldn't reach it."
-  return `It answered ${result.status} in ${result.ms} ms.`
+  if (result.error === "timeout") return "Timed out after 10 seconds. The code still works if it arrived."
+  if (result.error === "redirect") return "Server returned a redirect, which Drop doesn't follow."
+  if (result.error === "host") return "Host is no longer allowed."
+  if (result.error === "network") return "Couldn't reach the server."
+  return `Responded ${result.status} in ${result.ms} ms.`
 })
 
 async function verify() {
@@ -91,8 +91,8 @@ function events() {
 async function start(kind: "activate" | "resume") {
   const ok = await confirm({
     title: kind === "activate" ? `Activate ${webhook.name}?` : `Resume ${webhook.name}?`,
-    description: `From now on, ${events()} from ${sourceText(webhook.scope, group.owner.kind)} go to ${webhook.host}, signed, with IDs only. Nothing from before is sent.`,
-    confirmLabel: kind === "activate" ? "Activate webhook" : "Resume webhook",
+    description: `New ${events()} from ${sourceText(webhook.scope, group.owner.kind)} will be sent to ${webhook.host} (signed, IDs only). Past activity isn't sent.`,
+    confirmLabel: kind === "activate" ? "Activate" : "Resume",
   })
   if (!ok) return
   const result = await run<WebhookStart>(kind, `Couldn't ${kind} it`, () =>
@@ -106,10 +106,9 @@ async function start(kind: "activate" | "resume") {
 
 async function rotate() {
   const ok = await confirm({
-    title: "Make a new signing secret?",
-    description:
-      "Drop keeps signing with the current secret until you switch, so add the new one to your server first.",
-    confirmLabel: "Make secret",
+    title: "Create a new signing secret?",
+    description: "Drop keeps signing with the current secret until you switch. Add the new one to your server first.",
+    confirmLabel: "Create secret",
   })
   if (!ok) return
   const result = await run("rotate", "Couldn't make a new secret", () => api.rotate(webhook.id))
@@ -120,8 +119,8 @@ async function rotate() {
 
 async function switchSecret() {
   const ok = await confirm({
-    title: "Sign with the new secret?",
-    description: "The old secret stops working at once. Requests your server checks with it will fail.",
+    title: "Switch to new secret?",
+    description: "The old secret stops working immediately. Requests checked against it will fail.",
     confirmLabel: "Switch",
   })
   if (!ok) return
@@ -141,7 +140,7 @@ async function pause() {
 async function remove() {
   const ok = await confirm({
     title: `Delete ${webhook.name}?`,
-    description: `Nothing more goes to ${webhook.host}, and Drop forgets its URL and secret. Deleting doesn't give back an attempt this hour.`,
+    description: `Stops sending to ${webhook.host} and removes its URL and secret. This doesn't reset your hourly limit.`,
     confirmLabel: "Delete",
     destructive: true,
   })
@@ -175,7 +174,7 @@ const menu = computed<DropdownMenuItem[][]>(() => [
           ? [{ label: "Pause", icon: "i-mingcute-pause-circle-line", onSelect: () => void pause() }]
           : []),
         ...(webhook.status !== "active" && !needsTest.value
-          ? [{ label: "Send a new test", icon: "i-mingcute-send-plane-line", onSelect: () => void sendTest() }]
+          ? [{ label: "Send test", icon: "i-mingcute-send-plane-line", onSelect: () => void sendTest() }]
           : []),
         ...(webhook.verified || webhook.status === "active"
           ? [{ label: "Rotate secret", icon: "i-mingcute-key-2-line", onSelect: () => void rotate() }]
@@ -238,13 +237,13 @@ const menu = computed<DropdownMenuItem[][]>(() => [
           @click="sendTest"
         />
         <p class="text-xs text-muted">
-          Posts a code that works once, for 10 minutes, and nothing about your docs. A 200 alone doesn't verify it.
+          Posts a one-time code valid for 10 minutes (no doc data). A 200 response alone doesn't verify it.
         </p>
       </div>
 
       <form v-else-if="codeLive" class="space-y-2" @submit.prevent="verify">
         <p v-if="testText" class="text-xs text-muted" aria-live="polite">
-          {{ testText }} Find the <code class="font-mono">code</code> in the request your server got.
+          {{ testText }} Enter the <code class="font-mono">code</code> from the request.
         </p>
         <div class="flex flex-wrap gap-2">
           <UiInput
@@ -264,13 +263,7 @@ const menu = computed<DropdownMenuItem[][]>(() => [
             :loading="busy === 'verify'"
             type="submit"
           />
-          <UiButton
-            color="neutral"
-            label="Send another code"
-            :loading="busy === 'test'"
-            variant="ghost"
-            @click="sendTest"
-          />
+          <UiButton color="neutral" label="Resend code" :loading="busy === 'test'" variant="ghost" @click="sendTest" />
         </div>
         <p v-if="codeError" class="text-xs text-error" role="alert">{{ codeError }}</p>
       </form>
@@ -279,7 +272,7 @@ const menu = computed<DropdownMenuItem[][]>(() => [
         v-else-if="webhook.status === 'verified'"
         color="neutral"
         icon="i-mingcute-play-circle-line"
-        label="Activate webhook"
+        label="Activate"
         :loading="busy === 'activate'"
         size="sm"
         @click="start('activate')"
@@ -300,11 +293,11 @@ const menu = computed<DropdownMenuItem[][]>(() => [
       class="flex flex-wrap items-center gap-3 rounded-lg bg-elevated/50 px-3 py-2.5 text-sm"
     >
       <p class="min-w-0 flex-1 text-toned">
-        A new secret is waiting. Switch once your server accepts it; until then Drop signs with the old one.
+        New secret ready. Switch after your server accepts it; Drop still signs with the old one.
       </p>
       <UiButton
         color="neutral"
-        label="Switch to the new secret"
+        label="Switch secret"
         :loading="busy === 'switch'"
         size="sm"
         variant="outline"

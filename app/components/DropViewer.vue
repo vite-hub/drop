@@ -1118,6 +1118,7 @@ watch(
   },
 )
 async function showMessage(id: string) {
+  activityScope.value = null
   const thread = comments.value.find((comment) => comment.id === id || comment.replies.some((reply) => reply.id === id))
   if (!thread) return
   const inThread = chatItems({ comments: [thread], decisions: [], askedAt: 0, asker: { name: "" }, owner: false }).some(
@@ -1468,7 +1469,12 @@ const {
   openDrop: (id) => void router.push(`/drops/${id}`),
   palette: usePaletteOpener(),
   toggleZen: zenShortcut,
-  escape: () => shortcutsPanel.close() || leaveZen(),
+  escape: () => {
+    if (shortcutsPanel.close() || leaveZen()) return true
+    if (popover.value || pickMode.value || draftMode.value || !threadShown.value) return false
+    void showChat(false)
+    return true
+  },
   errors: pageErrors,
 })
 const { bottom: frameBottom } = useElementBounding(() => (prototypeCanvas.value ? docFrames.element.value : null))
@@ -1802,6 +1808,7 @@ onKeyStroke("Escape", (event) => {
   if (chatPick.value && commentsOpen.value && !inChat(panelTab.value)) return closeComments()
   if (popover.value) void dismissPopover()
   else if (pickMode.value && chatBeside.value) stopPicking()
+  else if (threadShown.value && !draftMode.value) void showChat(false)
   else if (reviewOpen.value) void closeReview()
   else if (commentsOpen.value) return closeComments()
   else if (commentMode.value) commentMode.value = false
@@ -4942,6 +4949,8 @@ watch(
               @focus="syncEditPreview"
               @blur="cancelEditAt"
               @keydown="onFirstKey"
+              @keyup="handoff.keyup"
+              @paste="!hasSelection && !composingKeys && handoff.paste($event)"
               @input="onFirstKeysInput"
               @compositionstart="composingKeys = true"
               @compositionend="onFirstKeysInput"
@@ -5760,6 +5769,7 @@ watch(
               :key="me.id"
               :user-id="me.id"
               :drop-id="drop.id"
+              :version="drop.version"
               :activity="activity"
             />
           </template>

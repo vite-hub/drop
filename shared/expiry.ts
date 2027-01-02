@@ -37,14 +37,12 @@ export function lifetimeLabel(lifetime: Lifetime, days: number) {
 
 export function lifetimeHint(lifetime: Lifetime, days: number) {
   const window = lifetimeDays(lifetime, days)
-  return window
-    ? `Goes to the Trash if nobody opens it for ${plural(window, "day")}.`
-    : "Stays until someone deletes it."
+  return window ? `Moves to Trash if unopened for ${plural(window, "day")}.` : "Kept until deleted."
 }
 
 export function expiryLabel(drop: { expiresAt: number | null; trashedAt: number | null }, now: number) {
   if (drop.trashedAt !== null)
-    return `In the Trash. Deleted for good in ${plural(daysUntil(purgesAt(drop.trashedAt), now), "day")}`
-  if (drop.expiresAt === null) return "Never deleted"
-  return `Goes to the Trash in ${plural(daysUntil(drop.expiresAt, now), "day")}`
+    return `In Trash. Permanently deleted in ${plural(daysUntil(purgesAt(drop.trashedAt), now), "day")}`
+  if (drop.expiresAt === null) return "Never expires"
+  return `Moves to Trash in ${plural(daysUntil(drop.expiresAt, now), "day")}`
 }

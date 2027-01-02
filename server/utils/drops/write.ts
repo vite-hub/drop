@@ -1,3 +1,4 @@
+import { addedResources } from "../resources"
 import { commentAnchorWrites, restoreCommentAnchors } from "./comment-anchors"
 import { publicationSession } from "../agent-mentions"
 import type { AgentMetadata } from "#shared/agent"
@@ -15,7 +16,7 @@ import {
   dropVersions,
   suggestionAcceptances,
 } from "../../databases/default/index"
-import { newLink, slugify } from "#shared/links"
+import { isUntitled, newLink, slugify } from "#shared/links"
 import { BOARD_CONTENT_TYPE, BOARD_EXTENSION, emptyBoard, parseBoard, serializeBoard } from "#shared/board"
 import { kindFromFilename, titleFromSource, videoType } from "#shared/plans"
 import { refreshLatest } from "../live-drafts"
@@ -37,7 +38,7 @@ import { modeFor, shareFor } from "../share"
 import { textStatements } from "../search"
 import { docPolls } from "../decision-polls"
 import type { PageAction } from "#shared/page-actions"
-import type { DropDecision, DropKind } from "#shared/types"
+import type { DropDecision, DropKind, DropResource } from "#shared/types"
 import { labeler, type Labeler } from "../labels"
 import type { DropRow, LifetimeInput } from "./types"
 import { MAX_FILE_BYTES } from "#shared/schemas"
@@ -148,9 +149,16 @@ function settingsAsked(
     slug:
       input.slug && slugify(input.slug)
         ? next.slug
-        : before.slug
-          ? undefined
-          : sql`coalesce(nullif(${drops.slug}, ''), ${next.slug})`,
+        : before.followsTitle
+          ? sql`CASE WHEN ${drops.followsTitle} AND ${drops.title} = ${before.title} AND ${drops.parentId} IS ${before.parentId} THEN ${next.slug} ELSE ${drops.slug} END`
+          : before.slug
+            ? undefined
+            : sql`coalesce(nullif(${drops.slug}, ''), ${next.slug})`,
+    followsTitle: input.slug
+      ? false
+      : before.slug === null
+        ? sql`CASE WHEN ${drops.slug} IS NULL THEN ${Number(next.followsTitle)} ELSE ${drops.followsTitle} END`
+        : undefined,
     lifetime: input.lifetime && next.lifetime,
     keepReason: input.lifetime && next.keepReason,
     share: input.share && next.share,
@@ -301,7 +309,13 @@ export async function createDocDrop(
     slug?: string
     nameFromSlug?: boolean
     supersedes?: string
-    live?: { documentId: string; digest: string; editorCount: number; fields?: Record<string, unknown> }
+    live?: {
+      documentId: string
+      digest: string
+      editorCount: number
+      links?: DropResource[]
+      fields?: Record<string, unknown>
+    }
     acceptedSuggestion?: { id: string; updatedAt: number }
     undoneSuggestionId?: string
     share?: Share
@@ -383,6 +397,7 @@ export async function createDocDrop(
       throw new HTTPError({ status: can?.view ? 403 : 404, statusText: "You can't edit this drop." })
   }
   const own = previous?.raw ?? previous
+  const mergedLinks = input.live?.links?.length ? addedResources(own ?? null, input.live.links) : undefined
   const folder = previous ? null : (input.folder ?? null)
   const parentId = attachment?.id ?? previous?.parentId ?? folder?.id ?? null
   const ownerId =
@@ -476,7 +491,11 @@ export async function createDocDrop(
         markdownTitle ||
         titleFromSource(text ?? "", kind, filename, previous?.title)
       ).slice(0, 160)
-      const named = (input.slug && slugify(input.slug)) || previous?.slug || slugify(title)
+      const followsTitle =
+        !input.slug && (previous ? previous.followsTitle || previous.slug === null : !!input.live || isUntitled(title))
+      const named = followsTitle
+        ? slugify(title)
+        : (input.slug && slugify(input.slug)) || previous?.slug || slugify(title)
       const slug = named === previous?.slug ? named : await uniqueSlug(parentId, named, previous?.id)
       if (input.nameFromSlug) filename = `${slug || "doc"}${extension}`
       const agent = who.actorKind === "agent" || input.taskFolderId ? input.agent : null
@@ -491,8 +510,8 @@ export async function createDocDrop(
         size: input.bytes.byteLength,
         version: squash?.version ?? (previous?.version ?? 0) + 1,
         slug,
+        followsTitle,
         share,
-        publicUntil: null,
         teamFolder: false,
         actorKind: who.actorKind,
         actorName: who.actorName,
@@ -526,7 +545,6 @@ export async function createDocDrop(
         decisions: decisions ?? null,
         decisionsRevisedAt: null,
         pageActions: input.actions ?? null,
-        agentProject: null,
       }
       const { taskFolderId } = input
       try {
@@ -570,7 +588,7 @@ export async function createDocDrop(
                   trashedAt: undefined,
                   trashReason: undefined,
                   quarantinedAt: undefined,
-                  resources: undefined,
+                  resources: mergedLinks,
                   role: undefined,
                   labelKey: undefined,
                   labelNumber: undefined,
@@ -579,6 +597,11 @@ export async function createDocDrop(
                   and(
                     eq(drops.id, own.id),
                     eq(drops.version, own.version),
+                    mergedLinks
+                      ? own.resources
+                        ? eq(drops.resources, own.resources)
+                        : isNull(drops.resources)
+                      : undefined,
                     own.blobKey ? eq(drops.blobKey, own.blobKey) : undefined,
                     squash
                       ? notExists(
@@ -942,7 +965,7 @@ export async function publishApp(
           shareReview,
           quarantinedAt: own?.quarantinedAt ?? null,
           share,
-          publicUntil: null,
+          followsTitle: false,
           teamFolder: false,
           actorKind: who.actorKind,
           actorName: who.actorName,
@@ -974,7 +997,6 @@ export async function publishApp(
           decisions: input.decisions ?? null,
           decisionsRevisedAt: null,
           pageActions: null,
-          agentProject: null,
         }
         const fileRows = [
           ...[...kept, ...staged].map((file) => ({

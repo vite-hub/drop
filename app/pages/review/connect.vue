@@ -51,7 +51,7 @@ async function start() {
   try {
     await startSiteReview(origin.value)
     const [site] = (await reviewSites(origin.value)).sites
-    if (!site) throw new Error("The new review didn't show up. Press Comment on the site again.")
+    if (!site) throw new Error("Couldn't find the new review. Click Comment on the site again.")
     await connect(site)
   } catch (cause) {
     reportClientError("review-start", cause)
@@ -64,7 +64,7 @@ async function start() {
 
 onMounted(async () => {
   if (!origin.value) {
-    error.value = "This link is missing the site. Press Comment on the site again."
+    error.value = "Missing site address. Click Comment on the site again."
     state.value = "error"
     return
   }
@@ -109,7 +109,7 @@ const signInTo = computed(() => ({ path: "/signin", query: { redirect: route.ful
             Comment on {{ sites.length === 1 ? sites[0]!.title : host }}
           </h1>
           <p class="mt-2 text-sm leading-relaxed text-muted">
-            Your comments go to Drop with a screenshot of what you see on
+            Comments save to Drop with a screenshot from
             <span class="font-mono text-highlighted">{{ host }}</span>.
           </p>
           <UiFormField class="mt-6" label="Your name" hint="Optional">
@@ -126,7 +126,7 @@ const signInTo = computed(() => ({ path: "/signin", query: { redirect: route.ful
             v-if="sites.length === 1"
             block
             class="mt-4"
-            label="Continue as a guest"
+            label="Continue as guest"
             :loading="pending !== null"
             @click="connect(sites[0]!)"
           />
@@ -147,8 +147,8 @@ const signInTo = computed(() => ({ path: "/signin", query: { redirect: route.ful
         <template v-else-if="state === 'choose'">
           <h1 class="text-lg font-semibold tracking-tight text-highlighted">Pick the review</h1>
           <p class="mt-2 text-sm leading-relaxed text-muted">
-            More than one review covers <span class="font-mono text-highlighted">{{ host }}</span>. Your comments go to
-            the one you pick.
+            Multiple reviews cover <span class="font-mono text-highlighted">{{ host }}</span>. Pick one for your
+            comments.
           </p>
           <ReviewSiteList class="mt-6" :pending="pending" :sites="sites" @pick="connect" />
         </template>
@@ -156,8 +156,8 @@ const signInTo = computed(() => ({ path: "/signin", query: { redirect: route.ful
         <template v-else-if="state === 'signin'">
           <h1 class="text-lg font-semibold tracking-tight text-highlighted">Sign in to comment</h1>
           <p class="mt-2 text-sm leading-relaxed text-muted">
-            Reviews of <span class="font-mono text-highlighted">{{ host }}</span> take comments from people they're
-            shared with. Sign in, or ask the site's owner for a link that lets anyone comment.
+            Sign in to comment on <span class="font-mono text-highlighted">{{ host }}</span>, or ask the owner for a
+            link that lets anyone comment.
           </p>
           <UiButton block class="mt-6" icon="i-simple-icons-github" label="Sign in with GitHub" :to="signInTo" />
         </template>
@@ -165,10 +165,10 @@ const signInTo = computed(() => ({ path: "/signin", query: { redirect: route.ful
         <template v-else-if="state === 'none'">
           <h1 class="text-lg font-semibold tracking-tight text-highlighted">Start reviewing {{ host }}</h1>
           <p class="mt-2 text-sm leading-relaxed text-muted">
-            No review of <span class="font-mono text-highlighted">{{ host }}</span> is shared with you yet. Start one
-            and your comments go to it, in your Site reviews folder.
+            No review of <span class="font-mono text-highlighted">{{ host }}</span> is shared with you yet. Start one in
+            your Site reviews folder.
           </p>
-          <UiButton block class="mt-6" label="Start a review" :loading="pending === 'start'" @click="start" />
+          <UiButton block class="mt-6" label="Start review" :loading="pending === 'start'" @click="start" />
         </template>
 
         <template v-else-if="state === 'done'">
@@ -177,17 +177,14 @@ const signInTo = computed(() => ({ path: "/signin", query: { redirect: route.ful
             <h1 class="text-lg font-semibold tracking-tight text-highlighted">Connected</h1>
           </div>
           <p class="mt-2 text-sm leading-relaxed text-muted">
-            Back on {{ host }}, drag over what you want to comment on. Your comments go to {{ issued?.title }}. This
-            window closes by itself.
+            Drag on {{ host }} to comment. Saved to {{ issued?.title }}. This window closes automatically.
           </p>
         </template>
 
         <template v-else-if="state === 'lost'">
-          <h1 class="text-lg font-semibold tracking-tight text-highlighted">Go back to the site</h1>
+          <h1 class="text-lg font-semibold tracking-tight text-highlighted">Return to the site</h1>
           <p class="mt-2 text-sm leading-relaxed text-muted">
-            This window lost track of the page that opened it. Press Comment on {{ host }} again{{
-              me ? "; you're signed in now, so it connects at once" : ""
-            }}.
+            This window lost its connection to {{ host }}. Click Comment there again{{ me ? " to connect" : "" }}.
           </p>
         </template>
 

@@ -48,10 +48,10 @@ async function save() {
   if (
     narrows.value &&
     !(await confirm({
-      title: "Tighten the team's webhooks?",
+      title: "Tighten webhook rules?",
       description:
-        "Active webhooks that the new rule doesn't allow pause right away: those run by people it leaves out, and those sending to hosts you removed.",
-      confirmLabel: "Save and pause those",
+        "Active webhooks that no longer match pause immediately, including ones from removed members or hosts.",
+      confirmLabel: "Save and pause",
     }))
   )
     return
@@ -65,7 +65,7 @@ async function save() {
     notify.done("Webhook rules saved")
     emit("saved")
   } catch (error) {
-    failure("Couldn't save the rules", error)
+    failure("Couldn't save rules", error)
   } finally {
     saving.value = false
   }
@@ -75,20 +75,20 @@ async function save() {
 <template>
   <form class="space-y-4 rounded-lg border border-default p-4" @submit.prevent="save">
     <div>
-      <h4 class="text-sm font-medium text-highlighted">Who sets up the team's webhooks</h4>
-      <p class="text-xs text-muted">Only owners and admins see this. Owners and admins can always delete one.</p>
+      <h4 class="text-sm font-medium text-highlighted">Who can manage team webhooks</h4>
+      <p class="text-xs text-muted">Only owners and admins see this, and they can delete any team webhook.</p>
     </div>
     <UiRadioGroup
       v-model="state.policy"
-      aria-label="Who sets up the team's webhooks"
+      aria-label="Who can manage team webhooks"
       :items="items"
       variant="card"
       :ui="{ fieldset: 'grid gap-2 sm:grid-cols-2', item: 'p-2.5' }"
     />
     <fieldset v-if="state.policy === 'delegates'" class="space-y-2 text-sm">
-      <legend class="font-medium text-highlighted">Members who may</legend>
-      <p class="text-muted">Owners and admins may already.</p>
-      <p v-if="!candidates.length" class="text-muted">Everyone else on the team is an owner or admin.</p>
+      <legend class="font-medium text-highlighted">Allowed members</legend>
+      <p class="text-muted">Owners and admins are included.</p>
+      <p v-if="!candidates.length" class="text-muted">All other team members are owners or admins.</p>
       <div v-else class="max-h-48 space-y-2 overflow-auto">
         <label v-for="person in candidates" :key="person.value" class="flex items-center gap-2">
           <input v-model="state.delegates" type="checkbox" :value="person.value" /> {{ person.label }}
@@ -99,7 +99,7 @@ async function save() {
     <fieldset v-if="state.policy !== 'disabled'" class="space-y-2 text-sm">
       <legend class="font-medium text-highlighted">Hosts</legend>
       <p class="text-muted">
-        {{ state.hosts.length ? "Only these." : `Any host this Drop allows: ${listText(hosts)}.` }}
+        {{ state.hosts.length ? "Restricted to selected hosts." : `Any allowed host: ${listText(hosts)}.` }}
       </p>
       <label v-for="host in hostItems" :key="host.value" class="flex items-center gap-2">
         <input v-model="state.hosts" type="checkbox" :value="host.value" /> {{ host.label }}

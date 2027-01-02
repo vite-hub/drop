@@ -286,8 +286,8 @@ async function siteForPage(address: string, who: Identity, event: H3Event) {
   return found ? { site: found.site, page: reviewPage(found.site, url.origin, url.pathname) } : null
 }
 
-export async function findDropOrSite(ref: string, who: Identity, event: H3Event) {
-  const drop = await findDropByRef(ref, event)
+export async function findDropOrSite(ref: string, who: Identity, event: H3Event, chatSince?: number) {
+  const drop = await findDropByRef(ref, event, chatSince ? { since: chatSince, userId: who.userId } : undefined)
   if (drop) return { drop, page: null }
   const found = await siteForPage(ref, who, event)
   return { drop: found?.site ?? null, page: found?.page ?? null }
@@ -511,7 +511,7 @@ export async function createSiteDrop(
   if (event && !isSitePattern(siteUrl) && siteCoversDrop(event, siteUrl))
     throw new HTTPError({
       status: 400,
-      statusText: "That address is Drop itself or where it shows drops, which can't be a site to review.",
+      statusText: "Can't review Drop itself or its content host.",
     })
   const folder =
     input.folder ?? (!input.lifetime || input.lifetime === "review" ? await siteReviewsFolder(who, event) : null)
