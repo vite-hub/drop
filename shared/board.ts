@@ -537,6 +537,13 @@ export function boardChanges(board: Board, edit: BoardEdit, author: string) {
           : { strokeColor: palette.stroke },
       )
     }
+    const previousText = textOf({ get: current }, item)
+    const words = changeTo.text ?? previousText
+    // Browser wrapping and measured heights are not part of a logical text edit.
+    const unchanged = () =>
+      words === previousText &&
+      Object.entries(fields).every(([key, value]) => key === "customData" || item[key] === value)
+    if (unchanged() && !["arrow", "line", "freedraw"].includes(item.type)) continue
     if (changeTo.text !== undefined) {
       if (isFrame(item)) fields.name = changeTo.text
       else if (item.type === "text")
@@ -548,8 +555,6 @@ export function boardChanges(board: Board, edit: BoardEdit, author: string) {
       else if (item.type === "arrow" || item.type === "line" || item.type === "freedraw")
         fail(`"${changeTo.id}" is a ${item.type}, which holds no text.`)
     }
-    const previousText = textOf({ get: current }, item)
-    const words = changeTo.text ?? previousText
     if ((item.type === "rectangle" || item.type === "ellipse" || item.type === "diamond") && words) {
       const w = fields.width ?? item.width
       const minimum = kind === "note" ? NOTE : (changeTo.h ?? item.height)
@@ -558,12 +563,8 @@ export function boardChanges(board: Board, edit: BoardEdit, author: string) {
     }
     if (item.type === "text" && (changeTo.text !== undefined || changeTo.w !== undefined) && changeTo.h === undefined)
       fields.height = textHeight(words, fields.width ?? item.width)
-    // A replay must not bump versions or regenerate labels and attached arrows.
-    if (
-      words === previousText &&
-      Object.entries(fields).every(([key, value]) => key === "customData" || item[key] === value)
-    )
-      continue
+    // A requested height may already have been expanded to fit its label.
+    if (unchanged()) continue
     change(item.id, fields)
     const now = current(item.id)!
     if (!isFrame(item) && item.type !== "text" && item.type !== "arrow") {

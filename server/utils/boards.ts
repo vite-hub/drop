@@ -123,7 +123,12 @@ export async function writeBoard(
         "board-cleanup",
         drop.id,
       )
-      throw saveError
+      // A confirmed commit still needs the normal indexing and cleanup below.
+      saved = await db
+        .select({ id: drops.id })
+        .from(drops)
+        .where(and(eq(drops.id, drop.id), eq(drops.blobKey, key)))
+      if (!saved.length) throw saveError
     }
     if (!saved.length) {
       await deleteBlobKeys([key])

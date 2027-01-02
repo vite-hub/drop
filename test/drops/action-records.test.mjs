@@ -252,3 +252,33 @@ test("a stale restore reports a conflict when the drop was trashed again", async
   assert.equal(row().trashed_at, 10)
   assert.deepEqual(lines(), [])
 })
+
+test("replaying logical text preserves browser wrapping and height", async () => {
+  board()
+  const measured = { ...box, type: "text", originalText: "two words", text: "two\nwords", height: 57 }
+  await writeBoard(await findDrop("board"), { who, elements: [measured] })
+  const edit = { update: [{ id: "a", text: "two words" }] }
+  const retry = await writeBoard(await findDrop("board"), { who, edit })
+  assert.equal(retry.changed, 0)
+  assert.deepEqual(lines(), ["board"])
+})
+
+test("a lost response after commit still indexes the board and queues its predecessor", async () => {
+  board()
+  const before = row("board")
+  const batch = state.db.batch.bind(state.db)
+  const spy = vi.spyOn(state.db, "batch").mockImplementationOnce(async (queries) => {
+    await batch(queries)
+    throw new Error("response lost")
+  })
+  try {
+    const change = { who, elements: [{ ...box, type: "text", text: "Hello" }] }
+    await writeBoard(await findDrop("board"), change)
+    await writeBoard(await findDrop("board"), change)
+    assert.deepEqual(lines(), ["board"])
+    assert.ok(sql.prepare("SELECT 1 FROM blob_cleanup WHERE blob_key = ?").get(before.blob_key))
+    assert.equal(sql.prepare("SELECT text FROM drop_texts WHERE drop_id = 'board'").get().text, "Hello")
+  } finally {
+    spy.mockRestore()
+  }
+})
