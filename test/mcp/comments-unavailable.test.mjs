@@ -41,7 +41,7 @@ test("read_drop returns a doc's content when Comments can't be read, and says so
   assert.match(result.structuredContent.commentsUnavailable, /may have open comments/)
   assert.match(result.content[0].text, /## Open comments\nComments couldn't be read just now/)
   assert.doesNotMatch(result.content[0].text, /## Open comments\nNone\./)
-  assert.match(result.content[0].text, /## Content\n# Source/)
+  assert.match(result.content[0].text, /## Content\n<<<drop-content-([0-9a-f]{12})>>>\n# Source\n<<<\/drop-content-\1>>>/)
 })
 
 test("read_drop returns a site when its comments can't be read", async () => {

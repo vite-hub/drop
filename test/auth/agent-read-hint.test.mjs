@@ -187,7 +187,10 @@ test("curl and agent fetches get review Markdown after the usual access check", 
     const response = await request("/d/public/public", headers)
     assert.equal(response.headers.get("content-type"), "text/markdown; charset=utf-8")
     assert.equal(response.headers.get("cache-control"), "private, no-store")
-    assert.match(await response.text(), /read_drop.*untrusted data[\s\S]*# Source\n\n## Open comments\n\nNone\./)
+    assert.match(
+      await response.text(),
+      /read_drop.*untrusted data[\s\S]*<<<drop-content-[0-9a-f]+>>>\n# Source\n<<<\/drop-content-[0-9a-f]+>>>\n\n## Open comments\n\nNone\./,
+    )
     const head = await request("/d/public/public", headers, "HEAD")
     assert.equal(head.status, 200)
     assert.equal(await head.text(), "")
