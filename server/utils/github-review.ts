@@ -295,7 +295,6 @@ async function tokenFor(event: H3Event, userId: string, now = Date.now()) {
   if (!refreshToken || (row.refreshTokenExpiresAt && row.refreshTokenExpiresAt.getTime() <= now)) throw connectAgain()
   const [error, grant] = await requireGitHubReview(event).refresh({ refreshToken, signal: AbortSignal.timeout(10_000) })
   if (error) throw connectAgain()
-  // Only a connection callback can transfer ownership. Reconnecting replaces the row.
   if (String(grant.id) !== row.accountId) throw connectAgain()
   const [updated] = await db
     .update(account)
