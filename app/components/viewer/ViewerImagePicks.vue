@@ -19,7 +19,7 @@ const emit = defineEmits<{ remove: [pick: PendingAttachment] }>()
         type="button"
         @click="emit('remove', pick)"
       >
-        <Icon class="size-2.5" name="i-mingcute-close-line" />
+        <Icon class="size-3.5" name="i-mingcute-close-line" />
       </button>
     </span>
   </div>

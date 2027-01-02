@@ -60,9 +60,7 @@ function choose(item: CommandPaletteItem, event: Event) {
       class="max-h-90 min-h-0 divide-y divide-default overflow-auto overscroll-contain text-sm outline-none"
     >
       <ListboxGroup v-for="group in filtered" :key="group.id" class="p-1">
-        <ListboxGroupLabel v-if="group.label" class="px-2 py-1.5 text-xs font-medium text-highlighted">{{
-          group.label
-        }}</ListboxGroupLabel>
+        <ListboxGroupLabel v-if="group.label" class="px-2 py-1.5 label-mono">{{ group.label }}</ListboxGroupLabel>
         <ListboxItem
           v-for="(item, index) in group.items"
           :key="item.id ?? index"

@@ -189,7 +189,7 @@ const openOptions = () => browser.runtime.openOptionsPage()
         :disabled="busy === 'rule.set'"
         class="border-b border-default p-4"
       >
-        <legend class="float-left mb-3 w-full label-mono">Send comments to</legend>
+        <legend class="float-left mb-3 w-full text-sm font-medium text-highlighted">Send comments to</legend>
         <div class="clear-both grid grid-cols-[auto_1fr] items-center gap-2">
           <label for="site-drop">This site</label>
           <DropSelect

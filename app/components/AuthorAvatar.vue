@@ -14,17 +14,16 @@ const { author, large = false } = defineProps<{
         :class="large ? 'size-9' : 'size-5'"
         data-agent
       >
-        <AgentIcon :class="large ? 'size-5' : 'size-3'" kind="agent" :name="author.agent" />
+        <AgentIcon :class="large ? 'size-5' : 'size-3.5'" kind="agent" :name="author.agent" />
       </span>
       <UiAvatar
         :alt="author.name"
         :class="
           author.agent
-            ? `absolute -right-1 -bottom-0.5 ring-[1.5px] ring-(--ui-bg) ${large ? 'size-4 text-[8px]' : 'size-3 text-[6px]'}`
-            : large
-              ? 'size-9 text-sm'
-              : 'size-5 text-[9px]'
+            ? `absolute -right-1 -bottom-0.5 ring-[1.5px] ring-(--ui-bg) ${large ? '' : 'size-3.5'}`
+            : undefined
         "
+        :size="author.agent ? '3xs' : large ? 'lg' : '2xs'"
         :src="author.image ?? undefined"
       />
     </span>

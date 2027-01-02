@@ -168,7 +168,7 @@ function select(thread: { id: string }) {
       <template v-if="customPreview" #preview="{ thread, text }">
         <template v-if="githubComments.get(thread.id)">
           <span class="mb-0.5 flex items-center gap-1 text-xs text-muted">
-            <Icon name="i-mingcute-github-line" class="size-3" />GitHub ·
+            <Icon name="i-mingcute-github-line" class="size-3.5" />GitHub ·
             {{ githubPlace(githubComments.get(thread.id)!) }}
           </span>
           <span class="line-clamp-2">{{ text }}</span>

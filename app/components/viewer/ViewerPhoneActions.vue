@@ -55,7 +55,7 @@ const row =
         >
           <Icon
             v-if="item.icon"
-            class="size-4.5 shrink-0"
+            class="size-5 shrink-0"
             :class="item.color !== 'error' && 'text-muted'"
             :name="item.icon"
           />

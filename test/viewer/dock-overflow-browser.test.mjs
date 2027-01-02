@@ -156,6 +156,8 @@ const entry = `
       drop: event => { picks.value = [...event.dataTransfer.files].map(file => ({ file, url: "" })) },
     }
   }
+  window.useCopy = () => ({ copy: () => {} })
+  window.useRequestURL = () => new URL(location.href)
   window.useNotify = () => ({ done: title => window.toasts.push(title) })
   window.injectSiteCommentFields = () => undefined
   window.injectDropComments = () => ({
@@ -397,7 +399,7 @@ const entry = `
         decision: pageTab,
         ...(inFolder ? {
           below: () => Vue.h(FolderNav, {
-            folder: "Reviews", list: { to: "/drops/folder", items: folderItems, link: folderLink },
+            folder: "Reviews", list: { to: "/drops/folder", folder: { link: "folder", slug: "" }, items: folderItems, link: folderLink },
             items: folderItems, at: 1, to: folderLink,
           }),
         } : {}),
@@ -966,7 +968,7 @@ test("long replies appear once and distinct descriptions sit below their titles"
   )
   assert.equal(details.length, 2)
   for (const detail of details)
-    assert.deepEqual(detail, { below: true, aligned: true, title: ["15px", "600"], description: "13px" })
+    assert.deepEqual(detail, { below: true, aligned: true, title: ["15px", "600"], description: "14px" })
   await options.first().click()
   assert.deepEqual(await page.evaluate(() => window.answer.options), [0])
   assert.equal(await panel.locator(".ra-choice").textContent(), reply)

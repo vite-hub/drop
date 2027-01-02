@@ -92,7 +92,7 @@ const descriptionIds = (version: DropVersion) =>
             <span class="flex min-w-0 items-center gap-1 text-xs text-muted"
               ><AgentIcon
                 v-if="entry.version.agent?.harness?.trim()"
-                class="size-3"
+                class="size-3.5"
                 kind="agent"
                 :name="writer(entry.version).label" /><span class="min-w-0"
                 ><span :id="entry.version.publisher ? attributionId(entry.version) : undefined"

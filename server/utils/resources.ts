@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm"
+import { and, eq, isNull } from "drizzle-orm"
 import { parseYAML } from "confbox"
 import { HTTPError } from "vite-hub/server"
 import * as v from "valibot"
@@ -89,4 +89,22 @@ export async function saveResources(row: Pick<DropRow, "id">, list: DropResource
     .update(drops)
     .set({ resources: list.length ? list : null })
     .where(eq(drops.id, row.id))
+}
+
+export async function appendResources(id: string, links: DropResource[]) {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const [current] = await db.select({ resources: drops.resources }).from(drops).where(eq(drops.id, id))
+    if (!current) break
+    const next = mergeResources(resourcesOf(current), links)
+    if (next.length > MAX_RESOURCES) break
+    const [saved] = await db
+      .update(drops)
+      .set({ resources: next.length ? next : null })
+      .where(
+        and(eq(drops.id, id), current.resources ? eq(drops.resources, current.resources) : isNull(drops.resources)),
+      )
+      .returning({ resources: drops.resources })
+    if (saved) return saved.resources
+  }
+  return undefined
 }

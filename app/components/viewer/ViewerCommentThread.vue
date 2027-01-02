@@ -383,7 +383,7 @@ const edit = (messageId: string, text: string, ids: string[]) =>
 /* Opened from a margin card, the thread keeps that card's look: 13px text on a 1.5 line, an 18px avatar beside a bold
    name, the text under it without an indent, a hairline between messages, and a slim bar for its number and buttons. */
 .drop-comment-card[data-floating] :deep([data-slot="comment-thread"]) {
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
   line-height: 1.5;
 }
 
@@ -423,7 +423,7 @@ const edit = (messageId: string, text: string, ids: string[]) =>
 }
 
 .drop-comment-card[data-floating] :deep([data-slot="comment-reply-author"]) {
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
   font-weight: 600;
   line-height: 1.25rem;
 }
@@ -434,7 +434,7 @@ const edit = (messageId: string, text: string, ids: string[]) =>
 }
 
 .drop-comment-card[data-floating] :deep([data-slot="comment-reply"] [data-slot="markdown"]) {
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
   margin-top: 0.125rem;
 }
 

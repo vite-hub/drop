@@ -12,18 +12,19 @@ const props = withDefaults(
   }>(),
   { size: "md" },
 )
+const oneInitial = computed(() => props.size === "3xs" || props.size === "2xs")
 const initials = computed(() =>
   props.alt
     ?.trim()
     .split(/\s+/)
-    .filter((_, i, a) => !i || i === a.length - 1)
+    .filter((_, i, a) => !i || (!oneInitial.value && i === a.length - 1))
     .map((s) => s[0])
     .join("")
     .toUpperCase(),
 )
 const sizes = {
-  "3xs": "size-4 text-[8px]",
-  "2xs": "size-5 text-[10px]",
+  "3xs": "size-4 text-2xs",
+  "2xs": "size-5 text-2xs",
   xs: "size-6 text-xs",
   sm: "size-7 text-xs",
   md: "size-8 text-sm",
