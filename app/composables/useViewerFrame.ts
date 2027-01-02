@@ -80,6 +80,7 @@ export function useViewerFrame(options: {
   draft?: () => boolean
   comments?: Ref<{ style: "card" | "pin"; me: { name: string; image: string | null } | null; only: string[] }>
   clickComments?: Ref<boolean>
+  activeThread?: Ref<string | null>
   threadOverCard?: Ref<boolean>
   variantBar?: boolean
   variants?: Ref<ViewerVariants | null>
@@ -110,6 +111,7 @@ export function useViewerFrame(options: {
   draftMove?: (place: DraftPlace) => void
   draftAct?: (act: Extract<FrameMessage, { type: "draft-act" }>["act"], id: string) => void
   draftTools?: Ref<boolean>
+  draftComments?: Ref<boolean>
   docAction?: (action: "markdown" | "download" | "pdf" | "comments") => void
   docIntent?: (what: "markdown" | "folder") => void
   docCopied?: (ok: boolean, error?: string) => void
@@ -891,13 +893,20 @@ export function useViewerFrame(options: {
         ),
       })
   })
-  const openThread = computed(() =>
+  const floatingThread = computed(() =>
     annotations.popover.value?.type === "thread" ? annotations.popover.value.id : null,
   )
+  const openThread = options.activeThread ?? floatingThread
   watch(
-    [ready, openThread, () => options.threadOverCard?.value],
+    [ready, openThread, floatingThread, () => options.threadOverCard?.value],
     () =>
-      ready.value && send({ type: "active", id: openThread.value, covered: options.threadOverCard?.value ?? false }),
+      ready.value &&
+      send({
+        type: "active",
+        id: openThread.value,
+        floating: Boolean(floatingThread.value),
+        covered: options.threadOverCard?.value ?? false,
+      }),
   )
   watch(
     [frame, () => ready.value && viewerKeysAllowed() && options.viewerShortcuts?.()],
@@ -990,8 +999,13 @@ export function useViewerFrame(options: {
     ([loaded, on]) => loaded && drop.value.kind === "markdown" && send({ type: "draft-mode", on }),
   )
   watch(
-    [ready, () => options.draftTools?.value ?? false, () => drop.value.version],
-    ([loaded, on]) => loaded && drop.value.kind === "markdown" && send({ type: "draft-tools", on }),
+    [
+      ready,
+      () => options.draftTools?.value ?? false,
+      () => options.draftComments?.value ?? false,
+      () => drop.value.version,
+    ],
+    ([loaded, on, comments]) => loaded && drop.value.kind === "markdown" && send({ type: "draft-tools", on, comments }),
   )
   watch(
     [ready, () => options.zen?.value ?? false],

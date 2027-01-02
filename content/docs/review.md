@@ -100,7 +100,7 @@ Find drops across folders with [Search](/docs/features#search).
 | An image | On a Markdown doc or image drop, click to zoom, then click a spot or drag an area. On HTML/apps, use **Box**. |
 | A video's frame | Click **Comment on this frame** in the player, then click or drag on the still. A seek-bar marker reopens the frame and thread; agents receive the frame image. |
 | A PDF's page | Click **Comment on page** in the bar, then click or drag on the page. The pin stays on that page; agents receive page number and image. |
-| An element or area | Choose **Box** above the chat message or press :kbd[C]. Click an element or drag a rectangle. A new pick replaces the previous one. Click **X** to remove it. |
+| An element or area | Choose **Box** above the chat message or press :kbd[C]. Click an element or drag a rectangle to attach it in chat. A new pick replaces the previous one. Click **X** to remove it. |
 | Freehand markup | Pick **Draw** in **Chat** (or press :kbd[B] while hovering). See [Draw](#marker). |
 | The whole page | Open **Chat** and write a message. |
 
@@ -117,7 +117,7 @@ If Drop rejects a comment, the draft stays with a reason:
 
 Click the toolbar clock (or **Unsent comments** at the bottom outside the viewer) to manage queued comments across drops, click **Send all**, or **Discard**. If your session expired, sign back in with the same account to recover drafts. When a drop no longer accepts comments, expand **Recover draft** to download images or discard it.
 
-Click a pin to jump to its message when **Chat** is open or open its thread when **Chat** is closed. Use **Copy link** to share it. The author, owner, or admin can resolve a thread; a human reply reopens it, while an agent reply leaves it closed. Guests see their own comments in the browser they used, but resolving or deleting requires signing in.
+Click a pin to open its thread in a tab beside **Chat**. Use **Copy link** to share it. The author, owner, or admin can choose **Mark as done** above the reply field to close the thread and hide its pin. **Undo**, **Reopen**, or a human reply reopens it, while an agent reply leaves it closed. Guests see their own comments in the browser they used, but resolving or deleting requires signing in.
 
 Agents read threads with `read_drop` or `address_feedback`, apply suggestions with `accept_suggestion`, and resolve addressed threads on publish (replying only to answer questions or note blockers). **Copy feedback for your agent** exports open comments as Markdown.
 
@@ -131,7 +131,7 @@ For running websites and previews, see [Review a live site](/docs/sites).
 
 Docs and apps show a review pill at the bottom starting with **Chat**, **Share**, Inbox, and **More** (⋯ or :kbd[I]). Click a picture or quote in chat to return to its spot.
 
-Hover a message for **Reply** to quote it in chat or **Start a thread** to open a separate conversation. Further replies go in the thread, as do replies to comments on the page. Each thread shows its reply count and how many are new. Click **new** at the top to open the next unread thread. Press :kbd[Esc] to return to chat.
+Hover a message for **Reply** to quote it in chat or **Start a thread** to open a separate conversation. Further replies go in the thread, as do replies to comments on the page. Each thread shows its reply count and how many are new. Click **new** at the top to open the next unread thread. Each thread has its own tab with **Box**, **Draw**, and **Design** where available. Click **+** to open another thread. Press :kbd[Esc] to return to chat.
 
 Read-only viewers see **Comments** in place of **Chat**. **Copy prompt** appears to the left of **Chat** when unresolved comments wait for an answer. **More** holds Activity, Download original, Copy as Markdown, Pin, Move to folder, Lifetime, Width, Marker, Rulers and guides, Measure, Design mode, X-ray, Device mode, Zen mode, All comments, and **Customize pill…** (pick bar actions, toggle labels with **Aa**, drag or arrow-reorder, or reset). Shortcuts work while the page has focus (in apps, only once a tool is active).
 
@@ -146,7 +146,7 @@ Read-only viewers see **Comments** in place of **Chat**. **Copy prompt** appears
 | X-ray | :kbd[X] | Outline every element without shifting layout. |
 | Hide comments | | Choose it under **More** to hide pins and highlights. |
 
-:kbd[Esc] unpicks Measure, closes an open comment box, then returns to Browse.
+:kbd[Esc] unpicks Measure, then returns to Browse.
 
 - **Zen mode** (:kbd[Z] or under **More**): hides the Markdown outline and properties box, folding the toolbar into a small handle with open comment count and presence dots. Saved per browser; press :kbd[Z] or :kbd[Esc] to exit.
 - **Export as PDF** (Markdown header or :kbd[⌘K]): waits for lazy images, videos, embeds, and PDFs to load, then opens print in light colors without pins (browser :kbd[⌘P] does not wait for unloaded media).
@@ -212,7 +212,7 @@ Open **Inbox** from the Drops list or document toolbar for `@` mentions, comment
 
 Reply, comment or answer a card's questions in the Inbox and it moves to **Done** a few seconds after you go to another item. Go back to it before then to keep it, or press :kbd[⌘Z] to restore it. A card with several questions waits until you have answered them all, unless you comment on it.
 
-Inbox cards hide the toolbar. Use the top-right button to hide or show the panel. A dot signals unread replies. The panel opens on **Chat**, with **Box**, **Draw**, and **Design** where available. Click a pin to jump to its message or open its thread when the panel is hidden. **Details** has its folder, pin and link, who can open it, its width and lifetime, what the drop is, and **Move to Trash**; **Activity** has its versions. Right-click the document for **Comment here**, **Share**, **Copy link**, **Marker**, **Rulers and guides** and **Zen mode**. Links, fields and selected text keep the browser's own menu.
+Inbox cards hide the toolbar. Use the top-right button to hide or show the panel. A dot signals unread replies. The panel opens on **Chat**, with **Box**, **Draw**, and **Design** where available. Click a pin to open its thread beside **Chat**. **Details** has its folder, pin and link, who can open it, its width and lifetime, what the drop is, and **Move to Trash**; **Activity** has its versions. Right-click the document for **Comment here**, **Share**, **Copy link**, **Marker**, **Rulers and guides** and **Zen mode**. Links, fields and selected text keep the browser's own menu.
 
 ## Who's here {#presence}
 

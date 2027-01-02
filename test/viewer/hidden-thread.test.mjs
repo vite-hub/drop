@@ -7,7 +7,7 @@ import { transpileModule } from "typescript"
 
 // Execute the actual viewer handlers with Vue's reactive state, without Nuxt services.
 const source = readFileSync(new URL("../../app/components/DropViewer.vue", import.meta.url), "utf8")
-const hide = source.match(/function hideComments\(\) \{[\s\S]*?\n\}/)[0]
+const hide = source.match(/function hideComments\([^)]*\) \{[\s\S]*?\n\}/)[0]
 const close = source.match(/function closeComments\(\) \{[\s\S]*?\n\}/)[0]
 const show = transpileModule(
   ["showPanel", "showComments"]
@@ -47,7 +47,10 @@ const build = new Function(
   const annotations = { beginFocus() {} }, reviewDock = ref(null), pageTab = ref(null)
   const hasComments = ref(true), editing = ref(false), shareOpen = ref(false), detailsPop = ref(null)
   const canMarkArea = ref(true), canUseCommentMode = ref(false), trashed = ref(false), commentMode = ref(false)
-  const docked = ref(false), chatShown = computed(() => commentsOpen.value && panelTab.value === "chat")
+  const inChat = (tab) => tab === 'chat' || tab.startsWith('thread:')
+  const threadTab = computed(() => panelTab.value.startsWith('thread:') ? panelTab.value.slice(7) : undefined)
+  const threadShown = threadTab, comments = ref([{ id: "other", n: 2 }])
+  const docked = ref(false), chatShown = computed(() => commentsOpen.value && inChat(panelTab.value))
   const chatBeside = chatShown, chatRef = ref(null)
   const marking = computed(() => tool.value === "mark"), dropShot = () => {}, restoreToolFocus = () => {}
   ${source.match(/watch\(commentMode, \(on\) => \{[\s\S]*?\n\}\)/)[0]}
@@ -73,15 +76,17 @@ const build = new Function(
   ${source.match(/const selectionBarShown = computed\([\s\S]*?\n\)/)[0]}
   ${source.match(/async function commentOnPage\(\) \{[\s\S]*?\n\}/)[0]}
   let listBefore = false
+  ${source.match(/^watch\(\n  threadTab,[\s\S]*?\n\)/m)[0]}
   ${source.match(/async function toggleAllComments\(\) \{[\s\S]*?\n\}/)[0]}
   ${source.match(/function toggleComments\(\) \{[\s\S]*?\n\}/)[0]}
+  ${source.match(/function escapeEditor\(\) \{[\s\S]*?\n\}/)[0]}
   ${hide}
   ${close}
   ${show}
   ${toggleArea}
   ${select}
   ${shown}
-  return { selectionBarShown, commentOnPage, isApp, frameEscape, toggleAllComments, listShown, browse, escape, showPanel, commentMode, tool, commentsOpen, reviewOpen, popover, showSent, overlays, shownWhileHidden, closeComments, showComments, selection, commentOnSelection, toggleCommentArea }
+  return { escapeEditor, threadTab, activeComment, selectionBarShown, commentOnPage, isApp, frameEscape, toggleAllComments, listShown, browse, escape, showPanel, commentMode, tool, commentsOpen, reviewOpen, popover, showSent, overlays, shownWhileHidden, closeComments, showComments, selection, commentOnSelection, toggleCommentArea }
 `,
 )
 const setup = () =>
@@ -126,6 +131,21 @@ test("All comments from the menu keeps the Chat attachment", async () => {
   assert.equal(state.commentsOpen.value, false)
   state.showPanel("chat")
   assert.equal(state.popover.value, pick)
+})
+
+test("leaving a thread drops its attachment instead of handing it to Chat", () => {
+  for (const leave of [(state) => state.closeComments(), (state) => state.showPanel("details")]) {
+    const state = setup()
+    state.showPanel("thread:area")
+    state.popover.value = { type: "new" }
+    leave(state)
+    assert.equal(state.popover.value, null)
+  }
+  const state = setup()
+  state.showPanel("thread:area")
+  state.popover.value = { type: "new", start: true }
+  state.showPanel("chat")
+  assert.equal(state.popover.value.start, true)
 })
 
 for (const kind of ["document", "app"]) {
@@ -261,6 +281,7 @@ test("a sent pin comment leaves focus alone, so Comments' tooltip doesn't open o
       const chatBeside = ref(false), marking = ref(false)
       const reviewDock = ref({ focusTrigger: () => focused.push('Comments') })
       let listBefore = false
+      const threadTab = ref(undefined), panelTab = ref("comments")
       ${hide}
       ${close}
       ${watcher}
@@ -276,13 +297,12 @@ test("a sent pin comment leaves focus alone, so Comments' tooltip doesn't open o
   assert.deepEqual(focused, [])
 })
 
-test("Escape returns focus from either floating composer without stealing focus elsewhere", async () => {
+test("Escape returns focus from the floating composer without stealing focus elsewhere", async () => {
   const body = {},
     textarea = {},
     other = {}
   const document = { body, activeElement: textarea }
   const restore = vi.fn()
-  const cancel = source.match(/<LazyViewerPinComposer[^>]* @cancel="([^"]+)"/)[1]
   const escape = new Function(
     "ref",
     "nextTick",
@@ -297,16 +317,11 @@ test("Escape returns focus from either floating composer without stealing focus 
     const recovery = { open: ref(false) }
     const inPhoneQuestion = () => false, fromWidget = () => false, inLayer = () => false, leaveZen = () => false
     const closeChanges = () => {}, annotations = { dismiss() {} }
-    let discarded = false
-    const dropPinDraft = () => { discarded = true; popover.value = null }
     let escape
     const onKeyStroke = (key, handler) => { if (key === 'Escape') escape = handler }
     ${source.match(/async function dismissPopover\([^)]*\) \{[\s\S]*?\n\}/)?.[0] ?? ""}
     ${source.match(/onKeyStroke\("Escape", \(event\) => \{[\s\S]*?\n\}\)/)[0]}
-    return {
-      press: () => escape({}), popover, recovery, get discarded() { return discarded },
-      cancelCompact: () => ${cancel.includes("(") ? cancel : `${cancel}()`}
-    }
+    return { press: () => escape({}), popover, recovery }
     `,
   )(ref, nextTick, document, Object, restore)
 
@@ -319,7 +334,6 @@ test("Escape returns focus from either floating composer without stealing focus 
   document.activeElement = body
   await nextTick()
   assert.equal(restore.mock.calls.length, 1)
-  assert.equal(escape.discarded, false)
 
   for (const active of [textarea, other]) {
     escape.popover.value = { type: "new" }
@@ -329,15 +343,6 @@ test("Escape returns focus from either floating composer without stealing focus 
     await nextTick()
     assert.equal(restore.mock.calls.length, 1)
   }
-
-  escape.popover.value = { type: "new" }
-  document.activeElement = textarea
-  const cancelled = escape.cancelCompact()
-  assert.equal(escape.popover.value, null)
-  assert.equal(escape.discarded, true)
-  document.activeElement = body
-  await cancelled
-  assert.equal(restore.mock.calls.length, 2)
 })
 
 test("a commentable folder has no Page tab or composer", () => {
@@ -359,4 +364,83 @@ test("a commentable folder has no Page tab or composer", () => {
   availability.drop.value.kind = "markdown"
   assert.equal(availability.pageTabShown.value, true)
   assert.equal(availability.canCommentOnPage.value, true)
+})
+
+test("a failed thread reply restores its attachment only on the page it came from", async () => {
+  const reply = transpileModule(source.match(/async function replyInThread\([\s\S]*?\n\}/)[0], {}).outputText
+  for (const moved of [false, true]) {
+    const open = { type: "new", pending: { kind: "area" } }
+    const popover = ref(open)
+    const page = ref("/")
+    const attachShot = vi.fn()
+    const replyInThread = new Function(
+      "popover",
+      "page",
+      "annotations",
+      "sendToThread",
+      `const MAX_COMMENT_IMAGES = 4, threadTab = { value: "a" }, draftScope = { value: undefined }, autoShot = { value: null }
+      const send = () => {}, changeLines = () => "", markedScreenshot = async () => null
+      ${reply}
+      return replyInThread`,
+    )(popover, page, { shotFor: async () => new File(["shot"], "shot.webp"), attachShot }, async () => {
+      if (moved) page.value = "/other"
+      return { error: "offline" }
+    })
+    await replyInThread("a", "Move this", [], [])
+    assert.deepEqual(popover.value, moved ? null : open)
+    assert.equal(attachShot.mock.calls.length, moved ? 0 : 1)
+  }
+})
+
+test("switching to a thread tab selects its comment and keeps its hidden pin visible", async () => {
+  const state = setup()
+  state.popover.value = null
+  state.showPanel("thread:other")
+  await nextTick()
+  assert.equal(state.activeComment.value.n, 2)
+  assert.deepEqual(state.shownWhileHidden.value, ["other"])
+  state.showPanel("chat")
+  await nextTick()
+  assert.equal(state.activeComment.value, undefined)
+  assert.deepEqual(state.shownWhileHidden.value, [])
+})
+
+test("picked replies validate the entire message and leave screenshot restoration to the pick", async () => {
+  const reply = transpileModule(source.match(/async function replyInThread\([\s\S]*?\n\}/)[0], {}).outputText
+  const shot = new File(["shot"], "shot.webp")
+  const popover = ref({ type: "new", frameShot: true, pending: { quote: "Selected text" } })
+  const attachShot = vi.fn()
+  const sendToThread = vi.fn(async () => {
+    threadTab.value = "b"
+    return { error: "offline" }
+  })
+  const threadTab = ref("a")
+  const deliver = new Function(
+    "popover",
+    "threadTab",
+    "autoShot",
+    "annotations",
+    "sendToThread",
+    `const page = {}, draftScope = {}, send = () => {}, changeLines = () => ""
+    ${reply}
+    return replyInThread`,
+  )(popover, threadTab, shallowRef(shot), { attachShot }, sendToThread)
+  const long = await deliver("a", "x".repeat(4000), [shot], [])
+  assert.match(long.error, /4,000/)
+  assert.equal(sendToThread.mock.calls.length, 0)
+  assert.equal(attachShot.mock.calls.length, 1)
+  const failed = await deliver("a", "Short", [shot], [])
+  assert.equal(failed.automaticShot, shot)
+  assert.equal(attachShot.mock.calls.length, 1)
+  assert.equal(popover.value, null)
+})
+
+test("Escape in the editor dismisses the thread as a reply target", () => {
+  const state = setup()
+  state.popover.value = null
+  state.showPanel("thread:other")
+  assert.equal(state.threadTab.value, "other")
+  state.escapeEditor()
+  assert.equal(state.commentsOpen.value, false)
+  assert.equal(state.threadTab.value, undefined)
 })

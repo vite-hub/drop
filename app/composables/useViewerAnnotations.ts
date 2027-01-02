@@ -28,7 +28,15 @@ type Lightbox = {
   file?: File
 }
 export type ViewerPopover = { x: number; y: number } & (
-  | { type: "new"; pending: PendingComment; body?: string; error?: string; shot?: number }
+  | {
+      type: "new"
+      pending: PendingComment
+      body?: string
+      error?: string
+      shot?: number
+      frameShot?: boolean
+      start?: boolean
+    }
   | { type: "thread"; id: string; requestId?: string; keepFocus?: boolean }
 )
 export type ViewerTool = "browse" | "comment" | "measure" | "mark" | "move"
@@ -267,7 +275,7 @@ export function useViewerAnnotations(options: {
     moveGeneration++
     Object.assign(moves, { undo: false, redo: false, rev: 0, sent: -1 })
   }
-  async function sendMoves(sending: Promise<Sent<DropComment>>) {
+  async function sendMoves<T extends Pick<DropComment, "delivery">>(sending: Promise<Sent<T>>) {
     const generation = moveGeneration
     const { rev } = moves
     const result = await sending
@@ -400,7 +408,8 @@ export function useViewerAnnotations(options: {
           },
           x: x(message.rect.left),
           y: y(message.rect.bottom),
-          ...(shot === undefined ? {} : { shot }),
+          ...(shot === undefined ? {} : { shot, frameShot: true }),
+          ...(message.start || (kind === "image" && shot === undefined) ? { start: true } : {}),
         }
       }
     }
@@ -496,7 +505,7 @@ export function useViewerAnnotations(options: {
             : { kind: "image", selector, imageKey, ...area, label: (alt || "image").slice(0, MAX_COMMENT_LABEL) },
       x,
       y,
-      ...(shot === undefined ? {} : { shot }),
+      ...(shot === undefined ? { start: true } : { shot }),
     }
     if (file) attachShot(file)
   }

@@ -37,75 +37,31 @@
 
 /* Human only (::draft): the person's text on top, then under a line the suggestions to copy from. */
 .typeset .drop-draft {
-  --human: oklch(0.76 0.15 85);
   position: relative;
   margin-block: 24px;
   margin-inline: -13px;
   padding: 12px 12px 11px;
-  border: 1px dashed color-mix(in oklab, var(--human) 80%, transparent);
+  border: 1px dashed color-mix(in oklab, var(--foreground) 32%, var(--background));
   border-radius: 12px;
-  background: color-mix(in oklab, var(--human) 5%, var(--background));
+  background: color-mix(in oklab, var(--foreground) 2%, var(--background));
 }
 
-.typeset .drop-draft-label,
+/* Picked for a comment, or its thread is open: its own border says so. */
+.typeset .drop-draft[data-draft-picked] {
+  border: 1px solid var(--vh-comment-mark, var(--ring));
+}
+
 .typeset .drop-draft-hint {
   position: absolute;
+  right: 12px;
+  bottom: calc(100% + 4px);
   color: var(--muted-foreground);
   font: 500 12px/17px var(--font-sans);
   white-space: nowrap;
   user-select: none;
 }
 
-.typeset .drop-draft-label {
-  top: -12px;
-  left: 9px;
-  z-index: 1;
-  display: grid;
-  grid-template-columns: auto 0fr;
-  align-items: center;
-  height: 22px;
-  padding: 0 3px;
-  border: 1px dashed color-mix(in oklab, var(--human) 80%, transparent);
-  border-radius: 11px;
-  background: var(--background);
-}
-
-.typeset .drop-draft-label::after {
-  content: "";
-  position: absolute;
-  inset: -5px -5px 0;
-}
-
-.typeset .drop-draft-label > span {
-  min-width: 0;
-  overflow: hidden;
-  opacity: 0;
-  translate: -4px 1px;
-  text-indent: 5px;
-}
-
-.typeset .drop-draft-label > span::after {
-  content: "";
-  display: inline-block;
-  width: 3px;
-}
-
-.typeset .drop-draft-label:is(:hover, :focus-visible) {
-  grid-template-columns: auto 1fr;
-  color: var(--foreground);
-}
-
-.typeset .drop-draft-label:is(:hover, :focus-visible) > span {
-  opacity: 1;
-  translate: 0 1px;
-}
-
-.typeset .drop-draft-hint {
-  right: 12px;
-  bottom: calc(100% + 4px);
-}
-
-.typeset .drop-draft :is(.drop-draft-label, .drop-draft-promote, .drop-draft-icon) svg {
+.typeset .drop-draft :is(.drop-draft-actions, .drop-draft-icon) svg {
   flex: none;
   width: 14px;
   height: 14px;
@@ -136,39 +92,100 @@
 }
 
 :root[data-drop-draft-tools] .typeset .drop-draft-notes[data-draft-source=""]::before {
-  content: "Write or paste here…";
+  content: "Human only: write or paste here…";
   color: var(--muted-foreground);
 }
 
-.typeset .drop-draft-promote {
-  position: absolute;
-  top: -14px;
-  right: 10px;
-  display: none;
-  align-items: center;
-  gap: 4px;
-  height: 26px;
-  padding: 0 9px 0 6px;
-  border: 0;
-  border-radius: 13px;
-  background: color-mix(in oklab, var(--human) 24%, var(--background));
+.drop-draft-threads {
+  max-width: min(24rem, 90vw);
+  max-height: 60vh;
+  overflow: auto;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--background);
   color: var(--foreground);
-  font: 500 12px/18px var(--font-sans);
+}
+
+.drop-draft-threads > button {
+  display: block;
+  width: 100%;
+  padding: 8px 12px;
+  overflow: hidden;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: 500 14px/20px var(--font-sans);
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   cursor: pointer;
 }
 
-:root[data-drop-draft-tools] .typeset .drop-draft-promote {
+.drop-draft-threads > button:hover {
+  background: var(--muted);
+}
+
+.typeset .drop-draft-actions {
+  position: absolute;
+  top: -14px;
+  right: 9px;
+  z-index: 1;
+  display: none;
+  height: 27px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--background);
+}
+
+.typeset .drop-draft-actions > button {
+  position: relative;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 30px;
+  height: 25px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 13px;
+  background: none;
+  color: var(--muted-foreground);
+  font: 500 12px/18px var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+/* A click just past the pill counts too. */
+.typeset .drop-draft-actions > button::before {
+  content: "";
+  position: absolute;
+  inset: -8px 0;
+}
+
+:root[data-drop-draft-comments] .typeset .drop-draft-thread,
+.typeset .drop-draft-thread[data-count],
+:root[data-drop-draft-tools] .typeset .drop-draft-promote,
+:root:is([data-drop-draft-comments], [data-drop-draft-tools]) .typeset .drop-draft-actions,
+.typeset .drop-draft-actions:has([data-count]) {
   display: inline-flex;
 }
 
-.typeset .drop-draft-promote:active {
-  scale: 0.97;
+.typeset .drop-draft-thread[data-count]::after {
+  content: attr(data-count);
+}
+
+.typeset .drop-draft-thread > i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #2684ff;
 }
 
 .typeset .drop-draft :is(.drop-draft-reply, .drop-draft-ask) {
   margin: 11px -12px -4px;
   padding: 11px 7px 6px 12px;
-  border-top: 1px solid color-mix(in oklab, var(--human) 26%, transparent);
+  border-top: 1px solid var(--border);
   color: color-mix(in oklab, var(--foreground) 82%, var(--background));
   font-size: 14px;
   line-height: 22px;
@@ -255,26 +272,26 @@
   text-decoration: underline;
 }
 
-.typeset .drop-draft :is(button, .drop-draft-label):focus-visible {
+.typeset .drop-draft button:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 
 /* Shown on hover or focus where a pointer can hover, and always where it can't. */
 @media (hover: hover) and (width >= 40rem) {
-  .typeset .drop-draft :is(.drop-draft-promote, .drop-draft-discard) {
+  .typeset .drop-draft-discard {
     opacity: 0;
   }
 
-  .typeset .drop-draft:is(:hover, :focus-within, [data-draft-editing]) > .drop-draft-promote,
   .typeset .drop-draft-reply:is(:hover, :focus-within) > .drop-draft-discard {
     opacity: 1;
   }
 }
 
 @media (hover: hover) {
-  .typeset .drop-draft-promote:hover {
-    background: color-mix(in oklab, var(--human) 38%, var(--background));
+  .typeset .drop-draft-actions > button:hover {
+    background: var(--accent);
+    color: var(--foreground);
   }
 
   .typeset .drop-draft-icon:hover {
@@ -288,7 +305,15 @@
 
 /* 44px to touch, whatever size the button draws. */
 @media (pointer: coarse) {
-  .typeset .drop-draft :is(.drop-draft-promote, .drop-draft-prompt)::before {
+  .typeset .drop-draft-actions > button {
+    min-width: 44px;
+  }
+
+  .typeset .drop-draft-actions > button::before {
+    inset: -10px 0;
+  }
+
+  .typeset .drop-draft-prompt::before {
     content: "";
     position: absolute;
     inset: 50% 0 auto;
@@ -313,31 +338,8 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .typeset .drop-draft :is(.drop-draft-promote, .drop-draft-discard) {
+  .typeset .drop-draft-discard {
     transition: opacity 0.12s;
-  }
-
-  .typeset .drop-draft-label {
-    transition:
-      color 0.2s,
-      grid-template-columns 0.18s cubic-bezier(0.4, 0, 0.2, 1);
-  }
-
-  .typeset .drop-draft-label > span {
-    transition:
-      opacity 0.1s,
-      translate 0.18s cubic-bezier(0.4, 0, 0.2, 1);
-  }
-
-  .typeset .drop-draft-label:is(:hover, :focus-visible) {
-    transition-duration: 0.2s, 0.32s;
-    transition-timing-function: ease, cubic-bezier(0.22, 1, 0.36, 1);
-  }
-
-  .typeset .drop-draft-label:is(:hover, :focus-visible) > span {
-    transition:
-      opacity 0.2s 0.07s,
-      translate 0.32s cubic-bezier(0.22, 1, 0.36, 1);
   }
 }
 
@@ -351,7 +353,7 @@
 
 /* In the mode, a line under a paragraph says the new block goes there. */
 :root[data-drop-draft-mode] .typeset > :not(.drop-draft):hover {
-  box-shadow: 0 6px 0 -5px oklch(0.76 0.15 85);
+  box-shadow: 0 6px 0 -5px var(--muted-foreground);
 }
 
 .typeset .callout > :first-child,

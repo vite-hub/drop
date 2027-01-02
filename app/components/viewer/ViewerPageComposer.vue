@@ -45,12 +45,15 @@ const threadDraft = threadId ? injectReviewDraft() : undefined
 threadDraft?.persist(body, clear, threadId)
 const draftScope = draft?.scope ?? threadDraft?.scope
 
+function snapshot(): CommentComposerSubmit {
+  return { body: body.value, files: [...files.value], mentions: [...mentions.value] }
+}
 function take(existingFiles = 0): CommentComposerSubmit | undefined {
   if (existingFiles + files.value.length > MAX_COMMENT_IMAGES) {
     error.value = `Remove images before moving this reply. A thread draft can hold up to ${MAX_COMMENT_IMAGES} images.`
     return
   }
-  const taken = { body: body.value, files: [...files.value], mentions: [...mentions.value] }
+  const taken = snapshot()
   clear()
   return taken
 }
@@ -63,7 +66,7 @@ function clear() {
 function restore(taken: CommentComposerSubmit) {
   body.value = [taken.body, body.value].filter(Boolean).join("\n")
   mentions.value = [...new Set([...taken.mentions, ...mentions.value])]
-  images.add(taken.files)
+  images.add(taken.files.filter((file) => !files.value.includes(file)))
 }
 async function send(sent: CommentComposerSubmit) {
   if (missing.value.length) {
@@ -79,14 +82,18 @@ async function send(sent: CommentComposerSubmit) {
   try {
     const saved = await (deliver ?? addPageComment)(sent.body, sent.files, sent.mentions)
     if ("value" in saved || draftScope?.value !== scope) return
-    restore(sent)
+    const automatic = "automaticShot" in saved ? saved.automaticShot : undefined
+    restore({ ...sent, files: sent.files.filter((file) => file !== automatic) })
     error.value = saved.error ?? "Couldn't send. Try again."
   } finally {
     sending.value--
   }
 }
 defineExpose({
+  hasDraft: computed(() => !empty.value),
+  images,
   fileCount: computed(() => files.value.length),
+  snapshot,
   take,
   restore,
   focus: () => root.value?.querySelector("textarea")?.focus({ preventScroll: true }),

@@ -50,8 +50,10 @@ const render = (props) => {
   modules["vite-hub/ui"] = ui
   return renderToString(
     vue.createSSRApp(() =>
-      vue.h(layout(), { tab: null, review: true, hasComments: true, ticket: false, chat: false, ...props }, () =>
-        vue.h("p", "The Drop"),
+      vue.h(
+        layout(),
+        { tab: null, review: true, hasComments: true, ticket: false, chat: false, threads: [], ...props },
+        () => vue.h("p", "The Drop"),
       ),
     ),
   )
@@ -92,7 +94,15 @@ test("columns are stored per Drop kind, apart from the old panel layout", async 
     modules["vite-hub/ui"] = { Workbench: Stub }
     return renderToString(
       vue.createSSRApp(() =>
-        vue.h(layout(), { tab: null, review: true, hasComments: false, ticket: false, chat: false, ...props }),
+        vue.h(layout(), {
+          tab: null,
+          review: true,
+          hasComments: false,
+          ticket: false,
+          chat: false,
+          threads: [],
+          ...props,
+        }),
       ),
     ).then(() => keys[0])
   }
@@ -168,7 +178,7 @@ test("a column or window restored from the saved layout shows its content before
   const html = await renderToString(
     vue.h(
       restored,
-      { tab: null, review: true, hasComments: false, ticket: false, chat: false, details: true },
+      { tab: null, review: true, hasComments: false, ticket: false, chat: false, threads: [], details: true },
       {
         activity: surface("activity"),
         details: surface("details"),

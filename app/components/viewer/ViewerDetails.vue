@@ -72,7 +72,13 @@ const setLifetime = (value?: Lifetime) =>
             @update:model-value="setLifetime"
           />
         </div>
-        <p class="mt-1.5 text-xs text-pretty text-muted" role="status">{{ stays }}</p>
+        <p
+          class="mt-1.5 text-xs text-pretty text-muted"
+          :class="lifetime.choosable.value && !lifetime.folder.value && 'pointer-fine:sr-only'"
+          role="status"
+        >
+          {{ stays }}
+        </p>
         <UiButton
           v-if="lifetime.choosable.value && lifetime.reset.value"
           class="mt-2"

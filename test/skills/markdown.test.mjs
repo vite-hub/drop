@@ -454,11 +454,11 @@ test("a Human only block shows the person's text, then a suggestion with its wri
   const [first, second] = html.split('<section class="drop-draft"').slice(1)
   assert.match(
     first,
-    /^ aria-label="Human only" id="draft-d1" data-draft="d1"><span class="drop-draft-label" role="img" aria-label="Human only" tabindex="0" title="Written by Fran\. [^"]*Agents can’t change it\."><svg/,
+    /^ aria-label="Human only" id="draft-d1" data-draft="d1"><div class="drop-draft-actions"><button[^>]*data-draft-thread aria-label="Start a thread"[^>]*>.*?<button[^>]*data-draft-act="promote" aria-label="Promote Human-Only Block"/,
   )
   assert.match(
     first,
-    /<div class="drop-draft-notes" data-draft-source="Something small near the beach\. Needs parking\.">Something small near the beach\. Needs parking\.<\/div><button[^>]*data-draft-act="promote"/,
+    /<div class="drop-draft-notes" data-draft-source="Something small near the beach\. Needs parking\.">Something small near the beach\. Needs parking\.<\/div>/,
   )
   assert.match(first, /<div class="drop-draft-reply-text">A guesthouse in a village, with parking\.<\/div>/)
   assert.match(first, /data-draft-copy="A guesthouse in a village, with parking\." aria-label="Copy suggestion"/)

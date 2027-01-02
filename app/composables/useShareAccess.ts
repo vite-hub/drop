@@ -11,9 +11,11 @@ export function useShareAccess(drop: () => DropDetail, shown: () => boolean = ()
   const choices = computed(() => all.value.filter((item) => !item.disabled || item.value === own.value))
   const withTeam = computed(() => choices.value.some(({ value }) => value === "team"))
   const items = computed(() =>
-    withTeam.value
-      ? choices.value
-      : choices.value.map((item) => ({ ...item, label: LINK_LABELS[item.value] ?? item.label })),
+    choices.value.map((item) => ({
+      ...item,
+      label: (!withTeam.value && LINK_LABELS[item.value]) || item.label,
+      hint: item.description,
+    })),
   )
   const explainLink = computed(() => !withTeam.value && choices.value.some((item) => isPublic(item.value)))
   const noPublic = computed(() =>

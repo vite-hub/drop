@@ -31,10 +31,11 @@ const build = new Function(
     ${unread}
     ${refresh}
     ${acknowledge}
-    const chatShown = ref(true), chatRef = ref({ show: async () => {} })
-    const showChat = async () => {}
+    const comments = publishedComments, chatItems = () => state.items
+    const chatRef = ref({ show: async () => {} }), threadChats = new Map([["pin", { show: async () => {} }]])
+    const showChat = async () => {}, showThread = async () => {}
     ${showMessage}
-    return { markSeen, chatPick, chatRef, showMessage, activityScope, commentsRef, reviewLayout, commentsOpen, lightbox, popover, unseen, refreshComments }
+    return { markSeen, unreadMessages, chatPick, chatRef, threadChats, showMessage, activityScope, commentsRef, reviewLayout, commentsOpen, lightbox, popover, unseen, refreshComments }
     `,
     {},
   ).outputText,
@@ -47,17 +48,27 @@ test("opening a pin or linked reply in Chat leaves hidden replies unread", async
       id: "pin",
       messageId: "root",
       version: 1,
-      replies: [{ id: "reply" }, { id: "hidden" }],
+      replies: [{ id: "earlier" }, { id: "reply" }, { id: "hidden" }],
     })
+    state.items = [
+      { kind: "message", id: "pin", threaded: true },
+      { kind: "message", id: "earlier", threaded: true },
+      { kind: "message", id: "reply", thread: "pin" },
+    ]
     const show = vi.fn((target) => view.markSeen([target === "pin" ? "root" : target]))
-    view.chatRef.value.show = show
+    const inChat = vi.fn(async () => {})
+    view.chatRef.value.show = inChat
+    view.threadChats.get("pin").show = show
     view.activityScope.value = ["pin"]
-    await view.showMessage("pin", "reply")
+    await view.showMessage("reply")
     assert.equal(view.activityScope.value, null)
     assert.deepEqual(show.mock.calls, [["reply"]])
+    assert.equal(inChat.mock.calls.length, 0)
     assert.deepEqual(fetch.mock.calls[0][1].body.messages, ["reply"])
     assert.equal(fetch.mock.calls.filter(([, options]) => options.method === "PUT").length, 1)
     fetch.mockClear()
+    await view.showMessage("earlier")
+    assert.deepEqual(inChat.mock.calls, [["earlier"]])
     await view.showMessage("pin")
     assert.deepEqual(fetch.mock.calls[0][1].body.messages, ["root"])
   } finally {
@@ -361,5 +372,20 @@ test("a busy room still reloads comments while events keep arriving, and a close
   } finally {
     scope.stop()
     vi.useRealTimers()
+  }
+})
+
+test("a failed acknowledgement restores only previously unread messages", async () => {
+  const { view, fetch, scope } = viewer()
+  try {
+    view.unreadMessages.value = new Set(["first", "other"])
+    fetch.mockRejectedValueOnce(new Error("offline"))
+    view.markSeen(["first", "read"])
+    const pending = view.unreadMessages.value
+    assert.deepEqual([...pending], ["other"])
+    await vi.waitFor(() => assert.deepEqual([...view.unreadMessages.value].sort(), ["first", "other"]))
+    assert.notEqual(view.unreadMessages.value, pending, "Chat clears its local acknowledgement cache")
+  } finally {
+    scope.stop()
   }
 })

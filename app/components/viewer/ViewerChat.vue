@@ -18,12 +18,15 @@ import type { DropComment, DropDetail, DropPick } from "#shared/types"
 import type { Sent } from "~/composables/useDrop"
 import { MentionText } from "~/components/viewer/mention-text"
 
+type ThreadDraft = InstanceType<typeof ViewerPageComposer>["take"]
+
 const QuestionMarkdown = defineAsyncComponent(() =>
   import("~/components/viewer/question-markdown").then((module) => module.QuestionMarkdown),
 )
 
 const props = defineProps<{
   comments: DropComment[]
+  thread?: string
   decisions: NonNullable<DropDetail["decisions"]>
   picks: (DropPick | null)[]
   askedAt: number
@@ -36,6 +39,7 @@ const props = defineProps<{
   variants?: { id: string; label: string }[]
   pick?: { quote?: string; label?: string }
   pin?: (body: string, files: File[], mentions: string[]) => void
+  replyIn: (thread: string, body: string, files: File[], mentions: string[]) => Promise<Sent<unknown>>
   unread?: ReadonlySet<string>
   peeking?: boolean
 }>()
@@ -47,7 +51,10 @@ const emit = defineEmits<{
   resolve: [index: number, resolved: boolean]
   unpick: []
   read: [messages: string[]]
+  openThread: [id: string, take?: ThreadDraft]
+  show: [id: string]
 }>()
+const picking = computed(() => Boolean(props.pick))
 const shown = defineModel<number>("shown", { default: 0 })
 
 const items = computed(() =>
@@ -94,13 +101,15 @@ const isNew = (item: ChatItem) => Boolean(props.unread?.has(messageIdOf(item))) 
 const threadReplies = computed(() =>
   Map.groupBy(items.value, (item) => (item.kind === "message" ? item.thread : undefined)),
 )
+const done = computed(() => new Set(props.comments.flatMap((comment) => (comment.resolved ? [comment.id] : []))))
 function repliesOf(id: string) {
-  const list = threadReplies.value.get(id)
-  if (!list) return undefined
+  const list = threadReplies.value.get(id) ?? []
+  if (!list.length && !done.value.has(id)) return undefined
   return {
     count: list.length,
     unread: list.filter(isNew).length,
-    at: list.at(-1)!.at,
+    done: done.value.has(id),
+    at: list.at(-1)?.at,
     faces: [...new Map(list.map(({ from }) => [from.name, from])).values()].slice(0, 3),
   }
 }
@@ -108,7 +117,8 @@ const inView = (item: ChatItem, view: string | undefined) => {
   const threadOf = item.kind === "message" ? item.thread : undefined
   return threadOf === view || (view !== undefined && item.id === view)
 }
-const rowsOf = (view?: string) => {
+const rows = computed(() => {
+  const view = props.thread
   const list = items.value.filter((item) => inView(item, view))
   return list.map((item, index) => {
     const before = list[index - 1]
@@ -130,7 +140,7 @@ const rowsOf = (view?: string) => {
       day: !before || !sameDay(before, item) ? dayLabel(item.at) : undefined,
       first: !sameRun(before, item),
       last: !sameRun(item, list[index + 1]) || Boolean(chips),
-      replies: !view && message?.threaded ? repliesOf(item.id) : undefined,
+      replies: !view && !message?.thread ? repliesOf(item.id) : undefined,
       starts:
         !view && message?.reply && "comment" in message.reply && (!message.quotes || message.threaded)
           ? message.reply.comment
@@ -141,52 +151,21 @@ const rowsOf = (view?: string) => {
           : undefined,
     }
   })
-}
-const rows = computed(() => rowsOf())
+})
 const ids = computed(() => items.value.map((item) => item.id))
 
-const thread = ref<string>()
-const views = computed(() => [
-  { id: undefined, rows: rows.value },
-  ...(thread.value ? [{ id: thread.value, rows: rowsOf(thread.value) }] : []),
-])
-const opened = ref<string[]>([])
-watch(
-  () => thread.value !== undefined && !byId.value.has(thread.value),
-  (gone) => gone && (thread.value = undefined),
-)
-let chatWasAtEnd = true
-function enterThread(id: string) {
-  if (!thread.value) chatWasAtEnd = scroll()?.nearEnd() ?? true
-  if (props.pin) emit("unpick")
-  if (!opened.value.includes(id)) opened.value.push(id)
-  thread.value = id
+let heldPlace = false
+function openThread(id: string, take?: ThreadDraft) {
+  heldPlace = !(scroll()?.nearEnd() ?? true)
+  if (picking.value) emit("unpick")
+  emit("openThread", id, take)
 }
-async function openThread(id: string) {
-  const start = !repliesOf(id)
-  enterThread(id)
-  await nextTick()
-  if (start || window.matchMedia("(pointer: fine)").matches) focus()
-}
-async function moveToThread(id: string) {
-  const written = composer.value!.take(threadComposers.get(id)?.fileCount)
-  if (!written) return
-  replyId.value = undefined
-  await openThread(id)
-  threadComposer()?.restore(written)
-}
-function leaveThread() {
-  thread.value = undefined
-}
-async function backToChat() {
-  leaveThread()
-  await nextTick()
-  if (window.matchMedia("(pointer: fine)").matches) focus()
-}
-function escape(event: KeyboardEvent) {
-  if (event.defaultPrevented || event.isComposing || !thread.value) return
-  event.preventDefault()
-  void backToChat()
+function moveToThread(id: string) {
+  openThread(id, (held) => {
+    const written = composer.value?.take(held)
+    if (written) replyId.value = undefined
+    return written
+  })
 }
 
 const polls = shallowReactive(new Map<number, InstanceType<typeof ViewerPoll>>())
@@ -197,25 +176,11 @@ function holdPoll(index: number, poll: Element | ComponentPublicInstance | null)
 }
 
 const composer = useTemplateRef<InstanceType<typeof ViewerPageComposer>>("composer")
-const threadComposers = new Map<string, InstanceType<typeof ViewerPageComposer>>()
-function holdComposer(id: string, held: Element | ComponentPublicInstance | null) {
-  // SAFETY: only ViewerPageComposer's ref in this template calls this.
-  if (held) threadComposers.set(id, held as InstanceType<typeof ViewerPageComposer>)
-  else threadComposers.delete(id)
-}
-const threadComposer = () => (thread.value ? threadComposers.get(thread.value) : undefined)
-function focus() {
-  ;(threadComposer() ?? composer.value)?.focus()
-}
+const focus = () => composer.value?.focus()
 const replyId = ref<string>()
-watch(
-  () => Boolean(props.pin),
-  (picked) => {
-    if (!picked) return
-    replyId.value = undefined
-    thread.value = undefined
-  },
-)
+watch(picking, (picked) => {
+  if (picked) replyId.value = undefined
+})
 const replying = computed(() => rows.value.find(({ item, reply }) => reply && item.id === replyId.value))
 const answering = computed(() => replying.value && answerIndex(replying.value))
 const draft = injectReviewDraft()!
@@ -235,7 +200,8 @@ const text = computed({
   },
 })
 const placeholder = computed(() => {
-  if (props.pin) return "Say something about it…"
+  if (picking.value) return "Say something about it…"
+  if (props.thread) return "Reply in the thread…"
   if (!replying.value) return "Write a message…"
   return (answering.value !== undefined && props.decisions[answering.value]?.note) || "Write your reply…"
 })
@@ -247,16 +213,16 @@ function setDraft(index: number, value: string) {
 function replyTo(id: string) {
   const item = byId.value.get(id)
   if (item?.kind === "message" && item.threaded && item.reply && "comment" in item.reply)
-    return void openThread(item.reply.comment)
-  if (props.pin) emit("unpick")
+    return openThread(item.reply.comment)
+  if (picking.value) emit("unpick")
   replyId.value = id
   composer.value?.focus()
 }
 function cancelReply(event: Event) {
-  if (event.defaultPrevented || thread.value || (!replying.value && !props.pin)) return
+  if (event.defaultPrevented || (!replying.value && !picking.value)) return
   event.preventDefault()
   event.stopPropagation()
-  if (props.pin) emit("unpick")
+  if (picking.value) emit("unpick")
   replyId.value = undefined
   composer.value?.focus()
 }
@@ -282,19 +248,21 @@ async function send(
 async function deliver(body: string, files?: File[], mentions?: string[]) {
   const row = replying.value!
   const target = row.item.kind === "message" && row.item.threaded ? row.starts : undefined
-  if (target) await openThread(target)
-  const sent = await send(target ? { comment: target, message: target } : row.reply!, body, files, mentions)
-  if (target && !("value" in sent) && thread.value === target) leaveThread()
-  if ("value" in sent && replyId.value === row.item.id) replyId.value = undefined
+  const sent = await (target
+    ? props.replyIn(target, body, files ?? [], mentions ?? [])
+    : send(row.reply!, body, files, mentions))
+  if (!("value" in sent)) return sent
+  if (replyId.value === row.item.id) replyId.value = undefined
+  if (target) openThread(target)
   return sent
 }
-const sendInThread = (id: string) => (body: string, files: File[], mentions: string[]) =>
-  addReply(id, body, files, mentions, id)
+const sendInThread = (body: string, files: File[], mentions: string[]) =>
+  props.replyIn(props.thread!, body, files, mentions)
 async function sendQuick(target: ChatReplyTarget, emoji: string, threadId?: string) {
-  if (threadId) await openThread(threadId)
-  scroll()?.scrollToEnd()
-  const sent = await send(threadId ? { comment: threadId, message: threadId } : target, emoji)
+  if (!threadId) scroll()?.scrollToEnd()
+  const sent = await (threadId ? props.replyIn(threadId, emoji, [], []) : send(target, emoji))
   if (!("value" in sent)) notify.alert("Couldn't send your reply", sent.error)
+  else if (threadId) openThread(threadId)
 }
 
 const editing = ref<string>()
@@ -318,9 +286,6 @@ async function show(id: string) {
   targeting = navigation
   flashed.value = undefined
   const item = byId.value.get(id)
-  const inThread = item?.kind === "message" ? item.thread : undefined
-  if (inThread) enterThread(inThread)
-  else if (id !== thread.value) thread.value = undefined
   await until(logVisible).toBe(true)
   await nextTick()
   if (targeting !== navigation) return
@@ -330,8 +295,7 @@ async function show(id: string) {
   await view?.reveal(id, "center")
   if (targeting !== navigation) return
   targeting = undefined
-  if (view !== scroll()) return
-  if (thread.value) readOnScroll()
+  if (props.thread) readOnScroll()
   else {
     if (reading.value && view?.nearEnd()) readOnScroll()
     else if (reading.value && item && isNew(item) && view?.visibleMessages().has(id)) markRead([item])
@@ -340,9 +304,10 @@ async function show(id: string) {
   flashed.value = id
   endFlash.start()
 }
-function browseQuote(id: string) {
+function jump(item: ChatItem) {
   readOnScroll()
-  void show(id)
+  if (inView(item, props.thread)) void show(item.id)
+  else emit("show", item.id)
 }
 async function open(index: number, option?: number, reply?: string) {
   const decision = props.decisions[index]
@@ -352,15 +317,14 @@ async function open(index: number, option?: number, reply?: string) {
   if (option !== undefined) polls.get(index)?.focus(option)
 }
 
-const scrolls = useTemplateRef<InstanceType<typeof ViewerChatScroll>[]>("scrolls")
-const scroll = () => scrolls.value?.at(thread.value ? -1 : 0)
+const scroller = useTemplateRef<InstanceType<typeof ViewerChatScroll>>("scroller")
+const scroll = () => scroller.value
 const pageVisible = useDocumentVisibility()
 const reading = computed(() => logVisible.value && pageVisible.value === "visible" && !props.peeking)
 const unreadItems = computed(() => items.value.filter(isNew))
-const unreadHere = computed(() => unreadItems.value.filter((item) => inView(item, thread.value)))
-const elsewhere = computed(() => unreadItems.value.filter((item) => !inView(item, thread.value)))
+const unreadHere = computed(() => unreadItems.value.filter((item) => inView(item, props.thread)))
 const newest = computed(() => {
-  const inThreads = elsewhere.value.flatMap((item) => (item.kind === "message" && item.thread ? [item.thread] : []))
+  const inThreads = unreadItems.value.flatMap((item) => (item.kind === "message" && item.thread ? [item.thread] : []))
   return { count: inThreads.length, threads: new Set(inThreads).size, open: () => openThread(inThreads[0]!) }
 })
 const firstNew = ref<string>()
@@ -376,38 +340,39 @@ function readOnScroll() {
   if (seen.length) markRead(seen)
 }
 watch(logVisible, (visible) => {
-  if (!visible && !thread.value && !targeting) linkedChat = false
+  if (!visible && !targeting) linkedChat = false
 })
 let enteredAt = 0
 async function showNew() {
   const first = unreadHere.value[0]?.id
   firstNew.value = first
   if (!first) return
-  const view = thread.value
-  if (!view) enteredAt = 0
+  enteredAt = 0
   await nextTick()
-  if (view !== thread.value || targeting) return
+  if (targeting) return
   await scroll()?.reveal(first, "nearest")
   readOnScroll()
 }
 watch(
-  [thread, reading, pageVisible],
-  ([view], [previous, , page]) => {
+  [reading, pageVisible],
+  (_, [, page]) => {
     if (targeting || !reading.value) return
-    if ((view || linkedChat) && page === "hidden") {
-      if (!view) firstNew.value = unreadHere.value[0]?.id ?? firstNew.value
+    const held = heldPlace
+    heldPlace = false
+    if ((props.thread || linkedChat) && page === "hidden") {
+      if (!props.thread) firstNew.value = unreadHere.value[0]?.id ?? firstNew.value
       void nextTick(readOnScroll)
       return
     }
-    if (previous && !view ? !chatWasAtEnd : page === "hidden" && !scroll()?.atEnd) {
+    if (held || (page === "hidden" && !scroll()?.atEnd)) {
       firstNew.value = unreadHere.value[0]?.id ?? firstNew.value
       return
     }
-    if (!view && linkedChat) {
+    if (linkedChat) {
       void nextTick(readOnScroll)
       return
     }
-    if (!view) enteredAt = Date.now()
+    enteredAt = Date.now()
     void showNew()
   },
   { flush: "sync" },
@@ -417,7 +382,7 @@ watch([unreadHere, () => scroll()?.atEnd], ([, atEnd]) => {
   if (!unreadHere.value.length) return
   const nearEnd = atEnd && scroll()?.nearEnd()
   if (!nearEnd) firstNew.value = unreadHere.value[0]!.id
-  if (nearEnd && !thread.value && !linkedChat && unreadHere.value[0]!.at < enteredAt) void showNew()
+  if (nearEnd && !props.thread && !linkedChat && unreadHere.value[0]!.at < enteredAt) void showNew()
   else void nextTick(readOnScroll)
 })
 
@@ -445,19 +410,20 @@ function letGo() {
 }
 
 defineExpose({
-  inThread: computed(() => Boolean(thread.value)),
   choose(index: number, option: number) {
-    if (thread.value) return false
     polls.get(index)?.choose(option)
     return true
   },
   focus,
-  escape,
-  leaveThread,
   clearReply() {
     replyId.value = undefined
-    leaveThread()
   },
+  hasDraft: computed(() => composer.value?.hasDraft),
+  images: computed(() => composer.value?.images),
+  fileCount: computed(() => composer.value?.fileCount),
+  snapshot: () => composer.value?.snapshot(),
+  take: () => composer.value?.take(),
+  restore: (taken: NonNullable<ReturnType<ThreadDraft>>) => composer.value?.restore(taken),
   fail: (reason?: string) => composer.value?.fail(reason),
   show,
   composing: computed(() => Boolean(editing.value)),
@@ -468,286 +434,271 @@ defineExpose({
 </script>
 
 <template>
-  <div ref="log" class="chat flex min-h-0 flex-1 flex-col" @keydown.esc="escape" @scroll.capture="readOnScroll">
-    <header v-if="thread" class="thread-head">
-      <button
-        :aria-label="elsewhere.length ? `Back to the chat, ${elsewhere.length} new` : 'Back to the chat'"
-        title="Back to the chat"
-        type="button"
-        @click="backToChat"
+  <div ref="log" class="chat flex min-h-0 flex-1 flex-col" @scroll.capture="readOnScroll">
+    <MessageScroller class="min-h-0 flex-1">
+      <ViewerChatScroll
+        ref="scroller"
+        @pointerdown.self="readOnScroll"
+        @wheel.passive="readOnScroll"
+        @touchmove.passive="readOnScroll"
+        @keydown.self.up.down.page-up.page-down.home.end="readOnScroll"
       >
-        <Icon name="i-mingcute-arrow-left-line" />
-        <i v-if="elsewhere.length" class="dot" />
-      </button>
-      <h3>Thread</h3>
-    </header>
-    <div
-      v-for="view in views"
-      v-show="view.id === thread"
-      :key="view.id ?? ''"
-      class="flex min-h-0 flex-1 flex-col"
-      :data-view="view.id ?? ''"
-    >
-      <MessageScroller class="min-h-0 flex-1">
-        <ViewerChatScroll
-          ref="scrolls"
-          @pointerdown.self="readOnScroll"
-          @wheel.passive="readOnScroll"
-          @touchmove.passive="readOnScroll"
-          @keydown.self.up.down.page-up.page-down.home.end="readOnScroll"
+        <MessageScrollerContent
+          :aria-label="thread ? 'Thread' : 'Chat'"
+          class="gap-0! overflow-x-clip px-3 pt-3 pb-4"
+          :items="rows.map(({ item }) => item.id)"
+          role="log"
         >
-          <MessageScrollerContent
-            :aria-label="view.id ? 'Thread' : 'Chat'"
-            class="gap-0! overflow-x-clip px-3 pb-4"
-            :class="view.id ? 'pt-0' : 'pt-3'"
-            :items="view.rows.map(({ item }) => item.id)"
-            role="log"
+          <p v-if="!items.length" class="m-auto max-w-xs p-6 text-center text-sm text-balance text-muted">
+            No messages yet. Messages here comment on the whole drop.
+          </p>
+          <MessageScrollerItem
+            v-for="{
+              item,
+              message,
+              picture,
+              question,
+              decision,
+              quote,
+              chips,
+              big,
+              day,
+              first,
+              last,
+              replies,
+              starts,
+              reply,
+            } in rows"
+            :key="item.id"
+            :class="{ 'first:mt-auto': !thread }"
+            :message-id="item.id"
           >
-            <p v-if="!items.length" class="m-auto max-w-xs p-6 text-center text-sm text-balance text-muted">
-              No messages yet. Messages here comment on the whole drop.
-            </p>
-            <MessageScrollerItem
-              v-for="{
-                item,
-                message,
-                picture,
-                question,
-                decision,
-                quote,
-                chips,
-                big,
-                day,
-                first,
-                last,
-                replies,
-                starts,
-                reply,
-              } in view.rows"
-              :key="item.id"
-              :class="{ 'first:mt-auto': !view.id }"
-              :message-id="item.id"
+            <p v-if="day" class="mt-3.5 text-center text-xs text-muted">{{ day }}</p>
+            <p v-if="item.id === firstNew" class="new">New</p>
+            <div
+              class="message"
+              :class="{ own: item.mine, same: !first }"
+              :data-flash="flashed === item.id || undefined"
+              :data-message="item.id"
+              :style="pulled?.id === item.id ? { translate: `${pulled.by}px`, transition: 'none' } : undefined"
+              @pointercancel="letGo"
+              @pointerdown="reply && press($event, item.id)"
+              @pointermove="drag"
+              @pointerup="drop"
             >
-              <p v-if="day" class="mt-3.5 text-center text-xs text-muted">{{ day }}</p>
-              <p v-if="item.id === firstNew" class="new">New</p>
-              <div
-                class="message"
-                :class="{ own: item.mine, same: !first }"
-                :data-flash="flashed === item.id || undefined"
-                :data-message="item.id"
-                :style="pulled?.id === item.id ? { translate: `${pulled.by}px`, transition: 'none' } : undefined"
-                @pointercancel="letGo"
-                @pointerdown="reply && press($event, item.id)"
-                @pointermove="drag"
-                @pointerup="drop"
+              <span
+                v-if="pulled?.id === item.id"
+                aria-hidden="true"
+                class="pull"
+                :data-ready="pulled.by >= PULL || undefined"
+                :style="{ opacity: pulled.by / PULL }"
               >
-                <span
-                  v-if="pulled?.id === item.id"
-                  aria-hidden="true"
-                  class="pull"
-                  :data-ready="pulled.by >= PULL || undefined"
-                  :style="{ opacity: pulled.by / PULL }"
-                >
-                  <Icon name="i-mingcute-corner-up-left-line" />
-                </span>
-                <span v-if="!item.mine" class="self-end">
-                  <ViewerChatFace v-if="last" :speaker="item.from" />
-                </span>
-                <Bubble
-                  :align="item.mine ? 'end' : 'start'"
-                  :class="{
-                    wide: decision,
-                    big,
-                    bare: big && !quote,
-                    'opacity-60': message?.pending,
-                    'opacity-55': question && !decision,
-                  }"
-                  variant="soft"
-                >
-                  <BubbleContent>
-                    <b v-if="!item.mine && first" class="name">{{ item.from.name }}</b>
-                    <ViewerPoll
-                      v-if="decision && question?.index !== undefined"
-                      :key="askedAt"
-                      :ref="(poll) => holdPoll(question!.index!, poll)"
-                      :busy="busy"
-                      :decision="decision"
-                      :draft-scope="draftScope"
-                      :pick="picks[question.index] ?? null"
-                      :readonly="readonly"
-                      :version="version"
-                      @focusin="shown = question.index"
-                      @pointerdown="shown = question.index"
-                      @choose="emit('answer', question.index, chooseOptions(picks[question.index] ?? null, $event))"
-                    >
-                      <template v-if="decision.thread.length">
-                        <span v-if="decision.resolved" class="text-xs text-muted">
-                          Resolved<template v-if="decision.resolved.by"> by {{ decision.resolved.by }}</template>
-                        </span>
-                        <button
-                          v-if="mayResolve(question.index)"
-                          class="resolve"
-                          :disabled="busy"
-                          type="button"
-                          @click="emit('resolve', question.index, !decision.resolved)"
-                        >
-                          {{ decision.resolved ? "Reopen" : "Resolve thread" }}
-                        </button>
-                      </template>
-                      <time :datetime="new Date(item.at).toISOString()" :title="messageTimeTitle(item.at)">{{
-                        clock.format(item.at)
-                      }}</time>
-                    </ViewerPoll>
-                    <template v-else-if="question">
-                      <h4 class="font-semibold">{{ question.question }}</h4>
-                      <ul class="my-1 list-disc ps-5">
-                        <li v-for="(option, at) in question.options" :key="at">{{ option }}</li>
-                      </ul>
-                      <p class="text-xs text-warning">Replaced by a newer question</p>
-                    </template>
-                    <template v-else-if="message">
+                <Icon name="i-mingcute-corner-up-left-line" />
+              </span>
+              <span v-if="!item.mine" class="self-end">
+                <ViewerChatFace v-if="last" :speaker="item.from" />
+              </span>
+              <Bubble
+                :align="item.mine ? 'end' : 'start'"
+                :class="{
+                  wide: decision,
+                  big,
+                  bare: big && !quote,
+                  'opacity-60': message?.pending,
+                  'opacity-55': question && !decision,
+                }"
+                variant="soft"
+              >
+                <BubbleContent>
+                  <b v-if="!item.mine && first" class="name">{{ item.from.name }}</b>
+                  <ViewerPoll
+                    v-if="decision && question?.index !== undefined"
+                    :key="askedAt"
+                    :ref="(poll) => holdPoll(question!.index!, poll)"
+                    :busy="busy"
+                    :decision="decision"
+                    :draft-scope="draftScope"
+                    :pick="picks[question.index] ?? null"
+                    :readonly="readonly"
+                    :version="version"
+                    @focusin="shown = question.index"
+                    @pointerdown="shown = question.index"
+                    @choose="emit('answer', question.index, chooseOptions(picks[question.index] ?? null, $event))"
+                  >
+                    <template v-if="decision.thread.length">
+                      <span v-if="decision.resolved" class="text-xs text-muted">
+                        Resolved<template v-if="decision.resolved.by"> by {{ decision.resolved.by }}</template>
+                      </span>
                       <button
-                        v-if="message.ref"
-                        :aria-label="`Show where: ${message.ref.label}`"
-                        :class="picture || message.ref.comment.quote ? 'place' : 'ref'"
-                        :title="message.ref.label"
+                        v-if="mayResolve(question.index)"
+                        class="resolve"
+                        :disabled="busy"
                         type="button"
-                        @click="emit('openComment', message.ref.comment)"
+                        @click="emit('resolve', question.index, !decision.resolved)"
                       >
-                        <img v-if="picture" alt="" loading="lazy" :src="picture.url" />
-                        <span v-else-if="message.ref.comment.quote" class="words">
-                          <Icon name="i-mingcute-quote-left-line" /><span>{{ message.ref.comment.quote }}</span>
-                        </span>
-                        <template v-else>{{ message.ref.label }}</template>
-                        <LazyViewerMoveChanges
-                          v-if="message.ref.comment.changes"
-                          class="p-2.5"
-                          :changes="message.ref.comment.changes"
-                        />
+                        {{ decision.resolved ? "Reopen" : "Resolve thread" }}
                       </button>
-                      <ViewerChatQuote v-if="quote" class="quoted" :item="quote" jumps @click="browseQuote(quote.id)" />
-                      <ViewerChatEdit
-                        v-if="message.edit && editing === item.id && answerIndex(message) !== undefined"
-                        :busy="busy"
-                        :message="message.edit"
-                        @cancel="editing = undefined"
-                        @save="(body, mentions) => saveEdit(answerIndex(message!)!, item.id, body, mentions)"
-                      />
-                      <template v-else>
-                        <span
-                          v-for="file in message.attachments.filter((entry) => entry !== picture)"
-                          :key="file.id"
-                          class="mb-1 block"
-                        >
-                          <img
-                            v-if="isImage(file.contentType)"
-                            :alt="file.filename"
-                            class="max-h-40 rounded-lg"
-                            loading="lazy"
-                            :src="file.url"
-                          />
-                          <a v-else class="underline" :href="file.url" rel="noopener" target="_blank">{{
-                            file.filename
-                          }}</a>
-                        </span>
-                        <div class="body">
-                          <QuestionMarkdown
-                            v-if="message.body && answerIndex(message) !== undefined && message.reply?.message"
-                            :body="message.body"
-                            :names="message.mentioned"
-                          />
-                          <MentionText v-else :body="message.body" :names="message.mentioned" />
-                          <time :datetime="new Date(item.at).toISOString()" :title="messageTimeTitle(item.at)">{{
-                            clock.format(item.at)
-                          }}</time>
-                        </div>
-                      </template>
                     </template>
-                  </BubbleContent>
-                  <span
-                    v-if="reply && editing !== item.id"
-                    class="tools"
-                    :class="{ editable: message?.edit && !readonly }"
-                  >
+                    <time :datetime="new Date(item.at).toISOString()" :title="messageTimeTitle(item.at)">{{
+                      clock.format(item.at)
+                    }}</time>
+                  </ViewerPoll>
+                  <template v-else-if="question">
+                    <h4 class="font-semibold">{{ question.question }}</h4>
+                    <ul class="my-1 list-disc ps-5">
+                      <li v-for="(option, at) in question.options" :key="at">{{ option }}</li>
+                    </ul>
+                    <p class="text-xs text-warning">Replaced by a newer question</p>
+                  </template>
+                  <template v-else-if="message">
                     <button
-                      v-if="message?.edit && !readonly"
-                      aria-label="Edit your message"
-                      :disabled="busy"
-                      title="Edit"
+                      v-if="message.ref"
+                      :aria-label="`Show where: ${message.ref.label}`"
+                      :class="picture || message.ref.comment.quote ? 'place' : 'ref'"
+                      :title="message.ref.label"
                       type="button"
-                      @click="editing = item.id"
+                      @click="emit('openComment', message.ref.comment)"
                     >
-                      <Icon name="i-mingcute-pencil-line" />
+                      <img v-if="picture" alt="" loading="lazy" :src="picture.url" />
+                      <span v-else-if="message.ref.comment.quote" class="words">
+                        <Icon name="i-mingcute-quote-left-line" /><span>{{ message.ref.comment.quote }}</span>
+                      </span>
+                      <template v-else>{{ message.ref.label }}</template>
+                      <LazyViewerMoveChanges
+                        v-if="message.ref.comment.changes"
+                        class="p-2.5"
+                        :changes="message.ref.comment.changes"
+                      />
                     </button>
-                    <button
-                      v-if="starts"
-                      :aria-label="`${message?.threaded ? 'Reply in the thread of' : 'Start a thread from'}: ${chatText(item)}`"
-                      :title="message?.threaded ? 'Reply in thread' : 'Start a thread'"
-                      type="button"
-                      @click="openThread(starts)"
-                    >
-                      <Icon name="i-mingcute-message-4-line" />
-                    </button>
-                    <button
-                      v-if="!message?.threaded"
-                      :aria-label="`Reply to: ${chatText(item)}`"
-                      title="Reply"
-                      type="button"
-                      @click="replyTo(item.id)"
-                    >
-                      <Icon name="i-mingcute-corner-up-left-line" />
-                    </button>
-                  </span>
-                </Bubble>
-                <div v-if="chips && reply" aria-label="Quick replies" class="chips" role="group">
-                  <button
-                    v-for="emoji in chips"
-                    :key="emoji"
-                    :aria-label="`Send ${emoji}`"
-                    type="button"
-                    @click="sendQuick(reply, emoji, message?.threaded ? starts : undefined)"
-                  >
-                    {{ emoji }}
-                  </button>
-                </div>
-                <button
-                  v-if="replies"
-                  class="thread-line"
-                  title="Open the thread"
-                  type="button"
-                  @click="openThread(item.id)"
+                    <ViewerChatQuote v-if="quote" class="quoted" :item="quote" jumps @click="jump(quote)" />
+                    <ViewerChatEdit
+                      v-if="message.edit && editing === item.id && answerIndex(message) !== undefined"
+                      :busy="busy"
+                      :message="message.edit"
+                      @cancel="editing = undefined"
+                      @save="(body, mentions) => saveEdit(answerIndex(message!)!, item.id, body, mentions)"
+                    />
+                    <template v-else>
+                      <span
+                        v-for="file in message.attachments.filter((entry) => entry !== picture)"
+                        :key="file.id"
+                        class="mb-1 block"
+                      >
+                        <img
+                          v-if="isImage(file.contentType)"
+                          :alt="file.filename"
+                          class="max-h-40 rounded-lg"
+                          loading="lazy"
+                          :src="file.url"
+                        />
+                        <a v-else class="underline" :href="file.url" rel="noopener" target="_blank">{{
+                          file.filename
+                        }}</a>
+                      </span>
+                      <div class="body">
+                        <QuestionMarkdown
+                          v-if="message.body && answerIndex(message) !== undefined && message.reply?.message"
+                          :body="message.body"
+                          :names="message.mentioned"
+                        />
+                        <MentionText v-else :body="message.body" :names="message.mentioned" />
+                        <time :datetime="new Date(item.at).toISOString()" :title="messageTimeTitle(item.at)">{{
+                          clock.format(item.at)
+                        }}</time>
+                      </div>
+                    </template>
+                  </template>
+                </BubbleContent>
+                <span
+                  v-if="reply && editing !== item.id"
+                  class="tools"
+                  :class="{ editable: message?.edit && !readonly }"
                 >
-                  <span aria-hidden="true" class="faces">
-                    <ViewerChatFace v-for="face in replies.faces" :key="face.name" :speaker="face" />
-                  </span>
-                  {{ replies.count }} {{ replies.count === 1 ? "reply" : "replies" }}
-                  <span v-if="replies.unread" class="badge">{{ replies.unread }} new</span>
-                  <time v-else :datetime="new Date(replies.at).toISOString()" :title="messageTimeTitle(replies.at)">{{
-                    messageTime(replies.at, Date.now())
-                  }}</time>
+                  <button
+                    v-if="message?.edit && !readonly"
+                    aria-label="Edit your message"
+                    :disabled="busy"
+                    title="Edit"
+                    type="button"
+                    @click="editing = item.id"
+                  >
+                    <Icon name="i-mingcute-pencil-line" />
+                  </button>
+                  <button
+                    v-if="starts"
+                    :aria-label="`${message?.threaded ? 'Reply in the thread of' : 'Start a thread from'}: ${chatText(item)}`"
+                    :title="message?.threaded ? 'Reply in thread' : 'Start a thread'"
+                    type="button"
+                    @click="openThread(starts)"
+                  >
+                    <Icon name="i-mingcute-message-4-line" />
+                  </button>
+                  <button
+                    v-if="!message?.threaded"
+                    :aria-label="`Reply to: ${chatText(item)}`"
+                    title="Reply"
+                    type="button"
+                    @click="replyTo(item.id)"
+                  >
+                    <Icon name="i-mingcute-corner-up-left-line" />
+                  </button>
+                </span>
+              </Bubble>
+              <div v-if="chips && reply" aria-label="Quick replies" class="chips" role="group">
+                <button
+                  v-for="emoji in chips"
+                  :key="emoji"
+                  :aria-label="`Send ${emoji}`"
+                  type="button"
+                  @click="sendQuick(reply, emoji, message?.threaded ? starts : undefined)"
+                >
+                  {{ emoji }}
                 </button>
               </div>
-            </MessageScrollerItem>
-          </MessageScrollerContent>
-        </ViewerChatScroll>
-        <MessageScrollerButton aria-label="Scroll to the newest message" @click="readOnScroll">
-          <Icon name="i-mingcute-down-line" />
-        </MessageScrollerButton>
-      </MessageScroller>
-    </div>
+              <button
+                v-if="replies"
+                class="thread-line"
+                title="Open the thread"
+                type="button"
+                @click="openThread(item.id)"
+              >
+                <span v-if="replies.faces.length" aria-hidden="true" class="faces">
+                  <ViewerChatFace v-for="face in replies.faces" :key="face.name" :speaker="face" />
+                </span>
+                <template v-if="replies.count">
+                  {{ replies.count }} {{ replies.count === 1 ? "reply" : "replies" }}
+                </template>
+                <span v-if="replies.done" class="done"><Icon name="i-mingcute-check-line" />Done</span>
+                <span v-else-if="replies.unread" class="badge">{{ replies.unread }} new</span>
+                <time
+                  v-else-if="replies.at"
+                  :datetime="new Date(replies.at).toISOString()"
+                  :title="messageTimeTitle(replies.at)"
+                  >{{ messageTime(replies.at, Date.now()) }}</time
+                >
+              </button>
+            </div>
+          </MessageScrollerItem>
+        </MessageScrollerContent>
+      </ViewerChatScroll>
+      <MessageScrollerButton aria-label="Scroll to the newest message" @click="readOnScroll">
+        <Icon name="i-mingcute-down-line" />
+      </MessageScrollerButton>
+    </MessageScroller>
     <slot name="agent-mentions" :activity="ids" />
-    <slot v-if="!thread" name="tray" :news="newest" />
+    <slot name="tray" :news="newest" />
     <div
       class="relative mx-3 mb-3 shrink-0 rounded-[22px] border border-default bg-default focus-within:border-accented"
       @keydown.esc="cancelReply"
     >
-      <div v-if="pick" class="picked">
+      <div v-if="pick?.quote || pick?.label" class="picked">
         <Icon v-if="pick.quote" name="i-mingcute-quote-left-line" />
-        <span>{{ pick.quote ?? pick.label }}</span>
+        <span>{{ pick.quote || pick.label }}</span>
         <button aria-label="Remove what you picked" title="Remove" type="button" @click="emit('unpick')">
           <Icon name="i-mingcute-close-line" />
         </button>
       </div>
-      <div v-if="replying && !thread" class="replying">
+      <div v-if="replying" class="replying">
         <ViewerChatQuote class="flex-1" :item="replying.item" />
         <button
           v-if="replying.starts"
@@ -763,14 +714,25 @@ defineExpose({
         </button>
       </div>
       <p
-        v-if="!thread && answering !== undefined && polls.get(answering)?.draftError"
+        v-if="answering !== undefined && polls.get(answering)?.draftError"
         class="px-3 pt-1.5 text-xs text-error"
         role="alert"
       >
         Couldn't save this draft. Copy it before leaving.
       </p>
       <ViewerPageComposer
-        v-show="!thread"
+        v-if="thread"
+        ref="composer"
+        :thread-id="thread"
+        :thread-missing="!byId.has(thread)"
+        :deliver="sendInThread"
+        label="Reply in the thread"
+        :placeholder="placeholder"
+        @sent="scroll()?.scrollToEnd()"
+        @draft-change="(id, pending) => emit('draftChange', id, pending)"
+      />
+      <ViewerPageComposer
+        v-else
         ref="composer"
         v-model="text"
         :deliver="replying ? deliver : undefined"
@@ -780,19 +742,6 @@ defineExpose({
         :placeholder="placeholder"
         @sent="scroll()?.scrollToEnd()"
         @draft-change="(id, pending) => emit('draftChange', id, pending)"
-      />
-      <ViewerPageComposer
-        v-for="id in opened"
-        v-show="id === thread"
-        :key="id"
-        :ref="(held) => holdComposer(id, held)"
-        :thread-id="id"
-        :thread-missing="!byId.has(id)"
-        :deliver="sendInThread(id)"
-        label="Reply in the thread"
-        placeholder="Reply in the thread…"
-        @sent="scroll()?.scrollToEnd()"
-        @draft-change="(draftId, pending) => emit('draftChange', draftId, pending)"
       />
     </div>
   </div>
@@ -1011,36 +960,6 @@ time {
     display: none !important;
   }
 }
-.thread-head {
-  display: flex;
-  gap: 4px;
-  align-items: center;
-  height: 36px;
-  padding: 0 10px 0 8px;
-  font-size: 13px;
-  font-weight: 600;
-}
-.thread-head button {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 8px;
-  font-size: 16px;
-}
-.thread-head button:hover {
-  background: var(--ui-bg-elevated);
-}
-.dot {
-  position: absolute;
-  top: 3px;
-  right: 3px;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--ui-info);
-}
 .thread-line {
   position: relative;
   display: flex;
@@ -1086,6 +1005,12 @@ time {
 }
 .faces > :deep(:first-child) {
   margin-inline-start: 0;
+}
+.done {
+  display: flex;
+  gap: 3px;
+  align-items: center;
+  color: var(--ui-text-muted);
 }
 .badge {
   padding: 0 6px;
@@ -1233,11 +1158,6 @@ time {
   }
   .thread-line::after {
     inset: -9px 0;
-  }
-  .thread-head button::after {
-    content: "";
-    position: absolute;
-    inset: -8px;
   }
 }
 .message[data-flash] {

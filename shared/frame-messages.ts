@@ -183,6 +183,7 @@ export const FrameMessage = v.variant("type", [
     oh: v.number(),
     rect: Rect,
     shot: v.optional(v.number()),
+    start: v.optional(v.boolean()),
     quote: v.optional(v.pipe(v.string(), v.maxLength(2000))),
     ink: v.optional(v.fallback(v.nullable(InkSchema), null)),
     changes: v.optional(MoveChangesSchema),

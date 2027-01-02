@@ -65,6 +65,31 @@ const answer = (pick: DropPick, mine: boolean, body: string): ChatMessage => ({
   attachments: pick.images ?? [],
 })
 
+function threadOf(comment: DropComment) {
+  const placed = comment.kind !== "page"
+  const started = comment.threadedAt ?? comment.replies.find((reply) => reply.replyTo === comment.id)?.createdAt
+  return {
+    threaded: placed || started !== undefined,
+    holds: (reply: DropComment["replies"][number]) =>
+      placed || reply.replyTo === comment.id || (started !== undefined && reply.createdAt >= started),
+  }
+}
+
+export type ChatThread = { id: string; title: string; replies: number; unread: number; done: boolean; at: number }
+export function chatThreads(comments: readonly DropComment[], unread: ReadonlySet<string>): ChatThread[] {
+  return comments.map((comment) => {
+    const replies = comment.replies.filter(threadOf(comment).holds)
+    return {
+      id: comment.id,
+      title: comment.body.trim().split("\n")[0] || comment.quote || `Comment #${comment.n}`,
+      replies: replies.length,
+      unread: replies.filter((reply) => unread.has(reply.id)).length,
+      done: comment.resolved,
+      at: replies.at(-1)?.createdAt ?? comment.createdAt,
+    }
+  })
+}
+
 export const chatText = (item: ChatItem) =>
   item.kind === "question" ? item.question : item.body || item.ref?.label || item.attachments[0]?.filename || ""
 
@@ -79,9 +104,7 @@ export function chatItems(input: {
   const variants = input.variants ?? []
   const items: ChatItem[] = []
   for (const comment of input.comments) {
-    const placed = comment.kind !== "page"
-    const started = comment.threadedAt ?? comment.replies.find((reply) => reply.replyTo === comment.id)?.createdAt
-    const threaded = placed || started !== undefined
+    const { threaded, holds } = threadOf(comment)
     items.push({
       kind: "message",
       id: comment.id,
@@ -99,7 +122,7 @@ export function chatItems(input: {
       quickReplies: comment.agent ? comment.quickReplies : undefined,
     })
     for (const reply of comment.replies) {
-      const inThread = placed || reply.replyTo === comment.id || (started !== undefined && reply.createdAt >= started)
+      const inThread = holds(reply)
       items.push({
         kind: "message",
         id: reply.id,

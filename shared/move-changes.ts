@@ -2,7 +2,7 @@ import * as v from "valibot"
 import { formatMoveChange, MOVE_GUIDE, type MoveChange, MoveChangeSchema } from "movemode/change"
 import type { DropComment } from "./types"
 
-type Moved = Pick<DropComment, "changes">
+type Moved = Partial<Pick<DropComment, "changes">>
 
 const Stored = v.pipe(v.string(), v.parseJson(), v.array(MoveChangeSchema))
 export function storedChanges(text: string | null) {

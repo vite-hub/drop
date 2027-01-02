@@ -1,5 +1,5 @@
 <script setup lang="ts">
-const { mode, tools, pen, marks, moves, finishing, news } = defineProps<{
+const { mode, tools, pen, marks, moves, finishing, news, thread } = defineProps<{
   mode?: PickMode
   tools: readonly PickMode[]
   pen: MarkPen
@@ -7,6 +7,7 @@ const { mode, tools, pen, marks, moves, finishing, news } = defineProps<{
   moves: { undo: boolean; redo: boolean }
   finishing: boolean
   news?: { count: number; threads: number; open: () => void }
+  thread?: { done: boolean }
 }>()
 const emit = defineEmits<{
   mode: [mode: PickMode]
@@ -15,6 +16,7 @@ const emit = defineEmits<{
   redo: []
   done: []
   reset: []
+  finish: [done: boolean]
 }>()
 
 const all = {
@@ -87,12 +89,25 @@ const changed = computed(() => (mode === "draw" ? marks > 0 : mode === "design" 
     >
       <Icon aria-hidden="true" name="i-mingcute-message-4-line" />{{ news.count }} new
     </button>
+    <button
+      v-else-if="!mode && thread"
+      class="mode finish"
+      :title="thread.done ? 'Open this thread again' : 'Close this thread and take it off the page'"
+      type="button"
+      @click="emit('finish', !thread.done)"
+    >
+      <Icon aria-hidden="true" :name="thread.done ? 'i-mingcute-back-line' : 'i-mingcute-check-line'" />{{
+        thread.done ? "Reopen" : "Mark as done"
+      }}
+    </button>
   </div>
 </template>
 
 <style scoped>
 /* It comes out from behind the message box, which covers its bottom 14px. */
 .tray {
+  --icon: 24px;
+  container-type: inline-size;
   display: flex;
   gap: 2px;
   align-items: center;
@@ -172,10 +187,11 @@ button:focus-visible {
 }
 .end,
 .reset,
-.news {
+.news,
+.finish {
   margin-inline-start: auto;
 }
-.reset + .news {
+.reset + :is(.news, .finish) {
   margin-inline-start: 0;
 }
 button.news,
@@ -185,6 +201,24 @@ button.news:hover {
 }
 button.news:hover {
   background: color-mix(in oklab, var(--ui-info) 10%, transparent);
+}
+@container (width < 318px) {
+  .tray:has(.finish) .mode:not(.finish, .reset) {
+    justify-content: center;
+    width: var(--icon);
+    padding: 0;
+  }
+  .tray:has(.finish) .mode:not(.finish, .reset) > span {
+    display: none;
+  }
+}
+@container (width < 275px) {
+  .tray:has(.news) .mode:not(.news, .reset) {
+    padding: 0 4px;
+  }
+  .tray:has(.news) .mode:not(.news, .reset) > span {
+    display: none;
+  }
 }
 .ink::before {
   content: "";
@@ -200,6 +234,7 @@ button.news:hover {
 }
 @media (pointer: coarse) {
   .tray {
+    --icon: 36px;
     height: 58px;
     padding-bottom: 17px;
   }

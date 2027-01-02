@@ -19,6 +19,7 @@ Somewhere **quiet** near [the map](https://example.com/map).
 Packing list comes later.
 `
 
+const screenshotModule = await readFile(new URL(import.meta.resolve("modern-screenshot")), "utf8")
 const styles = await readFile(new URL("../../shared/typeset.css", import.meta.url), "utf8")
 
 let browser
@@ -36,6 +37,12 @@ async function open(markdown = source, name = "draft-mode.md", options = {}) {
   const page = await browser.newPage({ viewport: { width: 1000, height: 800 }, ...options })
   await page.route("**/*", (route) => {
     const url = new URL(route.request().url())
+    if (url.hostname === "drop.test" && url.pathname === "/vendor/modern-screenshot/index.mjs")
+      return route.fulfill({
+        contentType: "text/javascript",
+        headers: { "access-control-allow-origin": "*" },
+        body: screenshotModule,
+      })
     if (url.hostname !== "drop.test" || url.pathname !== "/") return route.abort()
     return route.fulfill({
       contentType: "text/html; charset=utf-8",
@@ -131,7 +138,7 @@ test("in draft mode a click on a block's text opens its Markdown, and Copy promp
   await frame.waitForFunction(() => !document.querySelector("[data-draft-editing]"))
   assert.equal(await notes.locator("strong").innerText(), "quiet")
 
-  await frame.locator("section[data-draft='d1'] .drop-draft-label").click()
+  await frame.locator("section[data-draft='d1']").click({ position: { x: 4, y: 20 } })
   const after = await nextPost("draft-open", 1)
   assert.deepEqual(after.write, { op: "add", anchor: { kind: "draft", id: "d1" } })
   await page.evaluate(() => window.toFrame({ type: "draft-close" }))
@@ -164,24 +171,135 @@ test("the open box reports where it moves as the page scrolls, and leaving draft
   await page.close()
 })
 
-test("a Human only block shows its icon on the border, and its name on hover or keyboard focus", async () => {
-  const { page, frame } = await open()
-  await page.emulateMedia({ reducedMotion: "reduce" })
+test("the thread button on a Human only block starts a thread about it, then opens that thread", async () => {
+  const { page, frame, posted, nextPost } = await open()
   const block = frame.locator("section[data-draft='d1']")
-  const label = block.getByRole("img", { name: "Human only" })
-  const nameWidth = () => label.locator("span").evaluate((name) => name.offsetWidth)
-  const [icon, box] = await Promise.all([label.locator("svg").boundingBox(), block.boundingBox()])
-  assert.ok(Math.abs(icon.y + icon.height / 2 - box.y) <= 1, "the border runs through the icon")
-  assert.equal(await block.evaluate((el) => getComputedStyle(el).marginTop), "24px")
-  assert.equal(await nameWidth(), 0)
-  await label.hover()
-  assert.ok((await nameWidth()) > 50)
-  await page.mouse.move(0, 0)
-  assert.equal(await nameWidth(), 0)
-  await frame.locator("a[href='https://example.com/map']").first().focus()
-  await page.keyboard.press("Tab")
-  assert.equal(await label.evaluate((el) => el === document.activeElement), true)
-  assert.ok((await nameWidth()) > 50)
+  const border = () => block.evaluate((el) => getComputedStyle(el).borderTopStyle)
+  const start = block.getByRole("button", { name: "Start a thread" })
+  assert.equal(await start.isVisible(), false, "nobody who can't comment sees it")
+  await page.evaluate(() => window.toFrame({ type: "draft-tools", on: false, comments: true }))
+  await start.click()
+  const area = await nextPost("area", 0)
+  assert.deepEqual([area.start, area.ox, area.oy, area.ow, area.oh], [true, 0, 0, 1000, 1000])
+  assert.equal(await border(), "solid", "its own border shows what the message is about")
+  assert.equal(await frame.locator("drop-comments .da:visible").count(), 0, "no second frame crosses the pill")
+
+  await page.evaluate(
+    ({ selector, label, ox, oy, ow, oh }) =>
+      window.toFrame({
+        type: "markers",
+        markers: [{ id: "about", n: 1, kind: "area", selector, label, ox, oy, ow, oh, replies: 2, unread: true }],
+        on: true,
+        scroll: null,
+      }),
+    area,
+  )
+  await page.evaluate(() => window.toFrame({ type: "clear-area" }))
+  const thread = block.getByRole("button", { name: "Open the thread, 3 messages, new replies" })
+  await thread.click()
+  assert.equal((await nextPost("marker", 0)).id, "about")
+  await page.evaluate(() => window.toFrame({ type: "focus", id: "about", open: true }))
+  assert.equal((await nextPost("marker", 1)).focused, true)
+  assert.equal((await posted("area")).length, 1)
+
+  await page.evaluate(({ selector, label, ox, oy, ow, oh }) => {
+    const anchor = { kind: "area", selector, label, ox, oy, ow, oh }
+    window.toFrame({
+      type: "markers",
+      markers: [
+        { ...anchor, id: "about", n: 1 },
+        { ...anchor, id: "another", n: 2 },
+      ],
+      on: true,
+      scroll: null,
+    })
+  }, area)
+  await page.evaluate(() => window.toFrame({ type: "view", pins: false }))
+  await block.getByRole("button", { name: "Comment", exact: true }).waitFor()
+  assert.equal(await block.locator(".drop-draft-thread[data-count], .drop-draft-thread > i").count(), 0)
+  await block.getByRole("button", { name: "Comment", exact: true }).click()
+  assert.equal((await nextPost("area", 1)).start, true)
+  await page.evaluate(() => {
+    window.toFrame({ type: "clear-area" })
+    window.toFrame({ type: "view", pins: true })
+  })
+  for (const [index, id] of ["about", "another"].entries()) {
+    await block.getByRole("button", { name: "Choose from 2 threads" }).click()
+    const before = (await posted("marker")).length
+    await frame.getByRole("button", { name: "#" + (index + 1), exact: true }).click()
+    assert.equal((await nextPost("marker", before)).id, id)
+  }
+  await page.close()
+})
+
+test("a message's picture frames the block where it ends up once the chat opens beside the page", async () => {
+  const { page, frame, nextPost } = await open()
+  const block = frame.locator("section[data-draft='d1']")
+  await page.evaluate(() => {
+    window.toFrame({ type: "draft-tools", on: false, comments: true })
+    addEventListener("message", (e) => {
+      if (e.data?.type === "area") document.querySelector("iframe").style.width = "480px"
+    })
+  })
+  const place = () =>
+    block.evaluate((el) => {
+      const { left, right } = el.getBoundingClientRect()
+      return { left, right }
+    })
+  const before = await place()
+  await block.getByRole("button", { name: "Start a thread" }).click()
+  await nextPost("area-shot", 0)
+  const after = await place()
+  assert.ok(before.right - before.left - (after.right - after.left) > 100, "the page was laid out again")
+  const width = await page.evaluate(async () => {
+    const { image } = window.posts.find((m) => m.type === "area-shot")
+    return (await createImageBitmap(image)).width
+  })
+  const shown = Math.min(480, after.right + 24) - Math.max(0, after.left - 24)
+  assert.ok(Math.abs(width - shown) <= 2, `the picture is ${width}px wide for a ${shown}px cut`)
+  await page.close()
+}, 20_000)
+
+test("Box and Draw never make the page scroll further than it did", async () => {
+  for (const width of [1000, 390]) {
+    const { page, frame } = await open()
+    await page.setViewportSize({ width, height: 600 })
+    const size = () =>
+      frame.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.scrollHeight, innerWidth])
+    const before = await size()
+    assert.ok(before[0] <= before[2], JSON.stringify(before))
+    await page.evaluate(() => window.toFrame({ type: "draft-tools", on: true, comments: true }))
+    for (const tool of ["comment", "mark"]) {
+      await page.evaluate((tool) => window.toFrame({ type: "tool", tool, clickComments: true }), tool)
+      await page.waitForFunction((tool) => window.posts.some((m) => m.type === "tool" && m.tool === tool), tool)
+      for (const [x, y] of [
+        [width / 2, 60],
+        [width - 2, 300],
+        [width / 2, 598],
+      ]) {
+        await page.mouse.move(x, y)
+        assert.deepEqual(await size(), before, `${tool} at ${width}px`)
+      }
+    }
+    await page.mouse.move(40, 20)
+    await page.mouse.down()
+    await page.mouse.move(width + 30, 640, { steps: 4 })
+    assert.deepEqual(await size(), before, `drawing past the edge at ${width}px`)
+    await page.mouse.up()
+    await page.close()
+  }
+}, 20_000)
+
+test("Human only in the right-click menu opens a block under the paragraph at the pointer", async () => {
+  const { page, frame, nextPost } = await open()
+  const at = await frame.locator("p", { hasText: "Packing list" }).boundingBox()
+  await page.evaluate((y) => window.toFrame({ type: "draft-at", x: 20, y }), at.y + 4)
+  const opened = await nextPost("draft-open", 0)
+  assert.equal(opened.write.op, "add")
+  assert.equal(
+    await frame.locator("[data-draft-composer]").evaluate((el) => el.previousElementSibling.textContent),
+    "Packing list comes later.",
+  )
   await page.close()
 })
 
@@ -229,14 +347,13 @@ test("people who can edit promote their text or discard a suggestion, and any re
   await promote.waitFor()
   await page.mouse.move(0, 0)
   await frame.evaluate(() => document.activeElement.blur())
-  assert.deepEqual([await opacity(promote), await opacity(discard)], [0, 0], "hidden until hover or focus")
+  assert.equal(await opacity(discard), 0, "hidden until hover or focus")
   await draft.locator(".drop-draft-notes").hover()
-  assert.deepEqual([await opacity(promote), await opacity(discard)], [1, 0])
+  assert.equal(await opacity(discard), 0)
   await draft.locator(".drop-draft-reply-text").hover()
   assert.equal(await opacity(discard), 1)
   await page.mouse.move(0, 0)
   await promote.focus()
-  assert.equal(await opacity(promote), 1, "the keyboard reaches it too")
   await page.keyboard.press("Enter")
   assert.deepEqual(await nextPost("draft-act", 0), { __drop: true, type: "draft-act", act: "promote", id: "d2" })
   await page.keyboard.press("Tab")
@@ -309,7 +426,10 @@ test("only an editable document sends a caret, leaving links, drafts and word se
     await paragraph.click()
     await page.waitForTimeout(300)
     assert.deepEqual(await posted("edit-at"), [])
-    await page.evaluate(() => window.toFrame({ type: "editable", on: true }))
+    await page.evaluate(() => {
+      window.toFrame({ type: "active", id: "in-chat", floating: false })
+      window.toFrame({ type: "editable", on: true })
+    })
     await frame.waitForFunction(() => document.documentElement.hasAttribute("data-drop-editable"))
     // Let the first click's edit-at message focus the editor before the second press selects the word.
     const position = await paragraph.evaluate((el) => {
