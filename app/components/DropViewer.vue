@@ -4629,8 +4629,11 @@ const handleLabel = computed(() => {
 })
 watch(
   () => activeComment.value?.n,
-  (n) =>
-    textValue(route.query.comment) !== (n ? String(n) : undefined) && void setQuery({ comment: n, reply: undefined }),
+  (n) => {
+    // The Inbox selection still identifies the item when Details hides its thread.
+    if (!n && inInbox.value) return
+    if (textValue(route.query.comment) !== (n ? String(n) : undefined)) void setQuery({ comment: n, reply: undefined })
+  },
 )
 watch(
   () => drop.value.id,

@@ -62,3 +62,21 @@ test("a drop without ?share=1 opens nothing", async () => {
   assert.deepEqual(await visit({}), [])
   assert.deepEqual(await visit({ share: "0" }), [])
 })
+
+test("switching to Details preserves the Inbox selection but clears standalone thread links", async () => {
+  const sync = source.match(/watch\(\n  \(\) => activeComment\.value\?\.n,[\s\S]*?\n\)/)[0]
+  const setup = new Function("watch", "activeComment", "inInbox", "route", "textValue", "setQuery", "return " + sync)
+  for (const inbox of [true, false]) {
+    const active = ref({ n: 1 })
+    const route = { query: { comment: "1", reply: "tickets" } }
+    const stop = setup(watch, active, ref(inbox), route, (value) => value, (patch) => Object.assign(route.query, patch))
+    active.value = undefined
+    await nextTick()
+    assert.equal(route.query.comment, inbox ? "1" : undefined)
+    assert.equal(route.query.reply, inbox ? "tickets" : undefined)
+    active.value = { n: 2 }
+    await nextTick()
+    assert.deepEqual(route.query, { comment: 2, reply: undefined })
+    stop()
+  }
+})
