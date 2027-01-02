@@ -458,6 +458,10 @@ defineExpose({
   focus,
   escape,
   leaveThread,
+  clearReply() {
+    replyId.value = undefined
+    leaveThread()
+  },
   fail: (reason?: string) => composer.value?.fail(reason),
   show,
   composing: computed(() => Boolean(editing.value)),

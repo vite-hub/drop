@@ -376,9 +376,12 @@ async function focusCommentsPanel(selected?: string) {
   else panel?.focusComposer()
 }
 async function commentOnPage() {
-  if (chatAvailable.value) return showChat()
   if (!(await finishTyping())) return
   popover.value = null
+  if (chatAvailable.value) {
+    chatRef.value?.clearReply()
+    return showChat()
+  }
   showComments()
   await focusCommentsPanel()
 }
@@ -504,7 +507,8 @@ const {
 } = annotations
 const coarse = useMediaQuery("(pointer: coarse)")
 const selectionBarShown = computed(
-  () => annotationsEnabled.value && Boolean(selection.value) && (!commentsOpen.value || !popover.value),
+  () =>
+    annotationsEnabled.value && Boolean(selection.value) && (!commentsOpen.value || !popover.value || chatPick.value),
 )
 const selectionBarRef = useTemplateRef<HTMLElement>("selectionBarRef")
 const { width: selectionBarWidth } = useElementSize(selectionBarRef, undefined, { box: "border-box" })
