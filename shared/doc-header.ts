@@ -88,7 +88,7 @@ export function docHeaderLabelHtml(label: DocHeaderLabel): string {
     .join(";")
   const tile = `<span class="drop-tile">${escapeHtml(labelLetter(label.name))}</span>`
   const mark = label.icon ? `<img src="${escapeHtml(label.icon)}" alt="" referrerpolicy="no-referrer">` : tile
-  const tip = label.description ? `${label.name} \u2014 ${label.description}` : label.name
+  const tip = label.description ? `${label.name}: ${label.description}` : label.name
   const key = JSON.stringify({
     id: label.id,
     name: label.name,
@@ -405,7 +405,7 @@ export const DOC_HEADER_SCRIPT = String.raw`(() => {
     menu.popover = "auto";
     menu.setAttribute("role", "menu");
     const arrow = el("button", { type: "button", className: "drop-btn drop-arrow" }, icon("chevron"));
-    arrow.setAttribute("aria-label", "More ways to save this doc");
+    arrow.setAttribute("aria-label", "More export options");
     arrow.setAttribute("aria-haspopup", "menu");
     arrow.setAttribute("aria-expanded", "false");
     arrow.popoverTargetElement = menu;
@@ -465,7 +465,7 @@ export const DOC_HEADER_SCRIPT = String.raw`(() => {
     const data = folderData;
     folderMenu.replaceChildren();
     if (!data) return folderMenu.append(el("p", {}, "Loading\u2026"));
-    if (!data.items.length) folderMenu.append(el("p", {}, "Nothing else is in this folder."));
+    if (!data.items.length) folderMenu.append(el("p", {}, "No other items in this folder."));
     for (const item of data.items) {
       const time = el("time", { title: item.tip }, item.at);
       const row = el("button", { type: "button" }, icon(SVGS[item.icon] ? item.icon : "file"), el("span", {}, item.title), time);
@@ -509,7 +509,7 @@ export const DOC_HEADER_SCRIPT = String.raw`(() => {
     const letter = labelLetter(label.name);
     const tile = () => el("span", { className: "drop-tile" }, letter);
     node.append(label.icon ? el("img", { src: label.icon, alt: "", referrerPolicy: "no-referrer" }) : tile(), label.id);
-    node.append(el("span", { className: "drop-label-tip", role: "tooltip" }, label.description ? label.name + " \u2014 " + label.description : label.name));
+    node.append(el("span", { className: "drop-label-tip", role: "tooltip" }, label.description ? label.name + ": " + label.description : label.name));
     // Not a div: the front matter's rows are told apart by their place among the divs, which a new one would shift.
     const row = el("drop-doc-label", {}, el("dt", {}, "Label"), el("dd", {}, node));
     row.dataset.labelLetter = letter;

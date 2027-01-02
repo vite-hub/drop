@@ -91,8 +91,8 @@ const zoomItems = computed<DropdownMenuItem[][]>(() => [
       type: "label",
       ui: { label: "font-normal text-muted", itemLabel: "whitespace-normal text-pretty" },
       label: touch.value
-        ? `${count.value} items. Tap one to open it. Drag to move around or pinch to zoom.`
-        : `${count.value} items. Close this menu, then double-click a name or press 1–9 to open one.`,
+        ? `${count.value} items. Tap to open, drag to pan, pinch to zoom.`
+        : `${count.value} items. Double-click a name or press 1–9 to open.`,
     },
     { label: "Zoom in", icon: "i-mingcute-zoom-in-line", kbds: ["+"], onSelect: () => emit("command", "zoom-in") },
     { label: "Zoom out", icon: "i-mingcute-zoom-out-line", kbds: ["−"], onSelect: () => emit("command", "zoom-out") },
@@ -125,7 +125,7 @@ const zoomItems = computed<DropdownMenuItem[][]>(() => [
       v-if="tool === 'hand'"
       :content="{ side: 'top', sideOffset: 8 }"
       :kbds="['V']"
-      text="Hand: drag anywhere to pan. Press to put it down"
+      text="Hand tool (drag to pan)"
     >
       <button
         aria-keyshortcuts="H"

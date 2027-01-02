@@ -3,7 +3,7 @@
 ## 2. Hero
 <!-- Layout: split -->
 
-**Headline:** "Your team comments. Your agent fixes it."
+**Headline:** "Your team comments. Your agent fixes it"
 **Subhead:** "Mark a paragraph in a plan or box a button on a live preview. Each has its own review link, and your coding agent reads both without you pasting the comments into chat."
 **Checklist:**
 - ✓ Review Markdown plans, interactive HTML, static apps and live preview sites
@@ -22,7 +22,7 @@
 ## 4. Problem
 <!-- Layout: cards -->
 
-**Headline:** "Right now, you are the one copying comments between your team and your agents."
+**Headline:** "Right now, you are copying comments between your team and your agents"
 **Subhead:** "Agents turn out plans and previews faster than ever. Feedback still arrives in chat messages, screenshots and email threads your agent can't see."
 
 ### Manually copying comments one by one

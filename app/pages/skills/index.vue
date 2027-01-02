@@ -16,7 +16,7 @@ const { skills, status, setEnabled } = useSkills()
     <div v-if="status === 'pending' && !skills.length" class="space-y-3">
       <UiSkeleton v-for="n in 3" :key="n" class="h-20 w-full" />
     </div>
-    <p v-else-if="!skills.length" class="text-sm text-muted">No skills are on. An admin can turn them on here.</p>
+    <p v-else-if="!skills.length" class="text-sm text-muted">No skills enabled. An admin can turn them on here.</p>
 
     <ul v-else class="divide-y divide-default rounded-lg border border-default">
       <li v-for="skill in skills" :key="skill.name" class="flex items-start justify-between gap-6 px-4 py-3">

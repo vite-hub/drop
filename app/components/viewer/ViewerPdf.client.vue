@@ -205,7 +205,7 @@ async function commentOnPage() {
     if (still) emit("page", still)
   } catch (error) {
     reportClientError("pdf-page", error)
-    notify.alert("Couldn't take the page")
+    notify.alert("Couldn't capture page")
   } finally {
     taking.value = false
   }
@@ -281,7 +281,7 @@ defineExpose({ pageAt })
       </template>
     </div>
     <div v-if="failed" class="absolute inset-0 grid place-items-center p-10 text-center text-sm text-muted">
-      This PDF couldn't be shown. Download it to read it.
+      Couldn't display PDF. Download to read.
     </div>
     <div v-else-if="!loaded" class="absolute inset-0 grid place-items-center text-sm text-muted">
       <Icon name="i-mingcute-loading-line" class="size-5 animate-spin" />

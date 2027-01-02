@@ -18,9 +18,7 @@ const count = computed(() => Object.keys(data.value?.schema?.properties ?? {}).l
         <p class="font-medium text-highlighted">
           {{ count ? `${count} ${count === 1 ? "field" : "fields"}` : "No fields yet" }}
         </p>
-        <p class="text-xs text-muted">
-          What people fill in when they start a comment on one of the team's site reviews.
-        </p>
+        <p class="text-xs text-muted">Extra fields shown when starting a comment on team site reviews.</p>
       </div>
       <UiButton
         v-if="runs && url"

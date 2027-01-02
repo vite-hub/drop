@@ -45,15 +45,15 @@ const annotations = computed(() => pullDiffAnnotations(data.value?.comments ?? [
 <template>
   <div id="drop-diff" class="min-h-0 flex-1 overflow-y-auto p-3">
     <template v-if="!review.connected">
-      <p class="px-1 pb-3 text-xs text-muted">Connect your GitHub account once to read the diff here.</p>
+      <p class="px-1 pb-3 text-xs text-muted">Connect GitHub to view the diff.</p>
       <UiButton block external icon="i-mingcute-github-line" label="Connect GitHub" size="sm" :to="connectUrl" />
     </template>
     <div v-else-if="error" aria-live="polite" class="flex flex-col items-start gap-2 px-1 text-xs text-error">
-      <p>{{ errorText(error, "Couldn't load the diff.") }}</p>
+      <p>{{ errorText(error, "Couldn't load diff.") }}</p>
       <UiButton label="Try again" size="xs" variant="outline" @click="refresh()" />
     </div>
-    <p v-else-if="!data" class="px-1 text-xs text-muted">Loading the diff…</p>
-    <p v-else-if="!data.files.length" class="px-1 text-xs text-muted">This pull request changes no files.</p>
+    <p v-else-if="!data" class="px-1 text-xs text-muted">Loading diff…</p>
+    <p v-else-if="!data.files.length" class="px-1 text-xs text-muted">No changed files.</p>
     <ReviewDiff v-else :annotations="annotations" :files="data.files">
       <template #chevron><Icon name="i-mingcute-right-line" /></template>
       <template #annotation="{ annotation }">

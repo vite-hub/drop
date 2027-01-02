@@ -42,7 +42,7 @@ import { teamsOfPeople } from "./teams"
 
 const rankOf = (column: string) => sql.raw(`(CASE ${column} WHEN 'mention' THEN 2 WHEN 'reply' THEN 1 ELSE 0 END)`)
 
-const unknownConversation = () => new HTTPError({ status: 404, statusText: "No conversation like that." })
+const unknownConversation = () => new HTTPError({ status: 404, statusText: "Conversation not found." })
 
 const readable = (drop: DropRow | null | undefined, who: Identity | null): drop is DropRow =>
   Boolean(drop && !drop.expired && !privateNote(drop) && permissions(drop, who).view)
@@ -802,7 +802,7 @@ export async function sendInbox(event: H3Event, who: Identity, raw: InboxSend, d
   if (!recipient || (drop && !readable(drop, recipient)))
     throw new HTTPError({
       status: 404,
-      statusText: "Could not deliver the message. Check the email address and access to the Drop.",
+      statusText: "Couldn't send message. Check the email address and Drop access.",
     })
   await limitInbox(event, who, recipient)
   const actor = actorOf(who, declared) ?? null

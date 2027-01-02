@@ -11,8 +11,7 @@ export function useAgents() {
     if (
       !(await confirm({
         title: `Disconnect ${agent.name}?`,
-        description:
-          "It has to ask again before it can drop for you. A token it already holds expires within the hour.",
+        description: "It will need approval again to connect. Current tokens expire within an hour.",
         confirmLabel: "Disconnect",
         destructive: true,
       }))

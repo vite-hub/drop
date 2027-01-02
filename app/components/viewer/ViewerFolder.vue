@@ -421,7 +421,7 @@ async function newBoard() {
                 @folder="newFolder"
                 @site="newSite(drop)"
               />
-              <UiTooltip text="Or paste files, or drop them on the page">
+              <UiTooltip text="Or drop or paste files">
                 <UiButton
                   icon="i-mingcute-upload-2-line"
                   :label="uploading ? `Uploading ${uploading}…` : 'Upload'"
@@ -466,9 +466,9 @@ async function newBoard() {
         <ViewerFolderResults v-if="search.trim()" :folder="drop.id" :public-view="publicView" :query="search" />
         <EmptyState
           v-else-if="!children.length && !uploading"
-          :description="`${adds ? 'Drop or paste files here, upload them, ask' : 'Ask'} your agent to publish into ${drop.title}, or move a drop here with Move to folder in its menu.`"
+          :description="`${adds ? 'Drop or paste files here, or ask' : 'Ask'} your agent to publish to ${drop.title}.`"
           icon="i-mingcute-folder-open-line"
-          title="Nothing in this folder yet"
+          title="Empty folder"
         />
         <template v-else>
           <div class="folder-table -mx-2">

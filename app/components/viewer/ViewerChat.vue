@@ -504,7 +504,7 @@ defineExpose({
             role="log"
           >
             <p v-if="!items.length" class="m-auto max-w-xs p-6 text-center text-sm text-balance text-muted">
-              No messages yet. What you write here is a comment on the whole drop.
+              No messages yet. Messages here comment on the whole drop.
             </p>
             <MessageScrollerItem
               v-for="{

@@ -42,12 +42,12 @@ Based on: `positioning.md`, `pages/homepage/brief.md`, `product.md`, `features.m
 ## 2. Hero
 <!-- Layout: split -->
 
-**Headline:** "Give your agent feedback right on its work."
-**Subhead:** "You or your team can open a plan or live preview at its Drop link and pin comments. Your agent reads them where you left them, so you stop pasting comments into chat."
+**Headline:** "Give your agent feedback right on its work"
+**Subhead:** "Open a plan or live preview at its Drop link and pin comments. Your agent reads them in place, so you stop pasting notes into chat."
 **Checklist:**
 - ✓ Plans, HTML, static apps and live previews
-- ✓ No account needed with 'Public, anyone comments'
-- ✓ Docs keep one link, versions, open threads
+- ✓ No account needed with 'Public comments'
+- ✓ One link per doc with versions and open threads
 
 **CTA Primary:** `Connect your agent` → #connect
 **Next to the button:** "One-line MCP setup. Free, no card."
@@ -68,7 +68,7 @@ Based on: `positioning.md`, `pages/homepage/brief.md`, `product.md`, `features.m
 ## 4. Problem
 <!-- Layout: cards -->
 
-**Headline:** "Feedback lands everywhere your agent can't read."
+**Headline:** "Feedback lands everywhere your agent can't read"
 **Subhead:** "Notes scatter across chat, screenshots and email. You copy every round."
 
 ### Copy comments one by one
@@ -96,7 +96,7 @@ Based on: `positioning.md`, `pages/homepage/brief.md`, `product.md`, `features.m
 ## 5. Solution
 <!-- Layout: statement -->
 
-**Headline:** "Review plans and live previews in Drop."
+**Headline:** "Review plans and live previews in Drop"
 **Subhead:** "Each doc and site review gets a link. One agent reads and replies to both."
 
 > **Visual:** Drop workspace showing pinned plan and boxed live preview
@@ -132,9 +132,9 @@ Based on: `positioning.md`, `pages/homepage/brief.md`, `product.md`, `features.m
 ## 7. Promise strip
 <!-- Layout: cards -->
 
-**Headline:** "Review in the browser, on your terms."
+**Headline:** "Review in the browser, on your terms"
 
-### No-account comments with 'Public, anyone comments'
+### No-account comments with 'Public comments'
 ### Open threads go to your agent
 ### Plans, apps and previews together
 ### Before/after PR screenshots and live prototypes
@@ -184,7 +184,7 @@ Based on: `positioning.md`, `pages/homepage/brief.md`, `product.md`, `features.m
 <!-- TODO: needs screenshot of a before/after PR evidence drop with hand-drawn marks and comark-ui blocks -->
 
 ### Sharing
-**Body:** "'Public link' lets anyone view, but commenters must sign in; 'Public, anyone comments' needs no account. Team editing is Markdown-only, on Cloudflare or a VPS."
+**Body:** "'Public link' lets anyone view, with sign-in to comment; 'Public comments' needs no account. Team live editing is Markdown-only on Cloudflare or a VPS."
 
 > **Visual:** Guest commenting on public drop with no login
 <!-- TODO: needs screenshot of a guest comment on a public "anyone comments" drop (proof.md C3) -->
@@ -230,7 +230,7 @@ Based on: `positioning.md`, `pages/homepage/brief.md`, `product.md`, `features.m
 **Without:** "Screenshot and paste comments by hand"
 
 **Row:** "Reviewers outside the terminal"
-**With Drop:** "'Public, anyone comments' needs no account"
+**With Drop:** "'Public comments' needs no account"
 **Without:** "Vendor accounts, extensions, or HTML files"
 
 **Row:** "Diagrams, math and versions"
@@ -256,7 +256,7 @@ Based on: `positioning.md`, `pages/homepage/brief.md`, `product.md`, `features.m
 ## 13. Pricing
 <!-- Layout: tiers -->
 
-**Headline:** "Free hosted. Self-host when you outgrow it."
+**Headline:** "Free hosted. Self-host when you outgrow it"
 **Subhead:** "No paid hosted plan at launch, no card. Self-host anytime."
 
 ### Hosted on drop.vitehub.dev
@@ -290,13 +290,13 @@ Based on: `positioning.md`, `pages/homepage/brief.md`, `product.md`, `features.m
 Drop is a website feedback tool built for coding agents. Reviewers pin comments and screenshots to the exact spot on live previews, or mark Markdown plans and prototypes. Your agent reads each link's open threads over MCP, replies and resolves what it fixed.
 
 ### How do I share an HTML file or Claude Code output as a link?
-Ask your agent to drop the HTML file, Markdown doc or static folder and share the link instead of emailing files that drift. People outside Claude need no account with 'Public, anyone comments'. Drop hosts static apps and sandboxed HTML, not backends or databases, so point site reviews at preview deploys.
+Ask your agent to drop the HTML file, Markdown doc or static folder and share the link instead of emailing files that drift. People outside Claude need no account with 'Public comments'. Drop hosts static apps and sandboxed HTML, not backends or databases, so point site reviews at preview deploys.
 
 ### How do I review a Claude Code plan before it runs?
 Ask Claude Code to drop the plan as a Markdown doc before it writes code. Open the link to highlight text or suggest edits inline. Claude Code reads your open threads over MCP and publishes the next version with a diff at the same link.
 
 ### Do reviewers need an account or an extension to comment?
-No, not with 'Public, anyone comments'. 'Public link' lets anyone view, but commenters must sign in. Live previews take visual feedback through a script, bookmarklet or frame, so the browser extension is optional.
+No, not with 'Public comments'. 'Public link' lets anyone view, but commenters must sign in. Live previews take visual feedback through a script, bookmarklet or frame, so the browser extension is optional.
 
 ### What happens to a comment when the page changes?
 The thread stays open even if the pin disappears. On docs, open threads carry over to the next version when edits remove the selected text. On live sites, the thread and its screenshot stay accessible if the pinned element changes.
@@ -321,7 +321,7 @@ No, not today. Drop tracks open and resolved threads, not formal sign-off or app
 ## 15. Final CTA
 <!-- Layout: banner -->
 
-**Headline:** "Connect your agent before the next review."
+**Headline:** "Connect your agent before the next review"
 **Subhead:** "Share a plan, app or preview. Your agent reads the feedback."
 
 **CTA Primary:** `Connect your agent` → #connect

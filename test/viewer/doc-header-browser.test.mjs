@@ -232,17 +232,17 @@ test(
     await waitForIcon("copy")
 
     // The arrow's menu is a popover; Escape closes it without reaching Drop.
-    const arrow = frame.getByRole("button", { name: "More ways to save this doc" })
+    const arrow = frame.getByRole("button", { name: "More export options" })
     await arrow.click()
     await frame.getByRole("menuitem", { name: /Export as PDF/ }).waitFor()
     // The popover's toggle event, which sets it and moves focus in, comes a task later.
-    await frame.locator('[aria-label="More ways to save this doc"][aria-expanded="true"]').waitFor()
+    await frame.locator('[aria-label="More export options"][aria-expanded="true"]').waitFor()
     await frame.locator("#drop-doc-menu button:focus").waitFor()
     await page.keyboard.press("ArrowDown")
     assert.match(await frame.evaluate(() => document.activeElement.textContent), /Download original/)
     await page.keyboard.press("Escape")
     // The popover's toggle event, which sets it, comes a task later.
-    await frame.locator('[aria-label="More ways to save this doc"][aria-expanded="false"]').waitFor()
+    await frame.locator('[aria-label="More export options"][aria-expanded="false"]').waitFor()
     await arrow.click()
     await frame.getByRole("menuitem", { name: /Download original/ }).click()
     await frame.getByRole("link", { name: "Before and after" }).click()
@@ -405,7 +405,7 @@ for (const [name, type] of [
     await using browser = await type.launch()
     const { page, frame } = await open(browser)
     await page.evaluate((header) => window.tell(header), HEADER)
-    await frame.getByRole("button", { name: "More ways to save this doc" }).click()
+    await frame.getByRole("button", { name: "More export options" }).click()
     await page.waitForFunction(() => window.posts.some((m) => m.type === "doc-intent"), null, { timeout: 5000 })
     await page.evaluate(() => window.tell({ type: "doc-markdown", text: "# Plan\n" }))
     await frame.getByRole("menuitem", { name: /Copy as Markdown/ }).click()
@@ -641,7 +641,7 @@ test(
     await using browser = await chromium.launch()
     const { page, frame } = await open(browser)
     await page.evaluate((header) => window.tell(header), HEADER)
-    const arrow = frame.getByRole("button", { name: "More ways to save this doc" })
+    const arrow = frame.getByRole("button", { name: "More export options" })
     const include = frame.getByRole("menuitemcheckbox", { name: "Include comments" })
     await arrow.click()
     assert.equal(await include.count(), 0)

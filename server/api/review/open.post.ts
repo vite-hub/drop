@@ -17,8 +17,7 @@ export default defineValidatedHandler({
       if (!opened)
         throw new HTTPError({
           status: 404,
-          statusText:
-            "Only people the document is shared with can open it. If it is shared with you, open it from the site again.",
+          statusText: "You don't have access to this doc. If it was shared with you, open it from the site again.",
         })
       event.res.headers.set("Cache-Control", "no-store")
       return { to: `/drops/${opened.doc.id}${opened.in ? `?in=${opened.in}` : ""}` }
@@ -45,7 +44,7 @@ export default defineValidatedHandler({
     )
       throw new HTTPError({
         status: 404,
-        statusText: "Only people the review is shared with can open it. Your comments still reach its owner.",
+        statusText: "Only people this review is shared with can open it. Your comments still reach its owner.",
       })
     event.res.headers.set("Cache-Control", "no-store")
     const link = dropPageUrl(event.url.origin, site)

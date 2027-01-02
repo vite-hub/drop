@@ -766,7 +766,7 @@ await step("5b. Recover after leaving a drop that becomes unavailable", async (c
       recovery.getByRole("link", { name: "pasted.png" }).click(),
     ])
     check(download.suggestedFilename() === "pasted.png" && !(await download.failure()), "the saved image downloads")
-    await recovery.getByRole("button", { name: "Discard draft" }).click()
+    await recovery.getByRole("button", { name: "Discard" }).click()
     await recovery.waitFor({ state: "hidden" })
     check((await entriesWith(tab, words)).length === 0, "Discard removes the local draft")
     check((await tab.goto(revoked.page))?.status() === 404, "recovery worked without restoring access")
@@ -807,7 +807,7 @@ await step("5c. Refused with 400: Edit, resend, it lands", async (check) => {
     )
   ) {
     await edit.first().click()
-    const box = page.getByRole("textbox", { name: "Edit the comment" })
+    const box = page.getByRole("textbox", { name: "Edit comment" })
     await box.fill(FIXED)
     await box.press("Enter")
     const resend = page.getByRole("button", { name: /^(Retry|Resend|Send)/ })
@@ -1292,7 +1292,7 @@ await step(
     if (check(await appears(again), "the refused comment offers Retry or Edit")) {
       console.log(`  the refused comment offers ${await again.first().textContent()}`)
       await again.first().click()
-      const box = tab.getByRole("textbox", { name: "Edit the comment" })
+      const box = tab.getByRole("textbox", { name: "Edit comment" })
       if (await appears(box, 1000)) {
         check((await box.inputValue()) === REFUSED, "Edit starts from the refused words")
         await box.press("Enter")

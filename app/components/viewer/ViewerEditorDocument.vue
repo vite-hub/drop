@@ -2,7 +2,7 @@
 import { parseYAML } from "confbox"
 import { DocumentEditor, DocumentHeaderRow } from "vite-hub/ui"
 import "vite-hub/ui/styles/core.css"
-import { splitFrontmatter } from "#shared/frontmatter"
+import { frontmatterYaml } from "#shared/frontmatter"
 
 const props = defineProps<{
   filename: string
@@ -11,7 +11,7 @@ const props = defineProps<{
 }>()
 
 const fields = computed(() => {
-  const yaml = splitFrontmatter(props.source ?? "").frontmatter.match(/^---\r?\n([\s\S]*?)\r?\n---/)?.[1]
+  const yaml = frontmatterYaml(props.source ?? "")
   if (!yaml) return []
   let data: unknown
   try {

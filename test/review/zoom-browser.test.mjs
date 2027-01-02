@@ -169,7 +169,7 @@ test("a pinned screenshot copies as a PNG from the cross-origin site viewer", as
   await ui.locator(".pin:not([hidden])").first().click()
   await ui.locator(".shot-card").hover()
   await ui.getByRole("button", { name: "Copy full screenshot" }).click()
-  const toast = ui.getByText(/Full screenshot copied\.|Couldn’t copy the screenshot\./)
+  const toast = ui.getByText(/Full screenshot copied\.|Couldn't copy screenshot\./)
   await toast.waitFor()
   assert.equal(await toast.textContent(), "Full screenshot copied.")
   await page.context().grantPermissions(["clipboard-read"], { origin: DROP })
@@ -218,7 +218,7 @@ test("a marked screenshot fits on touch and a blocked copy preserves the draft",
     )
   }
   await zoom.getByRole("button", { name: "Copy full screenshot" }).tap()
-  await zoom.getByText(/Couldn’t copy the screenshot/).waitFor()
+  await zoom.getByText(/Couldn't copy screenshot/).waitFor()
   assert.equal(await ui.getByText("Full screenshot copied.").count(), 0)
   await close.tap()
   await zoom.waitFor({ state: "hidden" })

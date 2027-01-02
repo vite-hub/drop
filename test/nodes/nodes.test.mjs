@@ -173,7 +173,7 @@ test("a folder's lifetime and Trash apply to everything below it: trash, restore
   assert.equal((await call(readDrop, { id: head })).lifetime, "temporary", "it lives as long as the folder at the top")
   assert.match(
     (await call(updateTool, { id: head, lifetime: "keep", keepReason: "x" })).message,
-    /lives as long as its folder/,
+    /Follows its folder's lifetime/,
   )
 
   // Visiting anything inside renews the folder at the top.

@@ -211,10 +211,7 @@ async function up() {
   box.value = null
   try {
     if (!capture.supported()) {
-      notify.alert(
-        "This browser can't capture the screen",
-        "Write a comment without an area, or use the bookmarklet on the site instead.",
-      )
+      notify.alert("Screen capture unavailable", "Add a page comment, or use the bookmarklet on the site.")
       return
     }
     if (!capture.active.value) await capture.start()
@@ -242,7 +239,7 @@ async function up() {
     }
   } catch (error) {
     if (!(error instanceof DOMException && error.name === "NotAllowedError"))
-      notify.fail("Couldn't take the screenshot", error)
+      notify.fail("Couldn't take screenshot", error)
   } finally {
     capturing.value = false
   }
@@ -360,14 +357,14 @@ defineExpose({ capturing, pending: computed(() => Boolean(pending.value)) })
       />
     </div>
     <p v-if="!valid" class="border-b border-default px-3 py-1.5 text-xs text-error">
-      That address isn't part of this site ({{ drop.siteUrl }}).
+      URL doesn't match {{ drop.siteUrl }}.
     </p>
     <p
       v-else-if="capture.active.value && !capture.exact.value"
       class="border-b border-default px-3 py-1.5 text-xs text-muted"
     >
-      You shared a window or a screen, not this tab, so a screenshot may be slightly off or show more than this page.
-      Check it before you send.
+      You shared a window or screen, not this tab. Screenshots may be off or show more than this page. Check before
+      sending.
     </p>
 
     <div ref="devicePane" class="relative flex min-h-0 flex-1 flex-col bg-muted">

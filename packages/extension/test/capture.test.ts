@@ -296,7 +296,7 @@ test("bounds automatic visits even when every discovered path is unavailable", a
   const canVisit = vi.fn(async () => false)
   const append = vi.fn()
   expect(await crawl(first, 4, new AbortController().signal, canVisit, append, { windowId: 3 }, vi.fn(), {})).toMatch(
-    /^Stopped at 100 pages, with 21 more found\. Skipped 99 pages/,
+    /^Stopped at 100 pages \(21 more found\)\. Skipped 99 pages/,
   )
   expect(canVisit).toHaveBeenCalledTimes(99)
   expect(append).not.toHaveBeenCalled()
@@ -442,11 +442,11 @@ test("goes on past a screen that doesn't fit, and stops when none do", async () 
   const some = vi.fn(async () => {}).mockRejectedValueOnce(large)
   const site = { "/": ["/a", "/b", "/c", "/d", "/e", "/f", "/g"], "/a": ["/a/more"], "/a/more": [] }
   const pages = { ...site, ...Object.fromEntries("bcdefg".split("").map((name) => ["/" + name, []])) }
-  expect((await explore(pages, 100, some)).note).toBe("Left out 1 page that didn’t fit in 4 MiB: /a.")
+  expect((await explore(pages, 100, some)).note).toBe("Skipped 1 page over 4 MiB: /a.")
   expect(some).toHaveBeenCalledTimes(8)
   const none = vi.fn(async () => Promise.reject(large))
   expect((await explore(pages, 100, none)).note).toBe(
-    "Left out 4 pages that didn’t fit in 4 MiB: /a, /b, /a/more and 1 more. Stopped with 4 pages still to visit.",
+    "Skipped 4 pages over 4 MiB: /a, /b, /a/more and 1 more. Stopped with 4 pages still to visit.",
   )
 })
 

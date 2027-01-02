@@ -19,7 +19,7 @@ const pickWhen = computed(() => {
   return pick.beforeEdit ? "before an edit" : undefined
 })
 const waits = computed(() =>
-  (props.status.open ?? 1) > 1 ? `${props.status.open} questions wait for your answer` : "Waits for your answer",
+  (props.status.open ?? 1) > 1 ? `${props.status.open} questions waiting` : "Waiting for your answer",
 )
 </script>
 

@@ -135,8 +135,8 @@ const menu = computed<DropdownMenuItem[][]>(() => {
         color: "error",
         onSelect: async () => {
           const ok = await confirm({
-            title: "Delete this thread?",
-            description: "The comment and every reply to it go away for everyone.",
+            title: "Delete thread?",
+            description: "Deletes the comment and all replies for everyone.",
             confirmLabel: "Delete thread",
             destructive: true,
           })
@@ -236,7 +236,7 @@ const edit = (messageId: string, text: string, ids: string[]) =>
                 v-model="suggestion"
                 aria-label="Suggested text"
                 class="min-w-0 flex-1"
-                placeholder="Leave empty to delete it"
+                placeholder="Leave empty to delete"
                 :rows="1"
                 :ui="{
                   base: 'redline-ins field-sizing-content min-h-[calc(1lh+--spacing(2))] max-h-[calc(6lh+--spacing(2))] rounded-sm px-1 py-1 text-base leading-relaxed placeholder:text-muted sm:text-sm',
@@ -316,11 +316,11 @@ const edit = (messageId: string, text: string, ids: string[]) =>
       <template #anchor>
         <div class="space-y-2 px-3 pt-3 empty:hidden">
           <p v-if="earlier" class="text-xs text-muted">
-            Written on
+            From
             <NuxtLink class="underline hover:text-highlighted" :to="versionTo(earlier)">v{{ earlier.version }}</NuxtLink
-            >. What it points at may have changed since.
+            >. The target may have changed.
           </p>
-          <p v-if="unplaced" class="text-xs text-muted">This comment’s anchor can’t be placed on the document.</p>
+          <p v-if="unplaced" class="text-xs text-muted">Can't locate this comment on the document.</p>
           <p v-if="comment.kind === 'page'" class="flex items-center gap-1.5 text-xs text-muted">
             <Icon :name="COMMENT_ICON" class="size-3.5" />Page
           </p>

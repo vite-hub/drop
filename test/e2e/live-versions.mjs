@@ -2198,7 +2198,7 @@ await step("22. Open one Inbox thread without reading its neighbour, then switch
   assert.ok(!(await visibleAction(button("Restore"))))
   await button(/both tickets/).hover()
   await button("Restore").click()
-  await page.getByText("Nothing marked as done yet.").waitFor()
+  await page.getByText("Nothing done yet.").waitFor()
   await page.locator("#inbox-list").getByRole("button", { name: "Back to Inbox" }).click()
   await button(/both tickets/).waitFor()
   await button(/Table for two/).waitFor()
@@ -2348,7 +2348,7 @@ await step("23. Read, finish and restore private cards in the Inbox", async (che
   for (const [label, hint] of [
     ["View", "Sign in to comment"],
     ["Comment", "without signing in"],
-    ["Edit", "Sign in to edit"],
+    ["Edit", "Signed-in users and their agents"],
     ["Restricted", "Copying the link"],
   ]) {
     await option(label).click()
@@ -2729,14 +2729,14 @@ await step("29. A page prefix in the search palette opens that page on Enter", a
   const options = page.getByRole("dialog", { name: "Search" }).getByRole("option")
   for (const term of ["in", "box", "inb kind:doc"]) {
     await input.fill(term)
-    check((await options.first().innerText()).startsWith("Show every drop"), `${term} keeps search first`)
+    check((await options.first().innerText()).startsWith("Show all drops"), `${term} keeps search first`)
   }
   await input.fill("Inbox")
   check((await options.first().innerText()) === "Inbox", "the exact page name comes first")
   await input.clear()
   await input.pressSequentially("inb")
   assert.equal(await options.first().innerText(), "Inbox")
-  check((await options.nth(1).innerText()).includes("Show every drop matching “inb”"), "full search is one arrow away")
+  check((await options.nth(1).innerText()).includes("Show all drops matching “inb”"), "full search is one arrow away")
   await input.press("Enter")
   await page.waitForURL((url) => url.pathname === "/inbox")
   await page.close()

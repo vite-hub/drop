@@ -120,8 +120,7 @@ function undoReset() {
           <UiButton aria-label="Close" icon="i-mingcute-close-line" size="xs" variant="ghost" @click="open = false" />
         </div>
         <p class="px-1 text-xs text-pretty text-muted">
-          Checked actions appear in the bar. The rest stay in the menu. Aa shows the name next to the icon. Select a
-          shortcut and press a letter, with or without Shift. Backspace clears it.
+          Checked items show in the bar. Aa shows labels. Click a shortcut to change it, or Backspace to clear.
         </p>
         <p v-if="conflict" role="alert" class="px-1 text-xs text-error">{{ conflict }}</p>
         <p :id="hintId" class="sr-only">Drag, or press the up and down arrows, to move it.</p>
@@ -157,7 +156,7 @@ function undoReset() {
               :model-value="layout.bar.includes(row.id)"
               @update:model-value="toggle('bar', row.id, $event === true)"
             />
-            <UiTooltip v-else text="Opens a submenu, so it stays in the menu">
+            <UiTooltip v-else text="Submenus stay in the menu">
               <UiCheckbox aria-label="Menu only" disabled :model-value="false" />
             </UiTooltip>
             <Icon v-if="row.icon" class="size-4 shrink-0 text-muted" :name="row.icon" />
@@ -175,7 +174,7 @@ function undoReset() {
             <UiKbd v-else-if="row.kbd" size="sm" :value="row.kbd" />
             <UiButton
               v-if="!MENU_ONLY.includes(row.id)"
-              :aria-label="`Show the name ${row.label} in the bar`"
+              :aria-label="`Show label for ${row.label}`"
               :aria-pressed="layout.named.includes(row.id)"
               class="min-w-7 shrink-0 justify-center"
               label="Aa"

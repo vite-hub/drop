@@ -96,13 +96,13 @@ async function notifyTabs() {
 }
 
 const CHECK_ERRORS: Record<Extract<DropCheck, { ok: false }>["error"], string> = {
-  "invalid-address": "That isn't a Drop address. Use https://, or http:// on this computer.",
-  unreachable: "Couldn't reach that address.",
-  "not-a-drop": "That address answered, but it isn't a Drop.",
-  outdated: "This Drop needs an update before the extension works.",
-  redirects: "That address sends visitors to another one. Use the address your Drop shows.",
-  elsewhere: "That Drop lives at another address. Use the address your Drop shows.",
-  "server-error": "That Drop has a problem right now. Try again later.",
+  "invalid-address": "Enter a valid Drop address (https://, or http:// on localhost).",
+  unreachable: "Can't reach that address.",
+  "not-a-drop": "That address isn't a Drop server.",
+  outdated: "This Drop needs an update to work with the extension.",
+  redirects: "That address redirects elsewhere. Enter the final address.",
+  elsewhere: "This Drop lives at another address. Enter the final address.",
+  "server-error": "Drop returned an error. Try again later.",
 }
 
 async function checkedDrop(drop: string) {
@@ -220,7 +220,7 @@ const pageHandlers: PageHandlers = {
   },
   async "rule.set"({ address, drop, tabId }) {
     const key = ruleAddress(address)
-    if (!key) throw new Error("Enter an HTTPS site or page, or a domain like *.example.org.")
+    if (!key) throw new Error("Enter an HTTPS URL or domain like *.example.org.")
     const rules = (await local.get("rules")) ?? {}
     if (drop) {
       if (!(await deployments()).some((item) => item.drop === drop)) throw new Error("Add this Drop first.")
@@ -246,10 +246,10 @@ const pageHandlers: PageHandlers = {
   },
   async "site.keep"({ origin: input, keep, tabId }) {
     const origin = siteOrigin(input)
-    if (!origin) throw new Error("That isn't a site Drop can run on.")
+    if (!origin) throw new Error("Drop can't run on this site.")
     if (keep) {
       const granted = isFirefox ? await hasOrigin(origin) : await allowOrigin(origin)
-      if (!granted) throw new Error("Site access denied. Turn this on again and choose Allow in your browser.")
+      if (!granted) throw new Error("Site access denied. Turn this on again and choose Allow.")
     }
     const { kept } = await settings()
     if (keep) {
