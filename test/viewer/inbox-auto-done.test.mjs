@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { afterEach, beforeEach, test, vi } from "vite-plus/test"
 import { inboxAutoDone } from "../../app/utils/inbox-auto-done.ts"
 import { inboxDoneTargets, inboxFinishTargets } from "../../app/utils/inbox.ts"
+import { offlinePage } from "../../app/utils/inbox-offline.ts"
 
 const item = (id) => ({
   id,
@@ -323,4 +324,16 @@ test("Undo targets the remaining delivery when the answered card was snoozed", a
   pending = [sent, sibling]
   await vi.advanceTimersByTimeAsync(3000)
   assert.deepEqual(done.mock.calls, [[sibling, false, [sibling]]])
+})
+
+test("restoring a sent message leaves completed snoozed replies alone", () => {
+  const sent = { ...item("sent"), recipientName: "B", done: true }
+  const reply = { ...item("reply"), done: true, snoozedUntil: Date.now() + 60_000 }
+  assert.deepEqual(inboxFinishTargets([sent, reply], false), [sent])
+})
+
+test("auto-Done skips snoozed replies in cached conversations", () => {
+  const reply = { ...item("reply"), snoozedUntil: Date.now() + 60_000 }
+  const cached = offlinePage({ items: [reply] })
+  assert.deepEqual(inboxDoneTargets(cached.items, true), [])
 })
