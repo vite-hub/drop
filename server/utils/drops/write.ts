@@ -1,3 +1,4 @@
+import { addedResources } from "../resources"
 import { commentAnchorWrites, restoreCommentAnchors } from "./comment-anchors"
 import { publicationSession } from "../agent-mentions"
 import type { AgentMetadata } from "#shared/agent"
@@ -37,7 +38,7 @@ import { modeFor, shareFor } from "../share"
 import { textStatements } from "../search"
 import { docPolls } from "../decision-polls"
 import type { PageAction } from "#shared/page-actions"
-import type { DropDecision, DropKind } from "#shared/types"
+import type { DropDecision, DropKind, DropResource } from "#shared/types"
 import { labeler, type Labeler } from "../labels"
 import type { DropRow, LifetimeInput } from "./types"
 import { MAX_FILE_BYTES } from "#shared/schemas"
@@ -308,7 +309,13 @@ export async function createDocDrop(
     slug?: string
     nameFromSlug?: boolean
     supersedes?: string
-    live?: { documentId: string; digest: string; editorCount: number; fields?: Record<string, unknown> }
+    live?: {
+      documentId: string
+      digest: string
+      editorCount: number
+      links?: DropResource[]
+      fields?: Record<string, unknown>
+    }
     acceptedSuggestion?: { id: string; updatedAt: number }
     undoneSuggestionId?: string
     share?: Share
@@ -390,6 +397,7 @@ export async function createDocDrop(
       throw new HTTPError({ status: can?.view ? 403 : 404, statusText: "You can't edit this drop." })
   }
   const own = previous?.raw ?? previous
+  const mergedLinks = input.live?.links?.length ? addedResources(own ?? null, input.live.links) : undefined
   const folder = previous ? null : (input.folder ?? null)
   const parentId = attachment?.id ?? previous?.parentId ?? folder?.id ?? null
   const ownerId =
@@ -580,7 +588,7 @@ export async function createDocDrop(
                   trashedAt: undefined,
                   trashReason: undefined,
                   quarantinedAt: undefined,
-                  resources: undefined,
+                  resources: mergedLinks,
                   role: undefined,
                   labelKey: undefined,
                   labelNumber: undefined,
@@ -589,6 +597,11 @@ export async function createDocDrop(
                   and(
                     eq(drops.id, own.id),
                     eq(drops.version, own.version),
+                    mergedLinks
+                      ? own.resources
+                        ? eq(drops.resources, own.resources)
+                        : isNull(drops.resources)
+                      : undefined,
                     own.blobKey ? eq(drops.blobKey, own.blobKey) : undefined,
                     squash
                       ? notExists(

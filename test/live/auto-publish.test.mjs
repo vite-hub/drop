@@ -179,9 +179,62 @@ test("a grouped save invalidates stale agent publications and approvals even wit
   assert.equal((await publish(current.revision)).version, 3)
 })
 
-test("live publication stores comment positions with each version, including the last save on leave", async () => {
-  const { addThread, listComments, readerOf } = await import("../../server/utils/comments.ts")
-  const thread = await addThread(await findDrop(id), {
+test("front matter pasted with a whole file replaces the document's once, then leaves the room", async () => {
+  await state.blob.put(`${id}.md`, "---\nstatus: old\n---\n\n# Source")
+  const fields = { "anchor:one": null, frontmatter: "---\t\nname: secretary\n--- \n" }
+  const publish = (ifDigest, body, fields) =>
+    drafts.document.save(room, { body, fields }, { ifDigest, user: { id: who.userId }, editors: [{ id: who.userId }] })
+  const first = await publish((await drafts.document.load(room)).digest, "# Pasted", fields)
+  assert.equal(await source(2), "---\t\nname: secretary\n--- \n\n# Pasted")
+  assert.deepEqual(first.stored, { body: "# Pasted", fields: { "anchor:one": null } })
+  await publish(first.digest, "# Edited", first.stored.fields)
+  assert.equal(await source((await findDrop(id)).version), "---\t\nname: secretary\n--- \n\n# Edited")
+})
+
+test.each([
+  "supersedes: |\n  previous\n  version",
+  '"supersedes": previous',
+  "'supersedes': previous",
+  "supersedes : previous",
+])("publishing removes %s and keeps surrounding properties and links", async (revision) => {
+  const { digest } = await drafts.document.load(room)
+  const url = "https://example.com/plan"
+  const frontmatter = `---\ntitle: Plan\n${revision}\nresources: [${url}]\n---\n`
+  await drafts.document.save(
+    room,
+    { body: "# Pasted", fields: { frontmatter } },
+    { ifDigest: digest, user: { id: who.userId }, editors: [{ id: who.userId }] },
+  )
+  assert.equal(await source(2), `---\ntitle: Plan\nresources:\n  - ${url}\n---\n\n# Pasted`)
+  assert.deepEqual((await findDrop(id)).resources, [{ url }])
+})
+
+test("pasted resources are validated before publication and merged with existing links", async () => {
+  const { appendResources, saveResources } = await import("../../server/utils/resources.ts")
+  const existing = { url: "https://example.com/old" }
+  await saveResources({ id }, [existing])
+  const { digest: ifDigest } = await drafts.document.load(room)
+  const paste = (url, digest = ifDigest) =>
+    drafts.document.save(
+      room,
+      { body: "# Pasted", fields: { frontmatter: `---\nresources:\n  - ${url}\n---\n` } },
+      { ifDigest: digest, user: { id: who.userId }, editors: [{ id: who.userId }] },
+    )
+  await assert.rejects(paste("invalid"), /isn't a link/)
+  const { digest } = await paste("https://example.com/new")
+  assert.equal(await appendResources(id, [{ url: "https://example.com/stale" }], ifDigest), undefined)
+  assert.deepEqual((await findDrop(id)).resources, [existing, { url: "https://example.com/new" }])
+  const full = Array.from({ length: 8 }, (_, i) => ({ url: `https://example.com/${i}` }))
+  await saveResources({ id }, full)
+  await assert.rejects(paste("https://example.com/new", digest), /Couldn't add the pasted links/)
+  await assert.rejects(paste("https://example.com/another", digest), /at most 8/)
+  assert.equal((await findDrop(id)).blobKey, digest)
+  assert.deepEqual((await findDrop(id)).resources, full)
+})
+
+async function textThread() {
+  const { addThread } = await import("../../server/utils/comments.ts")
+  return addThread(await findDrop(id), {
     fields: {
       kind: "text",
       selector: "article > p:nth-of-type(2)",
@@ -198,6 +251,36 @@ test("live publication stores comment positions with each version, including the
     body: "Which stop?",
     author: { id: who.userId, name: "Owner" },
   })
+}
+
+test("an unchanged paste rolls back links if comment positions fail to save", async () => {
+  const thread = await textThread()
+  const frontmatter = "---\nresources:\n  - https://example.com/new\n---\n"
+  await state.blob.put(`${id}.md`, frontmatter + "\n# Source")
+  const { body, digest } = await drafts.document.load(room)
+  const paste = () =>
+    drafts.document.save(
+      room,
+      { body, fields: { frontmatter, [`anchor:${thread.id}`]: "article > p" } },
+      { ifDigest: digest, user: { id: who.userId }, editors: [{ id: who.userId }] },
+    )
+  const original = (await findDrop(id)).resources
+  sql.exec(
+    "CREATE TRIGGER fail_anchor BEFORE UPDATE ON vitehub_comment_threads BEGIN SELECT RAISE(ABORT, 'anchor failed'); END",
+  )
+  try {
+    await assert.rejects(paste(), /anchor failed/)
+    assert.deepEqual((await findDrop(id)).resources, original)
+  } finally {
+    sql.exec("DROP TRIGGER fail_anchor")
+  }
+  assert.equal((await paste()).digest, digest)
+  assert.deepEqual((await findDrop(id)).resources, [{ url: "https://example.com/new" }])
+})
+
+test("live publication stores comment positions with each version, including the last save on leave", async () => {
+  const { listComments, readerOf } = await import("../../server/utils/comments.ts")
+  const thread = await textThread()
   const publish = (ifDigest, body, selector, actor) =>
     drafts.document.save(
       room,
