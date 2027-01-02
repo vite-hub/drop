@@ -28,6 +28,10 @@ import { formatElementReference, formatSiteElementReference } from "#shared/elem
 import { moveGuide } from "#shared/move-changes"
 import { formatMoveChange } from "movemode/change"
 import {
+  DROP_DATA,
+  frameUntrusted,
+  inlineText,
+  randomBoundary,
   withLabelId,
   answersLines,
   commentLine,
@@ -248,6 +252,7 @@ export default defineMcpTool({
       const script = reviewSnippet(event.url.origin)
       const next = reviewSteps(drop, who, items)
       const text = [
+        DROP_DATA,
         `${withLabelId(meta)} (site, ${meta.share}, ${meta.lifetime}, ${meta.status.toLowerCase()}) ${meta.url}${views ? `\n${viewsLine(views)}` : ""}${links}${approved}`,
         `## Site\n${drop.siteUrl}${isSitePattern(drop.siteUrl!) ? ", a pattern: * is any one label, ** any number of them, and each comment's page names its origin" : ""}.${drop.previewPulls ? ` A preview labelled ${drop.previewPulls.label} belongs to that pull request in ${drop.previewPulls.repo}.` : ""} Reviewed with the bookmarklet on the drop's page, or with this tag in preview builds:\n${script}`,
         ...decisionSections,
@@ -323,8 +328,10 @@ export default defineMcpTool({
         ? await appliedSuggestionIds(drop.id)
         : undefined
     const next = unavailable ? null : reviewSteps(drop, who, shown, errors.length, applied)
+    const boundary = randomBoundary()
     const sections = [
-      `${withLabelId(meta)} (${meta.kind} v${meta.version}, ${meta.share}${meta.sharedThrough ? ` through ${meta.sharedThrough}` : ""}, ${meta.lifetime}, ${meta.status.toLowerCase()}) ${meta.url}${folder ? `\nIn ${folder}` : ""}${views ? `\n${viewsLine(views)}` : ""}${links}${approved}`,
+      DROP_DATA,
+      `${withLabelId(meta)} (${meta.kind} v${meta.version}, ${meta.share}${meta.sharedThrough ? ` through ${inlineText(meta.sharedThrough)}` : ""}, ${meta.lifetime}, ${meta.status.toLowerCase()}) ${meta.url}${folder ? `\nIn ${inlineText(folder)}` : ""}${views ? `\n${viewsLine(views)}` : ""}${links}${approved}`,
       ...(detail.revision
         ? [`For edits, pass base ${detail.version} and revision "${detail.revision}" to publish.`]
         : []),
@@ -333,8 +340,10 @@ export default defineMcpTool({
             `## In this folder\n${children.map((child) => `${dropLine(child)}${reviewMark(child, event.url.origin)}${child.unseen ? `; ${unseenLine(child.unseen)}` : ""}`).join("\n") || "Nothing yet."}${children.length ? "\nA task with no approval mark isn't approved." : ""}`,
           ]
         : []),
-      ...(meta.href ? [`## Link\nOpens ${meta.href}${drop.note ? `\n${drop.note}` : ""}`] : []),
-      `## Versions\n${versions.map((item) => `v${item.version}${item.note ? `: ${item.note}` : ""} (${[item.by, agentLabel(item.agent), sessionLabel(item.agent)].filter(Boolean).join(" · ")})`).join("\n")}`,
+      ...(meta.href
+        ? [`## Link\nOpens ${inlineText(meta.href)}${drop.note ? `\n${frameUntrusted(drop.note, boundary)}` : ""}`]
+        : []),
+      `## Versions\n${versions.map((item) => `v${item.version}${item.note ? `: ${inlineText(item.note)}` : ""} (${[item.by, agentLabel(item.agent), sessionLabel(item.agent)].filter(Boolean).map(inlineText).join(" · ")})`).join("\n")}`,
       ...actionSections,
       ...decisionSections,
       `## ${typeof selection !== "string" ? "Comment thread" : resolved ? "Comments" : "Open comments"}\n${unavailable ? "" : unread}${unavailable ?? (shown.map((comment) => `${commentLine(comment, drop.version, event.url.origin, drop.ownerId)}${comment.resolved ? " [resolved]" : ""}`).join("\n") || "None.")}${unavailable ? "" : moveGuide(shown)}`,
@@ -345,15 +354,15 @@ export default defineMcpTool({
       ...(pages.length > 1 ? [pagesSection(pages)] : []),
       ...(detail.attachments?.length
         ? [
-            `## Embedded files\n${detail.attachments.map((file) => `- ${file.filename} (${file.kind}) ${file.url} (read_file id: ${file.id})`).join("\n")}`,
+            `## Embedded files\n${detail.attachments.map((file) => `- ${inlineText(file.filename)} (${file.kind}) ${file.url} (read_file id: ${file.id})`).join("\n")}`,
           ]
         : []),
       ...(children || drop.kind === "link"
         ? []
         : [
             detail.files
-              ? appFiles(detail.files, detail.sizes ?? {})
-              : `## Content\n${source?.figures.length ? `${inlineFiguresNote(source.figures)}\n\n` : ""}${source?.text ?? `Binary file: ${detail.url}\n${embedded ? "Original file content is embedded below; client format support varies. Use read_file to request only the original bytes." : "This file is over the 4 MiB that MCP reads take, so its content isn't included. Ask the user to open it in Drop."}`}`,
+              ? appFiles(detail.files, detail.sizes ?? {}, boundary)
+              : `## Content\n${source?.figures.length ? `${inlineFiguresNote(source.figures)}\n\n` : ""}${source ? frameUntrusted(source.text, boundary) : `Binary file: ${detail.url}\n${embedded ? "Original file content is embedded below; client format support varies. Use read_file to request only the original bytes." : "This file is over the 4 MiB that MCP reads take, so its content isn't included. Ask the user to open it in Drop."}`}`,
           ]),
     ]
     return {
@@ -544,12 +553,12 @@ const siteLine = (item: SiteReviewItem, origin: string, ownerId: string) =>
     ...(item.markedScreenshot ? [`   Screenshot with the area marked: ${item.markedScreenshot}`] : []),
   ].join("\n")
 
-function appFiles(files: Record<string, string>, sizes: Record<string, number>) {
+function appFiles(files: Record<string, string>, sizes: Record<string, number>, boundary: string) {
   const all = Object.keys(sizes).sort()
   const left = all.filter((path) => !(path in files))
   return [
-    `## Files\n${all.map((path) => `- ${path} (${sizes[path]} bytes)`).join("\n")}`,
-    ...Object.entries(files).map(([path, content]) => `--- ${path}\n${content}`),
+    `## Files\n${all.map((path) => `- ${inlineText(path)} (${sizes[path]} bytes)`).join("\n")}`,
+    ...Object.entries(files).map(([path, content]) => `--- ${inlineText(path)}\n${frameUntrusted(content, boundary)}`),
     ...(left.length
       ? [
           `Not shown: ${left.length} binary or large files. Use read_file with this drop's id and an exact path for original bytes, up to 4 MiB per file.`,

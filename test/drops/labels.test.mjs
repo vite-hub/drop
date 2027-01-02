@@ -298,7 +298,7 @@ test("folders and links to outside get no label; a link to a drop shows its targ
 test("read_drop and list_drops show the ID before the title", async () => {
   const made = await idOf(publish, from("vitehub-drop", { label: { key: "VHUB" } }))
   const read = (await call(readDrop, { id: made.id })).content[0].text
-  assert.match(read, /^VHUB-1 Plan \(markdown v1/)
+  assert.match(read, /^VHUB-1 Plan \(markdown v1/m)
   assert.match((await call(listDrops, {})).content[0].text, /- VHUB-1 Plan \(markdown v1/)
   const detail = await dropDetail(await findDrop(made.id), who, "https://drop.example")
   assert.equal(detail.label.id, "VHUB-1")

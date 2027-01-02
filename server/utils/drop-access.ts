@@ -12,10 +12,12 @@ function decoded(segment: string) {
   }
 }
 
+const NON_SANDBOXED_BLOB = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.(?:md|markdown|pdf)$/i
+
 export async function checkDropAccess(event: H3Event) {
   if (event.url.pathname.startsWith("/f/")) {
     const key = decoded(event.url.pathname.slice(3))
-    if (event.url.searchParams.has("raw") || /\.(html?|shtml|xht(?:ml)?|svgz?)$/i.test(key))
+    if (event.url.searchParams.has("raw") || !NON_SANDBOXED_BLOB.test(key))
       event.res.headers.set("Content-Security-Policy", "sandbox")
     return
   }
