@@ -10,6 +10,7 @@ import { drizzle } from "drizzle-orm/sqlite-proxy"
 import { migrate } from "drizzle-orm/sqlite-proxy/migrator"
 import { migrations as dropMigrations } from "../../scripts/migrations.mjs"
 
+const { drops, inboxMessages } = await import("../../server/databases/default/index.ts")
 const require = createRequire(import.meta.resolve("vite-hub"))
 const { createDbCliContributor } = await import(pathToFileURL(require.resolve("@vite-hub/database/cli")))
 const root = fileURLToPath(new URL("../../", import.meta.url))
@@ -57,6 +58,20 @@ async function migrateD1(database) {
   } finally {
     globalThis.fetch = previousFetch
   }
+}
+
+function drizzleOn(database) {
+  const run = (query, params, rowMode) => {
+    const statement = database.prepare(query)
+    if (!statement.columns().length) return statement.run(...params)
+    statement.setReturnArrays(rowMode !== "object")
+    return statement.all(...params)
+  }
+  return drizzle({
+    get: async (query, params, rowMode) => run(query, params, rowMode)[0],
+    all: async (query, params, rowMode) => run(query, params, rowMode),
+    run: async (query, params) => run(query, params),
+  })
 }
 
 const ledger = (database) =>
@@ -236,17 +251,7 @@ test("a database Drizzle Kit 0.x migrated to any point upgrades its ledger and r
         adoptSqliteLedger(database)
         adoptSqliteLedger(database)
       }
-      const run = (query, params, rowMode) => {
-        const statement = database.prepare(query)
-        if (!statement.columns().length) return statement.run(...params)
-        statement.setReturnArrays(rowMode !== "object")
-        return statement.all(...params)
-      }
-      const db = drizzle({
-        get: async (query, params, rowMode) => run(query, params, rowMode)[0],
-        all: async (query, params, rowMode) => run(query, params, rowMode),
-        run: async (query, params) => run(query, params),
-      })
+      const db = drizzleOn(database)
       await migrate(db, async (statements) => database.exec(`BEGIN; ${statements.join(";\n")}; COMMIT;`), {
         migrationsFolder: fileURLToPath(directory),
       })
@@ -264,6 +269,12 @@ test("a database Drizzle Kit 0.x migrated to any point upgrades its ledger and r
     }
   }
 }, 20_000)
+
+// Columns that 0096 took out of the schema. They stay in the database until a later migration drops them.
+const unusedColumns = {
+  drops: ["agent_project", "public_until"],
+  inbox_messages: ["access_role", "access_state"],
+}
 
 test("Drizzle snapshot heads include all migrated columns of their registered tables", () => {
   const directory = new URL("../../server/databases/default/migrations/", import.meta.url)
@@ -283,7 +294,7 @@ test("Drizzle snapshot heads include all migrated columns of their registered ta
       const expected = ddl.filter((entity) => entity.entityType === "columns" && entity.table === table)
       assert.deepEqual(
         columns.map((column) => column.name),
-        [...new Set(expected.map((column) => column.name))].sort(),
+        [...new Set([...expected.map((column) => column.name), ...(unusedColumns[table] ?? [])])].sort(),
         table,
       )
     }
@@ -860,3 +871,68 @@ test("page buttons and folder projects start empty on existing drops, and a drop
     db.close()
   }
 })
+
+test.each(["still has", "no longer has"])(
+  "Drop reads and writes drops and messages on an upgraded database that %s the unused columns and tables",
+  async (state) => {
+    const all = dropMigrations()
+    const index = all.findIndex(({ name }) => name === "0096_unused_columns_out_of_schema.sql")
+    assert.notEqual(index, -1)
+    const database = new DatabaseSync(":memory:")
+    try {
+      database.exec("PRAGMA foreign_keys = ON")
+      for (const migration of all.slice(0, index)) database.exec(migration.sql)
+      database.exec(`
+        INSERT INTO user (id, name, email) VALUES ('ada', 'Ada', 'ada@example.com'), ('bob', 'Bob', 'bob@example.com');
+        INSERT INTO session (id, user_id, token, expires_at, created_at, updated_at) VALUES ('s', 'ada', 't', 9, 1, 1);
+        INSERT INTO drops (id, owner_id, kind, title, filename, actor_kind, actor_name, created_at, updated_at, public_until, agent_project)
+          VALUES ('doc', 'ada', 'markdown', 'Doc', 'doc.md', 'browser', 'Ada', 1, 1, 5, 'old');
+        INSERT INTO drop_versions (drop_id, version, kind, title, filename, actor_kind, actor_name, created_at)
+          VALUES ('doc', 1, 'markdown', 'Doc', 'doc.md', 'browser', 'Ada', 1);
+        INSERT INTO drop_pins (user_id, drop_id, at) VALUES ('bob', 'doc', 42);
+        INSERT INTO inbox_messages (id, conversation_id, sender_id, recipient_id, kind, access_role, access_state, subject, body, drop_id, created_at)
+          VALUES ('m', 'c', 'ada', 'bob', 'message', 'view', 'accepted', 'Doc', 'Hello', 'doc', 1);
+        INSERT INTO drop_agent_sessions (drop_id, owner_id, session) VALUES ('doc', 'ada', 'thread');
+        INSERT INTO push_keys VALUES (1, 'public', 'private');
+        INSERT INTO push_subscriptions VALUES ('https://push.example', 'ada', 's', 'p', 'a', 1);
+      `)
+      const unusedTables = ["drop_agent_sessions", "push_keys", "push_subscriptions"]
+      const rows = () => {
+        const tables = database
+          .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")
+          .all()
+        return Object.fromEntries(tables.map(({ name }) => [name, database.prepare(`SELECT * FROM "${name}"`).all()]))
+      }
+      const before = rows()
+      assert.ok(unusedTables.every((table) => before[table].length === 1))
+      database.exec(all[index].sql)
+      assert.deepEqual(rows(), before)
+
+      if (state === "no longer has") {
+        // What the later migration does. This version has to keep working while that one deploys.
+        for (const table of unusedTables) {
+          database.exec(`DROP TABLE ${table}`)
+          delete before[table]
+        }
+        for (const [table, columns] of Object.entries(unusedColumns))
+          for (const column of columns) {
+            database.exec(`ALTER TABLE ${table} DROP COLUMN ${column}`)
+            for (const row of before[table]) delete row[column]
+          }
+        assert.deepEqual(rows(), before)
+      }
+
+      const db = drizzleOn(database)
+      const [doc] = await db.select().from(drops)
+      assert.equal(doc.title, "Doc")
+      await db.insert(drops).values({ ...doc, id: "copy", blobKey: null })
+      const [message] = await db.select().from(inboxMessages)
+      assert.equal(message.body, "Hello")
+      await db.insert(inboxMessages).values({ ...message, id: "m2" })
+      assert.equal((await db.select().from(drops)).length, 2)
+      assert.deepEqual(database.prepare("PRAGMA foreign_key_check").all(), [])
+    } finally {
+      database.close()
+    }
+  },
+)

@@ -128,7 +128,6 @@ export function imageDrop(
         .replace(/[^a-z0-9]+/g, "-")
         .replace(/^-|-$/g, "") || "image",
     share: "private",
-    publicUntil: null,
     teamFolder: false,
     shareReview: null,
     quarantinedAt: null,
@@ -166,7 +165,6 @@ export function imageDrop(
     decisions: null,
     decisionsRevisedAt: null,
     pageActions: null,
-    agentProject: null,
   }
 }
 

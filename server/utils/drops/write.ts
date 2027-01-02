@@ -492,7 +492,6 @@ export async function createDocDrop(
         version: squash?.version ?? (previous?.version ?? 0) + 1,
         slug,
         share,
-        publicUntil: null,
         teamFolder: false,
         actorKind: who.actorKind,
         actorName: who.actorName,
@@ -526,7 +525,6 @@ export async function createDocDrop(
         decisions: decisions ?? null,
         decisionsRevisedAt: null,
         pageActions: input.actions ?? null,
-        agentProject: null,
       }
       const { taskFolderId } = input
       try {
@@ -942,7 +940,6 @@ export async function publishApp(
           shareReview,
           quarantinedAt: own?.quarantinedAt ?? null,
           share,
-          publicUntil: null,
           teamFolder: false,
           actorKind: who.actorKind,
           actorName: who.actorName,
@@ -974,7 +971,6 @@ export async function publishApp(
           decisions: input.decisions ?? null,
           decisionsRevisedAt: null,
           pageActions: null,
-          agentProject: null,
         }
         const fileRows = [
           ...[...kept, ...staged].map((file) => ({

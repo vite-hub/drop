@@ -130,7 +130,6 @@ export async function createFolder(
       version: 1,
       slug,
       share,
-      publicUntil: null,
       teamFolder: team,
       teamId,
       shareReview: isPublic(share) ? await shareReviewFor(ownerId, event) : null,
@@ -164,7 +163,6 @@ export async function createFolder(
       decisions: null,
       decisionsRevisedAt: null,
       pageActions: null,
-      agentProject: null,
     }
     await quota.commit([db.insert(drops).values(row), ...(parent ? [touchFolder(parent.id, now)] : [])])
     logDrop(event, row, { change: "create" })

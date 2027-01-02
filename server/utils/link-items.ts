@@ -98,7 +98,6 @@ export async function createUrlDrop(
       version: 1,
       slug: await uniqueSlug(folder?.id ?? null, (input.slug && slugify(input.slug)) || slugify(title)),
       share,
-      publicUntil: null,
       teamFolder: false,
       shareReview: isPublic(share) ? await shareReviewFor(ownerId, event) : null,
       quarantinedAt: null,
@@ -132,7 +131,6 @@ export async function createUrlDrop(
       decisions: input.decisions ?? null,
       decisionsRevisedAt: null,
       pageActions: null,
-      agentProject: null,
     }
     await quota.commit([db.insert(drops).values(row), ...(folder ? [touchFolder(folder.id, now)] : [])])
     if (!row.role) await notifyQueues(event, row.parentId)
