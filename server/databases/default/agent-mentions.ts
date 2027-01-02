@@ -22,6 +22,14 @@ export const agentTargets = sqliteTable(
   ],
 )
 
+export const agentListeners = sqliteTable("agent_listeners", {
+  key: text("key").primaryKey(),
+  userId: text("user_id")
+    .notNull()
+    .references(() => user.id, { onDelete: "cascade" }),
+  clientId: text("client_id").notNull(),
+})
+
 export const agentListening = sqliteTable("agent_listening", {
   keyHash: text("key_hash").primaryKey(),
   userId: text("user_id")

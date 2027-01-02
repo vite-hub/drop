@@ -20,7 +20,7 @@ export const ada = person("ada", "admin", { teams: { acme: "owner" } })
 export const boss = person("boss", "admin")
 export const mate = person("mate", "member", { teams: { acme: "member" } })
 export const guest = null
-export const agent = { ...ada, actorKind: "agent", actorName: "Claude Code" }
+export const agent = { ...ada, actorKind: "agent", actorName: "Claude Code", clientId: "claude" }
 
 /** A fresh database with the people above and `doc`, an HTML drop of ada's that anyone with its link can edit. */
 export function seed() {
@@ -32,6 +32,11 @@ export function seed() {
   sql.exec(`INSERT INTO organization (id, name, slug) VALUES ('acme', 'Acme', 'acme');
     INSERT INTO member (id, organization_id, user_id, role)
       VALUES ('m1', 'acme', 'ada', 'owner'), ('m2', 'acme', 'mate', 'member')`)
+  sql.exec("INSERT OR IGNORE INTO oauth_client (id, client_id, redirect_uris) VALUES ('claude', 'claude', '[]')")
+  for (const { userId } of [ada, mate])
+    sql
+      .prepare("INSERT INTO oauth_consent (id, client_id, user_id, scopes) VALUES (?, 'claude', ?, '[]')")
+      .run(`consent-${userId}`, userId)
   insertDrop("doc", { owner_id: "ada", publisher_id: "ada", kind: "html", filename: "doc.html", share: "public_edit" })
 }
 

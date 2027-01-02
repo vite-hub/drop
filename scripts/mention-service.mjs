@@ -215,7 +215,7 @@ export function mentionService({ env, sessions, platform = process.platform, uid
   }
 
   return {
-    reconcile: ({ choice, verify } = {}) =>
+    reconcile: ({ choice, start } = {}) =>
       withLock(`${copy}.lock`, async () => {
         const saved = readJson(settings)
         const off = choice ? choice === "off" : Boolean(saved?.off)
@@ -227,10 +227,7 @@ export function mentionService({ env, sessions, platform = process.platform, uid
           else if (last) rmSync(settings, { force: true })
           return { state: off ? "off" : "idle", removed }
         }
-        if (verify) {
-          await verify()
-          await install()
-        }
+        if (start) await install()
         return { state: "on" }
       }),
   }

@@ -12,17 +12,16 @@ import type { H3Event } from "vite-hub/server"
 import { AgentKey } from "../mcp/mentions"
 import { startListening } from "./agent-states"
 import { mentionPage, wakingEvents } from "./agent-deliveries"
-import { sessionHash } from "./agent-mentions"
-import { requireIdentity } from "./identity"
-import { MAX_EVENTS, MENTIONED, occurrence, openMentionStream } from "./mention-stream"
+import { MAX_EVENTS, MENTIONED, occurrence, openMentionStream, type Refusal, type Subscriber } from "./mention-stream"
 
 const POLL_MS = 10_000
 const HEARTBEAT = { min: 5000, usual: 30_000, max: 45_000 }
 const SUBSCRIPTION = "io.modelcontextprotocol/subscriptionId"
 
-const Arguments = v.strictObject({ key: AgentKey })
+const Arguments = v.strictObject({ key: AgentKey, backlog: v.optional(v.boolean()) })
 const Payload = v.object({
   delivery: v.pipe(v.string(), v.description("Delivery id. Claim it with the agent_mentions tool before work.")),
+  claimed: v.optional(v.pipe(v.boolean(), v.description("The session has already claimed it."))),
 })
 const count = (min: number) => v.nullish(v.pipe(v.number(), v.safeInteger(), v.minValue(min)))
 const Subscription = v.object({
@@ -33,7 +32,9 @@ const Subscription = v.object({
   heartbeatMs: count(0),
 })
 
-async function subscriptionOf(input: unknown, event: H3Event) {
+type Subscribe = (event: H3Event, key: string) => Promise<Subscriber | Refusal>
+
+async function subscriptionOf(input: unknown, event: H3Event, subscribe: Subscribe) {
   const params = parseParams(input)
   const name = requireParamString(params, "name")
   if (!event.req.headers.has("mcp-name")) throw new McpJsonRpcError(-32020, "Missing Mcp-Name header", { status: 400 })
@@ -41,12 +42,11 @@ async function subscriptionOf(input: unknown, event: H3Event) {
   const parsed = v.safeParse(Subscription, params)
   if (!parsed.success) throw invalidParamsError(v.summarize(parsed.issues))
   const { arguments: args, cursor, maxAgeMs, maxEvents, heartbeatMs } = parsed.output
-  const who = await requireIdentity(event)
-  if (who.actorKind !== "agent")
-    throw new McpJsonRpcError(-32024, "Use a connected agent to receive mentions.", { status: 403 })
+  const subscriber = await subscribe(event, args.key)
+  if ("refused" in subscriber) throw new McpJsonRpcError(-32024, subscriber.refused, { status: 403 })
   return {
-    who,
-    keyHash: await sessionHash(who, args.key),
+    subscriber,
+    backlog: args.backlog,
     cursor: cursor ?? undefined,
     since: maxAgeMs == null ? 0 : Date.now() - maxAgeMs,
     limit: Math.min(maxEvents ?? MAX_EVENTS, MAX_EVENTS),
@@ -73,7 +73,7 @@ function sse(messages: AsyncIterator<unknown>, cancel: () => void) {
   })
 }
 
-export function mcpEvents(): ExtensionPlugin {
+export function mcpEvents(subscribe: Subscribe): ExtensionPlugin {
   return {
     id: "io.modelcontextprotocol/events",
     settings: () => ({}),
@@ -93,10 +93,11 @@ export function mcpEvents(): ExtensionPlugin {
         })),
       "events/poll": (req, event) =>
         mcpMethod(ctx, req, event, async () => {
-          const { who, keyHash, cursor, since, limit } = await subscriptionOf(req.params, event)
+          const { subscriber, backlog, cursor, since, limit } = await subscriptionOf(req.params, event, subscribe)
+          const { who, keyHash } = subscriber
           const page = await mentionPage(who.userId, keyHash, { cursor, limit })
           const { events, truncated } = await wakingEvents(event, who, keyHash, page.rows, since)
-          await startListening(event, who.userId, keyHash)
+          if (!backlog) await startListening(event, who.userId, keyHash)
           return {
             events: events.map(occurrence),
             cursor: String(page.cursor),
@@ -107,8 +108,8 @@ export function mcpEvents(): ExtensionPlugin {
         }),
       "events/stream": async (req, event) => {
         const open = await mcpMethod(ctx, req, event, async () => {
-          const { who, keyHash, ...options } = await subscriptionOf(req.params, event)
-          return openMentionStream(event, who, keyHash, options)
+          const { subscriber, ...options } = await subscriptionOf(req.params, event, subscribe)
+          return openMentionStream(event, subscriber, options)
         })
         const _meta = { [SUBSCRIPTION]: req.id }
         const tag = ({ method, params }: { method: string; params: object }) =>

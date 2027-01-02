@@ -100,5 +100,6 @@
   "20261230223150_chat_replies": "0095_chat_replies.sql",
   "20261230223151_agent_listening": "0096_agent_listening.sql",
   "20270102003500_follows_title": "0097_follows_title.sql",
-  "20270102081424_unused_columns_out_of_schema": "0098_unused_columns_out_of_schema.sql"
+  "20270102081424_unused_columns_out_of_schema": "0098_unused_columns_out_of_schema.sql",
+  "20270102093000_agent_listeners": "0099_agent_listeners.sql"
 }
