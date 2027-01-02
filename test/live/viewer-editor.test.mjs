@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { useTimeoutFn } from "@vueuse/core"
 import { afterEach, test, vi } from "vite-plus/test"
-import { computed, effectScope, nextTick, onScopeDispose, readonly, ref, shallowRef, watch } from "vue"
+import { computed, effectScope, nextTick, onScopeDispose, readonly, ref, shallowRef, watch, watchEffect } from "vue"
 import { useLiveEditor } from "../../app/composables/useLiveEditor.ts"
 import { keys } from "../../app/utils/keys.ts"
 
@@ -29,7 +29,14 @@ function setup() {
     edited: ref(false),
     unsaved: ref(false),
     uploading: ref(false),
-    realtime: { status: ref("connected"), provider: shallowRef({ disconnect }), readOnlyReason, save, saveStatus },
+    realtime: {
+      fields: shallowRef(),
+      status: ref("connected"),
+      provider: shallowRef({ disconnect }),
+      readOnlyReason,
+      save,
+      saveStatus,
+    },
   }
   useLiveRoom.mockReturnValue(room)
   const refresh = vi.fn(async () => {})
@@ -44,6 +51,7 @@ function setup() {
     ref,
     shallowRef,
     watch,
+    watchEffect,
     useTimeoutFn,
     useConfirm: () => vi.fn(),
     useNotify: () => notify,
@@ -241,4 +249,23 @@ test("a delayed access check cannot disconnect an editor that has already rejoin
   } finally {
     vi.useRealTimers()
   }
+})
+
+test("a failed paste can save the body and anchors without the pasted properties", async () => {
+  const { live, room, saveStatus, save } = setup()
+  await live.open()
+  const fields = new Map([["anchor:one", "position"]])
+  fields.observe = vi.fn()
+  fields.unobserve = vi.fn()
+  room.realtime.fields.value = fields
+  await nextTick()
+  fields.set("frontmatter", "---\nresources: [invalid]\n---")
+  fields.observe.mock.calls[0][0]()
+  saveStatus.value = { error: "Invalid link" }
+  const doc = room.editor.value.state.doc
+  assert.equal(live.hasPastedProperties.value, true)
+  assert.equal(await live.saveWithoutPastedProperties(), true)
+  assert.equal(save.mock.calls.length, 1)
+  assert.deepEqual([...fields], [["anchor:one", "position"]])
+  assert.equal(room.editor.value.state.doc, doc)
 })

@@ -6,7 +6,7 @@ import { FRONTMATTER_FIELD } from "#shared/live-editor"
 import { identify, identityOf } from "../utils/identity"
 import { deleteDrafts, readDraft } from "../utils/live-drafts"
 import { liveRoom } from "../utils/drops/revision"
-import { addedResources, appendResources, frontmatterResources } from "../utils/resources"
+import { appendResources, frontmatterResources } from "../utils/resources"
 import { requestLog } from "../utils/logs"
 
 async function currentDrop(documentId: string, event?: H3Event) {
@@ -51,25 +51,24 @@ export default defineRealtime({
       const stored = pasted === undefined ? {} : { stored: { body, fields: kept } }
       const content = joinFrontmatter(frontmatter, body)
       const links = typeof pasted === "string" ? frontmatterResources(frontmatter) : []
-      if (links.length) addedResources(drop, links)
       if (content === source) {
+        if (links.length && !(await appendResources(drop.id, links)))
+          throw new Error("Couldn't add the pasted links. Retry or save without pasted properties.")
         if (fields && Object.keys(fields).length) {
           const { commentAnchorWrites } = await import("../utils/drops/comment-anchors")
           const { db } = await import("vite-hub/database")
           const [first, ...rest] = commentAnchorWrites(drop.id, drop.version, ifDigest, fields)
           if (first) await db.batch([first, ...rest])
         }
-        if (links.length) await appendResources(drop.id, links)
         return { digest: ifDigest, ...stored }
       }
       const next = await createDocDrop(who, {
         supersedes: drop.id,
         base: drop.version,
-        live: { documentId, digest: ifDigest, editorCount: editors.length, fields },
+        live: { documentId, digest: ifDigest, editorCount: editors.length, fields, links },
         filename: drop.filename,
         bytes: new TextEncoder().encode(content),
       })
-      if (links.length) await appendResources(next.id, links)
       if (!drop.publishToken) await deleteDrafts([drop])
       return { digest: next.blobKey!, ...stored }
     },

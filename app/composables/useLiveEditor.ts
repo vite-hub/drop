@@ -1,3 +1,4 @@
+import { FRONTMATTER_FIELD } from "#shared/live-editor"
 import type { EditorAnchors } from "~/composables/useEditorComments"
 import * as v from "valibot"
 import { draftOf, draftPath } from "#shared/draft-paths"
@@ -26,6 +27,23 @@ export function useLiveEditor(
   const uploading = computed(() => room.value?.uploading.value ?? false)
   const editing = computed(() => Boolean(documentId.value))
   const saveError = computed(() => realtime.value?.saveStatus.value?.error)
+  const hasPastedProperties = ref(false)
+  watchEffect((onCleanup) => {
+    const fields = realtime.value?.fields.value
+    const update = () => {
+      hasPastedProperties.value = typeof fields?.get(FRONTMATTER_FIELD) === "string"
+    }
+    update()
+    fields?.observe(update)
+    onCleanup(() => fields?.unobserve(update))
+  })
+
+  function saveWithoutPastedProperties() {
+    if (!writable.value || saving.value || !saveError.value || !hasPastedProperties.value) return
+    realtime.value?.fields.value?.delete(FRONTMATTER_FIELD)
+    return save()
+  }
+
   const refused = ref<number>()
   const atRisk = computed(
     () =>
@@ -271,6 +289,8 @@ export function useLiveEditor(
     opening,
     saving,
     saveError,
+    hasPastedProperties,
+    saveWithoutPastedProperties,
     atRisk,
     status: computed(() => realtime.value?.status.value ?? "disconnected"),
     synced: computed(() => realtime.value?.synced.value ?? false),
