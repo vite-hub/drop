@@ -251,7 +251,6 @@ const threads = computed<ChatThread[]>((before) => {
       thread.replies || startedThreads.value.has(thread.id) ? [[thread.id, thread]] : [],
     ),
   )
-  // Keep the composer mounted between an outbox removal and the refresh with its server ID.
   const kept = (before ?? []).flatMap(
     (thread) => listed.get(thread.id) ?? (startedThreads.value.get(thread.id) ? thread : []),
   )
