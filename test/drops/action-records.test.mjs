@@ -225,6 +225,7 @@ test("repeating a board item update leaves one edit in history", async () => {
 
 test("a lost save response never queues an archived board for deletion", async () => {
   board()
+  const previous = row("board").blob_key
   const batch = state.db.batch.bind(state.db)
   const spy = vi.spyOn(state.db, "batch").mockImplementationOnce(async (queries) => {
     await batch(queries)
@@ -238,7 +239,13 @@ test("a lost save response never queues an archived board for deletion", async (
   try {
     assert.equal(await draw(), false)
     assert.equal(row("board").blob_key, "next")
-    assert.deepEqual(sql.prepare("SELECT blob_key FROM blob_cleanup").all(), [])
+    assert.deepEqual(
+      sql
+        .prepare("SELECT blob_key FROM blob_cleanup")
+        .all()
+        .map((row) => row.blob_key),
+      [previous],
+    )
   } finally {
     spy.mockRestore()
   }
@@ -281,4 +288,16 @@ test("a lost response after commit still indexes the board and queues its predec
   } finally {
     spy.mockRestore()
   }
+})
+
+test("replaying saved elements repairs stale search text without another board write", async () => {
+  board()
+  const change = { who, elements: [{ ...box, type: "text", text: "Hello" }] }
+  await writeBoard(await findDrop("board"), change)
+  const before = row("board")
+  sql.exec("UPDATE drop_texts SET text = 'old' WHERE drop_id = 'board'")
+  await writeBoard(await findDrop("board"), change)
+  assert.equal(sql.prepare("SELECT text FROM drop_texts WHERE drop_id = 'board'").get().text, "Hello")
+  assert.deepEqual(row("board"), before)
+  assert.deepEqual(lines(), ["board"])
 })

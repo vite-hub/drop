@@ -21,15 +21,7 @@ import type { AgentMetadata } from "#shared/agent"
 import { base64, fromBase64 } from "#shared/utils/bytes"
 import { blobCleanup, drops, dropTexts, dropVersions } from "../databases/default/index"
 import { reviseDecisions } from "./decisions"
-import {
-  deleteBlobKeys,
-  type DropRow,
-  escapesFolder,
-  MAX_FILE_BYTES,
-  queueBlobCleanup,
-  readText,
-  storageFailure,
-} from "./drops"
+import { deleteBlobKeys, type DropRow, escapesFolder, MAX_FILE_BYTES, readText, storageFailure } from "./drops"
 import type { Identity } from "./identity"
 import { insertCurrentText, searchableText } from "./search"
 
@@ -42,6 +34,21 @@ export async function readBoard(drop: DropRow): Promise<Board> {
     if (HTTPError.isError(error)) throw error
     throw new HTTPError({ status: 500, statusText: "This board's file can't be read.", cause: error })
   }
+}
+
+function indexBoard(drop: DropRow, key: string, board: Board) {
+  const searchText = searchableText(drop.kind, board)
+  return afterSave(
+    db.batch([
+      insertCurrentText(drop.id, key, searchText).onConflictDoUpdate({
+        target: dropTexts.dropId,
+        set: { text: searchText },
+        setWhere: sql`${dropTexts.text} is not ${searchText}`,
+      }),
+    ]),
+    "board-saved",
+    drop.id,
+  )
 }
 
 const SAVE_ATTEMPTS = 6
@@ -82,6 +89,7 @@ export async function writeBoard(
         .from(drops)
         .where(and(eq(drops.id, drop.id), eq(drops.blobKey, stored!)))
       if (!current) continue
+      await indexBoard(drop, stored!, board)
       return { board, changed, updatedAt: current.updatedAt }
     }
     const text = serializeBoard(board)
@@ -103,11 +111,16 @@ export async function writeBoard(
       })
       .where(and(eq(drops.id, drop.id), untouched))
       .returning({ id: drops.id })
+    const cleanup = db
+      .insert(blobCleanup)
+      .select(sql`select ${crypto.randomUUID()}, ${stored}, ${now + 60_000}
+        from ${drops} where ${drops.id} = ${drop.id} and ${untouched}`)
+      .onConflictDoNothing()
     let saved
     try {
       saved = change.who
-        ? (await db.batch([actionRow(drop, change.who, "board", agent, now, untouched), update]))[1]
-        : await update
+        ? (await db.batch([actionRow(drop, change.who, "board", agent, now, untouched), cleanup, update]))[2]
+        : (await db.batch([cleanup, update]))[1]
     } catch (saveError) {
       await afterSave(
         db
@@ -131,18 +144,7 @@ export async function writeBoard(
       await deleteBlobKeys([key])
       continue
     }
-    await queueBlobCleanup([stored!], now + 60_000)
-    const searchText = searchableText(drop.kind, board)
-    await afterSave(
-      db.batch([
-        insertCurrentText(drop.id, key, searchText).onConflictDoUpdate({
-          target: dropTexts.dropId,
-          set: { text: searchText },
-        }),
-      ]),
-      "board-saved",
-      drop.id,
-    )
+    await indexBoard(drop, key, board)
     return { board, changed, updatedAt: now }
   }
   throw new HTTPError({ status: 409, statusText: "Other people are saving this board. Try again." })
