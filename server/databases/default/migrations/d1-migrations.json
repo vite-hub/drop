@@ -98,5 +98,8 @@
   "20261225211000_root_team_folders": "0093_root_team_folders.sql",
   "20261226065055_site_url": "0094_site_url.sql",
   "20261230223150_chat_replies": "0095_chat_replies.sql",
-  "20270102084040_sent_done": "0096_sent_done.sql"
+  "20261230223151_agent_listening": "0096_agent_listening.sql",
+  "20270102003500_follows_title": "0097_follows_title.sql",
+  "20270102081424_unused_columns_out_of_schema": "0098_unused_columns_out_of_schema.sql",
+  "20270102084040_sent_done": "0099_sent_done.sql"
 }

@@ -7,6 +7,7 @@ import { agentMetadata, WriterAgentInput } from "#shared/agent"
 import { AgentKey } from "../mentions"
 import { acknowledgeDelivery, pendingMentions, publicDelivery, takeDelivery } from "../../utils/agent-deliveries"
 import { connectSession, registerWriter, sessionHash } from "../../utils/agent-mentions"
+import { notifyInbox } from "../../utils/inbox-notices"
 import { requireIdentity } from "../../utils/identity"
 import { findDropByRef, permissions, privateNote } from "../../utils/drops"
 
@@ -37,7 +38,8 @@ export default defineMcpTool({
         throw new HTTPError({ status: 404, message: "No drop you can comment on." })
       dropId = drop.id
       if (action === "list") await registerWriter(who, drop.id, key, agentMetadata(agent)?.harness)
-      if (action === "connect") await connectSession(who, drop, hash, agentMetadata(agent)?.harness)
+      if (action === "connect" && (await connectSession(who, drop, hash, agentMetadata(agent)?.harness)))
+        await notifyInbox([who.userId], event)
     }
     const { agents, pending } = await pendingMentions(event, who, dropId, hash)
     const item = pending.find((one) => one.id === delivery)
@@ -47,6 +49,7 @@ export default defineMcpTool({
         : action === "claim"
           ? await takeDelivery(item)
           : await acknowledgeDelivery(agents, delivery, receipt)
+    if (action === "claim" || action === "ack") await notifyInbox([who.userId], event)
     return { content: [{ type: "text" as const, text: JSON.stringify(result) }], structuredContent: result }
   },
 })

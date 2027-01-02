@@ -3,7 +3,7 @@
   "dialect": "sqlite",
   "id": "774315cf-614a-430e-b0be-944209677a71",
   "prevIds": [
-    "068a86ff-b407-4e7d-be0a-ec6b20bb0786"
+    "cdf6e83f-5442-4964-af76-166526c5e27c"
   ],
   "ddl": [
     {
@@ -24,6 +24,10 @@
     },
     {
       "name": "agent_events",
+      "entityType": "tables"
+    },
+    {
+      "name": "agent_listening",
       "entityType": "tables"
     },
     {
@@ -76,10 +80,6 @@
     },
     {
       "name": "drop_actions",
-      "entityType": "tables"
-    },
-    {
-      "name": "drop_agent_sessions",
       "entityType": "tables"
     },
     {
@@ -212,14 +212,6 @@
     },
     {
       "name": "oauth_resource",
-      "entityType": "tables"
-    },
-    {
-      "name": "push_keys",
-      "entityType": "tables"
-    },
-    {
-      "name": "push_subscriptions",
       "entityType": "tables"
     },
     {
@@ -733,6 +725,36 @@
     {
       "table": "agent_events",
       "name": "at",
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "agent_listening",
+      "name": "key_hash",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "agent_listening",
+      "name": "user_id",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "agent_listening",
+      "name": "until",
       "type": "integer",
       "notNull": true,
       "autoincrement": false,
@@ -1365,76 +1387,6 @@
       "name": "at",
       "type": "integer",
       "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "drop_agent_sessions",
-      "name": "drop_id",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "drop_agent_sessions",
-      "name": "owner_id",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "drop_agent_sessions",
-      "name": "session",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "drop_agent_sessions",
-      "name": "harness",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "drop_agent_sessions",
-      "name": "last_published_at",
-      "type": "integer",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "drop_agent_sessions",
-      "name": "picked_by",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "drop_agent_sessions",
-      "name": "picked_at",
-      "type": "integer",
-      "notNull": false,
       "autoincrement": false,
       "default": null,
       "generated": null,
@@ -2512,21 +2464,21 @@
     },
     {
       "table": "drops",
-      "name": "share",
-      "type": "text",
+      "name": "follows_title",
+      "type": "integer",
       "notNull": true,
       "autoincrement": false,
-      "default": "'private'",
+      "default": "false",
       "generated": null,
       "entityType": "columns"
     },
     {
       "table": "drops",
-      "name": "public_until",
-      "type": "integer",
-      "notNull": false,
+      "name": "share",
+      "type": "text",
+      "notNull": true,
       "autoincrement": false,
-      "default": null,
+      "default": "'private'",
       "generated": null,
       "entityType": "columns"
     },
@@ -2901,16 +2853,6 @@
       "entityType": "columns"
     },
     {
-      "table": "drops",
-      "name": "agent_project",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
       "table": "inbox_deliveries",
       "name": "user_id",
       "type": "text",
@@ -3095,26 +3037,6 @@
       "name": "kind",
       "type": "text",
       "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "inbox_messages",
-      "name": "access_role",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "inbox_messages",
-      "name": "access_state",
-      "type": "text",
-      "notNull": false,
       "autoincrement": false,
       "default": null,
       "generated": null,
@@ -4565,96 +4487,6 @@
       "name": "metadata",
       "type": "text",
       "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "push_keys",
-      "name": "id",
-      "type": "integer",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "push_keys",
-      "name": "public_key",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "push_keys",
-      "name": "private_key",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "push_subscriptions",
-      "name": "endpoint",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "push_subscriptions",
-      "name": "user_id",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "push_subscriptions",
-      "name": "session_id",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "push_subscriptions",
-      "name": "p256dh",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "push_subscriptions",
-      "name": "auth",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "push_subscriptions",
-      "name": "created_at",
-      "type": "integer",
-      "notNull": true,
       "autoincrement": false,
       "default": null,
       "generated": null,
@@ -7777,20 +7609,6 @@
       "entityType": "indexes"
     },
     {
-      "table": "push_subscriptions",
-      "name": "push_subscriptions_user_idx",
-      "columns": [
-        {
-          "value": "user_id",
-          "isExpression": false
-        }
-      ],
-      "isUnique": false,
-      "where": null,
-      "origin": "manual",
-      "entityType": "indexes"
-    },
-    {
       "table": "organization",
       "name": "organization_slug_idx",
       "columns": [
@@ -8295,6 +8113,21 @@
       "entityType": "fks"
     },
     {
+      "table": "agent_listening",
+      "name": "fk_agent_listening_user_id_user_id_fk",
+      "columns": [
+        "user_id"
+      ],
+      "tableTo": "user",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "CASCADE",
+      "nameExplicit": false,
+      "entityType": "fks"
+    },
+    {
       "table": "agent_publications",
       "name": "fk_agent_publications_drop_id_drops_id_fk",
       "columns": [
@@ -8479,36 +8312,6 @@
       "name": "fk_drop_actions_user_id_user_id_fk",
       "columns": [
         "user_id"
-      ],
-      "tableTo": "user",
-      "columnsTo": [
-        "id"
-      ],
-      "onUpdate": "NO ACTION",
-      "onDelete": "CASCADE",
-      "nameExplicit": false,
-      "entityType": "fks"
-    },
-    {
-      "table": "drop_agent_sessions",
-      "name": "fk_drop_agent_sessions_drop_id_drops_id_fk",
-      "columns": [
-        "drop_id"
-      ],
-      "tableTo": "drops",
-      "columnsTo": [
-        "id"
-      ],
-      "onUpdate": "NO ACTION",
-      "onDelete": "CASCADE",
-      "nameExplicit": false,
-      "entityType": "fks"
-    },
-    {
-      "table": "drop_agent_sessions",
-      "name": "fk_drop_agent_sessions_owner_id_user_id_fk",
-      "columns": [
-        "owner_id"
       ],
       "tableTo": "user",
       "columnsTo": [
@@ -9105,36 +8908,6 @@
       "entityType": "fks"
     },
     {
-      "table": "push_subscriptions",
-      "name": "fk_push_subscriptions_user_id_user_id_fk",
-      "columns": [
-        "user_id"
-      ],
-      "tableTo": "user",
-      "columnsTo": [
-        "id"
-      ],
-      "onUpdate": "NO ACTION",
-      "onDelete": "CASCADE",
-      "nameExplicit": false,
-      "entityType": "fks"
-    },
-    {
-      "table": "push_subscriptions",
-      "name": "fk_push_subscriptions_session_id_session_id_fk",
-      "columns": [
-        "session_id"
-      ],
-      "tableTo": "session",
-      "columnsTo": [
-        "id"
-      ],
-      "onUpdate": "NO ACTION",
-      "onDelete": "CASCADE",
-      "nameExplicit": false,
-      "entityType": "fks"
-    },
-    {
       "table": "review_submissions",
       "name": "review_submissions_thread_id_vitehub_comment_threads_id_fk",
       "columns": [
@@ -9245,16 +9018,6 @@
       "columns": [
         "drop_id",
         "version"
-      ],
-      "nameExplicit": false,
-      "entityType": "pks"
-    },
-    {
-      "table": "drop_agent_sessions",
-      "name": "drop_agent_sessions_pk",
-      "columns": [
-        "drop_id",
-        "session"
       ],
       "nameExplicit": false,
       "entityType": "pks"
@@ -9478,6 +9241,15 @@
       "name": "agent_events_pk",
       "columns": [
         "seq"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "table": "agent_listening",
+      "name": "agent_listening_pk",
+      "columns": [
+        "key_hash"
       ],
       "nameExplicit": false,
       "entityType": "pks"
@@ -9739,24 +9511,6 @@
       "name": "oauth_resource_pk",
       "columns": [
         "id"
-      ],
-      "nameExplicit": false,
-      "entityType": "pks"
-    },
-    {
-      "table": "push_keys",
-      "name": "push_keys_pk",
-      "columns": [
-        "id"
-      ],
-      "nameExplicit": false,
-      "entityType": "pks"
-    },
-    {
-      "table": "push_subscriptions",
-      "name": "push_subscriptions_pk",
-      "columns": [
-        "endpoint"
       ],
       "nameExplicit": false,
       "entityType": "pks"

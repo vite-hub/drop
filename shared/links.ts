@@ -19,6 +19,8 @@ export function slugify(text: string) {
   return (cut.includes("-") ? cut.slice(0, cut.lastIndexOf("-")) : cut.slice(0, MAX_SLUG)).replace(/-+$/, "")
 }
 
+export const isUntitled = (title: string) => /^Untitled (doc|board)$/.test(title)
+
 export const DROP_PAGE_PARAMS = [
   "v",
   "comment",
