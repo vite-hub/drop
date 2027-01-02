@@ -568,7 +568,7 @@ export function boardChanges(board: Board, edit: BoardEdit, author: string) {
     const now = current(item.id)!
     if (!isFrame(item) && item.type !== "text" && item.type !== "arrow") {
       const bound = item.boundElements?.find((b) => b.type === "text")?.id
-      if (words) {
+      if (words || (bound && changeTo.text === "")) {
         const fresh = labelFor(now, words, boxOf(now))
         const old = bound ? current(bound) : undefined
         const { width, height, text, originalText } = fresh

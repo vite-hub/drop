@@ -76,6 +76,14 @@ export async function writeBoard(
       change.who?.actorName,
       "indexRepairs" in change ? change.indexRepairs : undefined,
     )
+    if (!changed) {
+      const [current] = await db
+        .select({ updatedAt: drops.updatedAt })
+        .from(drops)
+        .where(and(eq(drops.id, drop.id), eq(drops.blobKey, stored!)))
+      if (!current) continue
+      return { board, changed, updatedAt: current.updatedAt }
+    }
     const text = serializeBoard(board)
     const bytes = new TextEncoder().encode(text)
     if (bytes.byteLength > MAX_FILE_BYTES)
@@ -91,16 +99,15 @@ export async function writeBoard(
         blobKey: key,
         size: bytes.byteLength,
         updatedAt: now,
-        ...(changed ? { decisionsRevisedAt: reviseDecisions(now) } : {}),
+        decisionsRevisedAt: reviseDecisions(now),
       })
       .where(and(eq(drops.id, drop.id), untouched))
       .returning({ id: drops.id })
     let saved
     try {
-      saved =
-        changed && change.who
-          ? (await db.batch([actionRow(drop, change.who, "board", agent, now, untouched), update]))[1]
-          : await update
+      saved = change.who
+        ? (await db.batch([actionRow(drop, change.who, "board", agent, now, untouched), update]))[1]
+        : await update
     } catch (saveError) {
       // The response can fail after commit. Check ownership on the writer
       // before scheduling deletion, so a lost response never deletes the live board.

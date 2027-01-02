@@ -212,9 +212,15 @@ test("repeating a board item update leaves one edit in history", async () => {
   await draw()
   const edit = { update: [{ id: "a", x: 42, text: "Hello" }] }
   await writeBoard(await findDrop("board"), { who, edit })
+  const before = row("board")
   const retry = await writeBoard(await findDrop("board"), { who, edit })
   assert.equal(retry.changed, 0)
-  assert.deepEqual(lines(), ["board", "board"])
+  assert.deepEqual(row("board"), before)
+  const clear = { update: [{ id: "a", text: "" }] }
+  const cleared = await writeBoard(await findDrop("board"), { who, edit: clear })
+  assert.equal(cleared.board.elements.find((element) => element.containerId === "a").text, "")
+  assert.equal((await writeBoard(await findDrop("board"), { who, edit: clear })).changed, 0)
+  assert.deepEqual(lines(), ["board", "board", "board"])
 })
 
 test("a lost save response never queues an archived board for deletion", async () => {
@@ -236,4 +242,13 @@ test("a lost save response never queues an archived board for deletion", async (
   } finally {
     spy.mockRestore()
   }
+})
+
+test("a stale restore reports a conflict when the drop was trashed again", async () => {
+  insertDrop("doc", { trashed_at: 5 })
+  const before = await findDrop("doc")
+  sql.exec("UPDATE drops SET trashed_at = 10 WHERE id = 'doc'")
+  await assert.rejects(applyChange(before, who, { trashed: false }), { status: 409 })
+  assert.equal(row().trashed_at, 10)
+  assert.deepEqual(lines(), [])
 })

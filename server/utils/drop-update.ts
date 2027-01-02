@@ -190,7 +190,12 @@ export async function updateDrop(
     body.trashed === true
       ? { trashedAt: drop.trashedAt ?? now, trashReason: drop.trashReason ?? ("deleted" as const), expired: true }
       : {}
-  if (
+  if (restoring) {
+    const restored = await findDrop(drop.id, event)
+    if (!restored || restored.expired)
+      throw new HTTPError({ status: 409, statusText: "This drop changed during restore. Reload and try again." })
+    drop = restored
+  } else if (
     body.folder !== undefined ||
     place ||
     order ||
