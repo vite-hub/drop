@@ -370,13 +370,22 @@ async function replyInThread(thread: string, body: string, files: File[], mentio
   const picture = taken ?? (await late)
   const marked = picture && !open.frameShot ? await markedScreenshot(picture, pending) : null
   const screenshot = marked ? new File([marked], "screenshot.webp", { type: marked.type }) : picture
-  const sending = sendToThread(
-    thread,
-    [pending.quote?.replace(/^/gm, "> "), body, changeLines(pending, "").trim()].filter(Boolean).join("\n\n"),
-    [...(screenshot ? [screenshot] : []), ...files.filter((file) => file !== taken)],
-    mentions,
-  )
-  const sent = await (pending.changes ? annotations.sendMoves(sending) : sending)
+  const message = [pending.quote?.replace(/^/gm, "> "), body, changeLines(pending, "").trim()]
+    .filter(Boolean)
+    .join("\n\n")
+  const deliver = () => {
+    const sending = sendToThread(
+      thread,
+      message,
+      [...(screenshot ? [screenshot] : []), ...files.filter((file) => file !== taken)],
+      mentions,
+    )
+    return pending.changes ? annotations.sendMoves(sending) : sending
+  }
+  const sent =
+    message.trim().length > 4000
+      ? { error: "Shorten the reply or selection to fit 4,000 characters including design changes." }
+      : await deliver()
   if (
     !("value" in sent) &&
     !popover.value &&
@@ -387,7 +396,7 @@ async function replyInThread(thread: string, body: string, files: File[], mentio
     popover.value = open
     if (picture) annotations.attachShot(picture)
   }
-  return sent
+  return taken && !("value" in sent) ? { ...sent, automaticShot: taken } : sent
 }
 async function openSidebar(tab: PanelTab) {
   if (!(await finishTyping())) return
@@ -1151,11 +1160,12 @@ watch(
   () => overlays.pins,
   (pins) => visibility.set(pins ? "all" : "hidden"),
 )
-watch(
-  () => (commentsOpen.value && popover.value?.type === "thread" ? popover.value.id : null),
-  (id) => visibility.open(id),
-  { immediate: true },
-)
+const activeThread = computed(() => {
+  if (!commentsOpen.value) return null
+  return threadShown.value ?? (popover.value?.type === "thread" ? popover.value.id : null)
+})
+const activeComment = computed(() => comments.value.find((item) => item.id === activeThread.value))
+watch(activeThread, (id) => visibility.open(id), { immediate: true })
 const showSent = (id: string) => visibility.flash(id)
 watch(areaMode, (active) => active && showComments())
 watch(
@@ -1385,6 +1395,7 @@ const {
   annotations,
   draft: () => Boolean(writing.value),
   clickComments: commentMode,
+  activeThread,
   threadOverCard: computed(() => Boolean(threadSpot.value?.rail)),
   comments: computed(() => ({
     style: "card" as const,
@@ -2098,7 +2109,7 @@ function framePillShortcut(shortcut: string) {
   else runPillKey(shortcut)
 }
 const menuAction = (control: UiControl, select: () => unknown) => ({ ...usage.menu(control, select), run: select })
-const completion = computed(() => inboxAction?.(commentsOpen.value ? threadComment.value?.id : undefined))
+const completion = computed(() => inboxAction?.(activeThread.value ?? undefined))
 const pillActions = computed(() => {
   const d = drop.value
   const pick = menuAction
@@ -2565,7 +2576,7 @@ const waiting = computed(() => waitingForAnswer(publishedComments.value, { me: r
 const prompt = () => feedbackPrompt(feedbackUrl(drop.value, feedbackLink.value), waiting.value)
 const currentLink = computed(() => {
   if (!site) return link.value
-  const comment = threadComment.value
+  const comment = activeComment.value
   const url = new URL(site.link(link.value, comment))
   const reply = textValue(route.query.reply)
   if (reply && comment?.n === Number(route.query.comment)) url.searchParams.set("reply", reply)
@@ -3148,7 +3159,7 @@ function showPlace(comment: DropComment) {
 const keepThreadFocus = computed(() => popover.value?.type === "thread" && popover.value.keepFocus)
 async function openLinkedComment() {
   const n = Number(route.query.comment)
-  if (!n || !hasComments.value || threadComment.value?.n === n) return
+  if (!n || !hasComments.value || activeComment.value?.n === n) return
   if (["markdown", "image", "html", "app"].includes(drop.value.kind))
     await until(ready)
       .toBe(true, { timeout: 10000 })
@@ -4607,7 +4618,7 @@ const handleLabel = computed(() => {
     .join(", ")
 })
 watch(
-  () => (commentsOpen.value ? threadComment.value?.n : undefined),
+  () => activeComment.value?.n,
   (n) =>
     textValue(route.query.comment) !== (n ? String(n) : undefined) && void setQuery({ comment: n, reply: undefined }),
 )

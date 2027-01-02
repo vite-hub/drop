@@ -49,6 +49,7 @@ const build = new Function(
   const canMarkArea = ref(true), canUseCommentMode = ref(false), trashed = ref(false), commentMode = ref(false)
   const inChat = (tab) => tab === 'chat' || tab.startsWith('thread:')
   const threadTab = computed(() => panelTab.value.startsWith('thread:') ? panelTab.value.slice(7) : undefined)
+  const threadShown = threadTab, comments = ref([{ id: "other", n: 2 }])
   const docked = ref(false), chatShown = computed(() => commentsOpen.value && inChat(panelTab.value))
   const chatBeside = chatShown, chatRef = ref(null)
   const marking = computed(() => tool.value === "mark"), dropShot = () => {}, restoreToolFocus = () => {}
@@ -80,7 +81,7 @@ const build = new Function(
   ${toggleArea}
   ${select}
   ${shown}
-  return { isApp, frameEscape, toggleAllComments, listShown, browse, escape, showPanel, commentMode, tool, commentsOpen, reviewOpen, popover, showSent, overlays, shownWhileHidden, closeComments, showComments, selection, commentOnSelection, toggleCommentArea }
+  return { activeComment, isApp, frameEscape, toggleAllComments, listShown, browse, escape, showPanel, commentMode, tool, commentsOpen, reviewOpen, popover, showSent, overlays, shownWhileHidden, closeComments, showComments, selection, commentOnSelection, toggleCommentArea }
 `,
 )
 const setup = () =>
@@ -371,4 +372,47 @@ test("a failed thread reply restores its attachment only on the page it came fro
     assert.deepEqual(popover.value, moved ? null : open)
     assert.equal(attachShot.mock.calls.length, moved ? 0 : 1)
   }
+})
+
+test("switching to a thread tab selects its comment and keeps its hidden pin visible", async () => {
+  const state = setup()
+  state.popover.value = null
+  state.showPanel("thread:other")
+  await nextTick()
+  assert.equal(state.activeComment.value.n, 2)
+  assert.deepEqual(state.shownWhileHidden.value, ["other"])
+  state.showPanel("chat")
+  await nextTick()
+  assert.equal(state.activeComment.value, undefined)
+  assert.deepEqual(state.shownWhileHidden.value, [])
+})
+
+test("picked replies validate the entire message and leave screenshot restoration to the pick", async () => {
+  const reply = transpileModule(source.match(/async function replyInThread\([\s\S]*?\n\}/)[0], {}).outputText
+  const shot = new File(["shot"], "shot.webp")
+  const popover = ref({ type: "new", frameShot: true, pending: { quote: "Selected text" } })
+  const attachShot = vi.fn()
+  const sendToThread = vi.fn(async () => {
+    threadTab.value = "b"
+    return { error: "offline" }
+  })
+  const threadTab = ref("a")
+  const deliver = new Function(
+    "popover",
+    "threadTab",
+    "autoShot",
+    "annotations",
+    "sendToThread",
+    `const page = {}, draftScope = {}, send = () => {}, changeLines = () => ""
+    ${reply}
+    return replyInThread`,
+  )(popover, threadTab, shallowRef(shot), { attachShot }, sendToThread)
+  const long = await deliver("a", "x".repeat(4000), [shot], [])
+  assert.match(long.error, /4,000/)
+  assert.equal(sendToThread.mock.calls.length, 0)
+  assert.equal(attachShot.mock.calls.length, 1)
+  const failed = await deliver("a", "Short", [shot], [])
+  assert.equal(failed.automaticShot, shot)
+  assert.equal(attachShot.mock.calls.length, 1)
+  assert.equal(popover.value, null)
 })

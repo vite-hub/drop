@@ -80,6 +80,7 @@ export function useViewerFrame(options: {
   draft?: () => boolean
   comments?: Ref<{ style: "card" | "pin"; me: { name: string; image: string | null } | null; only: string[] }>
   clickComments?: Ref<boolean>
+  activeThread?: Ref<string | null>
   threadOverCard?: Ref<boolean>
   variantBar?: boolean
   variants?: Ref<ViewerVariants | null>
@@ -892,9 +893,9 @@ export function useViewerFrame(options: {
         ),
       })
   })
-  const openThread = computed(() =>
-    annotations.popover.value?.type === "thread" ? annotations.popover.value.id : null,
-  )
+  const openThread =
+    options.activeThread ??
+    computed(() => (annotations.popover.value?.type === "thread" ? annotations.popover.value.id : null))
   watch(
     [ready, openThread, () => options.threadOverCard?.value],
     () =>

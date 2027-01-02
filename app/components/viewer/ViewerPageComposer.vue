@@ -77,7 +77,8 @@ async function send(sent: CommentComposerSubmit) {
   try {
     const saved = await (deliver ?? addPageComment)(sent.body, sent.files, sent.mentions)
     if ("value" in saved || draftScope?.value !== scope) return
-    restore(sent)
+    const automatic = "automaticShot" in saved ? saved.automaticShot : undefined
+    restore({ ...sent, files: sent.files.filter((file) => file !== automatic) })
     error.value = saved.error ?? "Couldn't send. Try again."
   } finally {
     sending.value--

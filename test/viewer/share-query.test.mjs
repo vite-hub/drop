@@ -13,7 +13,7 @@ test("Copy and Share keep the selected reply only on its own thread", () => {
     "computed",
     "site",
     "link",
-    "threadComment",
+    "activeComment",
     "route",
     "textValue",
     `${selection}\nreturn currentLink`,
