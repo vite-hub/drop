@@ -24,6 +24,7 @@ async function shippedMigrations() {
         "20261218192509_drop_agent_machines",
         "20261219123840_drop_webhook_attempts",
         "20261219143013_drop_agent_sessions_and_feed",
+        "20270102103846_drop_unused_columns_and_tables",
       ],
     },
   })
@@ -69,6 +70,7 @@ test("an empty D1 database takes every Drop migration when the server starts", a
       "0079_drop_agent_machines.sql",
       "0081_drop_webhook_attempts.sql",
       "0082_drop_agent_sessions_and_feed.sql",
+      "0099_drop_unused_columns_and_tables.sql",
     ],
   )
 

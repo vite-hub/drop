@@ -41,7 +41,7 @@ extra:
 
 ## Database {#database}
 
-Cloudflare D1 over HTTPS. `deno.jsonc`'s pre-deploy hook runs `pnpm db:migrate` (`vitehub database migrate`), skipping applied migrations and refusing destructive ones. For local builds, run `pnpm db:migrate` with the target database credentials before publishing.
+Cloudflare D1 over HTTPS. `deno.jsonc`'s pre-deploy hook runs `pnpm db:migrate` (`vitehub database migrate`), skipping applied migrations and refusing destructive ones. For an intentional removal, back up D1, inspect `pnpm db:migrate --dry-run`, and run `pnpm db:migrate --allow-data-loss` once. For local builds, run `pnpm db:migrate` with the target database credentials before publishing.
 
 To update, [pull Drop's changes into your repository](/docs/self-host#update) and push.
 

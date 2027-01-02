@@ -72,6 +72,7 @@ const allowDataLoss = [
   "20261218192509_drop_agent_machines",
   "20261219123840_drop_webhook_attempts",
   "20261219143013_drop_agent_sessions_and_feed",
+  "20270102103846_drop_unused_columns_and_tables",
 ]
 const webhookPlugin = {
   name: "drop-webhooks",

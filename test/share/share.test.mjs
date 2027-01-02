@@ -177,8 +177,7 @@ test.each(["personal", "team"])("%s apps, links and files follow link approval o
 
 test("a public link stays open until someone changes it, and the operator can turn public links off", async () => {
   const shared = await doc("# Launch post")
-  sql.prepare("UPDATE drops SET public_until = ? WHERE id = ?").run(Date.now() - 1, shared.id)
-  assert.equal(permissions(await findDrop(shared.id), null).view, true, "a deadline from an older Drop closes nothing")
+  assert.equal(permissions(await findDrop(shared.id), null).view, true)
   await updateDrop(await findDrop(shared.id), mate, { share: "team" })
   assert.equal(permissions(await findDrop(shared.id), null).view, false)
 
@@ -201,6 +200,8 @@ test("the stay-open migration closes links whose window had ended and clears eve
   const launch = await teamFolder("Launch")
   const open = await doc("# Open", { share: "public_comment" })
   const ended = await doc("# Ended", { share: "public" })
+  // The current schema no longer has the column that this migration reads.
+  sql.exec("ALTER TABLE drops ADD public_until integer")
   const update = sql.prepare("UPDATE drops SET share = ?, public_until = ? WHERE id = ?")
   update.run("public_comment", Date.now() + DAY_MS, open.id)
   update.run("public", Date.now() - 1, ended.id)
@@ -211,6 +212,7 @@ test("the stay-open migration closes links whose window had ended and clears eve
   assert.deepEqual(read(open.id), { share: "public_comment", public_until: null }, "an open link stays open for good")
   assert.deepEqual(read(launch.id), { share: "team", public_until: null }, "a team folder still reaches the team")
   assert.equal(read(ended.id).public_until, null)
+  sql.exec("ALTER TABLE drops DROP COLUMN public_until")
 
   const reach = async (id) => {
     const drop = await findDrop(id)
