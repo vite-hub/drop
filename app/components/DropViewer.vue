@@ -69,6 +69,7 @@ const {
   inboxNav,
   inboxAction,
   inboxUndo,
+  inboxAnswer,
 } = defineProps<{
   drop: DropDetail
   publicView?: boolean
@@ -77,6 +78,7 @@ const {
   inboxStep?: InboxStep
   inboxNav?: InboxNav
   inboxUndo?: InboxUndo
+  inboxAnswer?: (key?: string) => void
 }>()
 
 const state = injectDrop()!
@@ -3769,6 +3771,7 @@ async function decide(
   if (!made || !canDecide.value || deciding.value) return onSaved?.(false)
   deciding.value = true
   const before = currentPicks.value[index] ?? null
+  const report = inboxAnswer
   const revision = decisionsRevision.value
   const query = { v: current.version, revision }
   const threadBefore = made.thread ?? []
@@ -3831,6 +3834,7 @@ async function decide(
           question: made.id,
           answer: null,
         })
+        report?.()
         return onSaved?.(true)
       }
       const { pick, votes, thread, resolved } = await $fetch<SeenAnswer>(`/api/drops/${current.id}/decision`, {
@@ -3889,6 +3893,7 @@ async function decide(
             .filter((image) => image.id.startsWith("pending-"))
             .map((image) => image.url),
         )
+        report?.(optimistic ? id : undefined)
         return onSaved?.(true)
       }
       const { files = [], ...fields } = value
@@ -3946,6 +3951,7 @@ async function decide(
   onSaved?.(true)
 }
 async function editAnswerMessage(index: number, id: string, body: string, mentions: string[] = []) {
+  const report = inboxAnswer
   const current = drop.value
   const made = current.decisions?.[index]
   const before = made?.thread?.find((message) => message.id === id)
@@ -3966,6 +3972,7 @@ async function editAnswerMessage(index: number, id: string, body: string, mentio
       method: "PATCH",
       body: { body: words, mentions },
     })
+    if (saved.pick === null) report?.()
     if (saved.thread && saved.pick !== undefined)
       setAnswer(
         current,
