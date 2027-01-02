@@ -192,7 +192,7 @@ test("front matter pasted with a whole file replaces the document's once, then l
 })
 
 test("pasted resources are validated before publication and merged with existing links", async () => {
-  const { saveResources } = await import("../../server/utils/resources.ts")
+  const { appendResources, saveResources } = await import("../../server/utils/resources.ts")
   const existing = { url: "https://example.com/old" }
   await saveResources({ id }, [existing])
   const { digest: ifDigest } = await drafts.document.load(room)
@@ -204,6 +204,7 @@ test("pasted resources are validated before publication and merged with existing
     )
   await assert.rejects(paste("invalid"), /isn't a link/)
   const { digest } = await paste("https://example.com/new")
+  assert.equal(await appendResources(id, [{ url: "https://example.com/stale" }], ifDigest), undefined)
   assert.deepEqual((await findDrop(id)).resources, [existing, { url: "https://example.com/new" }])
   const full = Array.from({ length: 8 }, (_, i) => ({ url: `https://example.com/${i}` }))
   await saveResources({ id }, full)

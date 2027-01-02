@@ -91,18 +91,17 @@ export async function saveResources(row: Pick<DropRow, "id">, list: DropResource
     .where(eq(drops.id, row.id))
 }
 
-export async function appendResources(id: string, links: DropResource[]) {
+export async function appendResources(id: string, links: DropResource[], expectedBlobKey?: string) {
+  const target = and(eq(drops.id, id), expectedBlobKey === undefined ? undefined : eq(drops.blobKey, expectedBlobKey))
   for (let attempt = 0; attempt < 3; attempt++) {
-    const [current] = await db.select({ resources: drops.resources }).from(drops).where(eq(drops.id, id))
+    const [current] = await db.select({ resources: drops.resources }).from(drops).where(target)
     if (!current) break
     const next = mergeResources(resourcesOf(current), links)
     if (next.length > MAX_RESOURCES) break
     const [saved] = await db
       .update(drops)
       .set({ resources: next.length ? next : null })
-      .where(
-        and(eq(drops.id, id), current.resources ? eq(drops.resources, current.resources) : isNull(drops.resources)),
-      )
+      .where(and(target, current.resources ? eq(drops.resources, current.resources) : isNull(drops.resources)))
       .returning({ resources: drops.resources })
     if (saved) return saved.resources
   }

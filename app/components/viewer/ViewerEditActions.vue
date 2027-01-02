@@ -15,7 +15,7 @@ defineProps<{
       label="Save without pasted properties"
       size="xs"
       variant="ghost"
-      :disabled="live.saving.value"
+      :disabled="live.saving.value || live.uploading.value"
       @click="live.saveWithoutPastedProperties"
     />
     <UiButton label="Not saved · Retry" size="xs" :loading="live.saving.value" variant="ghost" @click="live.save" />

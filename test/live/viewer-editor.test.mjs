@@ -264,6 +264,11 @@ test("a failed paste can save the body and anchors without the pasted properties
   saveStatus.value = { error: "Invalid link" }
   const doc = room.editor.value.state.doc
   assert.equal(live.hasPastedProperties.value, true)
+  room.uploading.value = true
+  await live.saveWithoutPastedProperties()
+  assert.equal(fields.has("frontmatter"), true)
+  assert.equal(save.mock.calls.length, 0)
+  room.uploading.value = false
   assert.equal(await live.saveWithoutPastedProperties(), true)
   assert.equal(save.mock.calls.length, 1)
   assert.deepEqual([...fields], [["anchor:one", "position"]])

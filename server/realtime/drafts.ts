@@ -52,7 +52,7 @@ export default defineRealtime({
       const content = joinFrontmatter(frontmatter, body)
       const links = typeof pasted === "string" ? frontmatterResources(frontmatter) : []
       if (content === source) {
-        if (links.length && !(await appendResources(drop.id, links)))
+        if (links.length && !(await appendResources(drop.id, links, ifDigest)))
           throw new Error("Couldn't add the pasted links. Retry or save without pasted properties.")
         if (fields && Object.keys(fields).length) {
           const { commentAnchorWrites } = await import("../utils/drops/comment-anchors")

@@ -39,7 +39,7 @@ export function useLiveEditor(
   })
 
   function saveWithoutPastedProperties() {
-    if (!writable.value || saving.value || !saveError.value || !hasPastedProperties.value) return
+    if (!writable.value || saving.value || uploading.value || !saveError.value || !hasPastedProperties.value) return
     realtime.value?.fields.value?.delete(FRONTMATTER_FIELD)
     return save()
   }
@@ -289,6 +289,7 @@ export function useLiveEditor(
     opening,
     saving,
     saveError,
+    uploading,
     hasPastedProperties,
     saveWithoutPastedProperties,
     atRisk,
