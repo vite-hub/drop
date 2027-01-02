@@ -205,7 +205,7 @@ test.each([
     { body: "# Pasted", fields: { frontmatter } },
     { ifDigest: digest, user: { id: who.userId }, editors: [{ id: who.userId }] },
   )
-  assert.equal(await source(2), `---\ntitle: Plan\nresources: [${url}]\n---\n\n# Pasted`)
+  assert.equal(await source(2), `---\ntitle: Plan\nresources:\n  - ${url}\n---\n\n# Pasted`)
   assert.deepEqual((await findDrop(id)).resources, [{ url }])
 })
 

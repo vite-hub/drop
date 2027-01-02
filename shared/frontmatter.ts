@@ -1,3 +1,5 @@
+import { parseYAML, stringifyYAML } from "confbox"
+
 const FRONTMATTER = /^---[ \t]*\r?\n([\s\S]*?\r?\n)??---[ \t]*(?:\r?\n|$)/
 
 export function frontmatterYaml(markdown: string) {
@@ -10,12 +12,20 @@ export function splitFrontmatter(markdown: string) {
 }
 
 export function publishedFrontmatter(frontmatter: string) {
-  const kept = frontmatter.replace(
-    /^(?:supersedes|"supersedes"|'supersedes')[ \t]*:.*\r?\n(?:(?:[ \t]+.*|- .*)?\r?\n)*/m,
-    "",
-  )
-  const meta = /^---[ \t]*\r?\n---[ \t]*(?:\r?\n|$)/.test(kept) ? "" : kept
-  return meta ? `${meta.replace(/(?:\r?\n)*$/, "\n")}\n` : ""
+  const yaml = frontmatterYaml(frontmatter)
+  if (!yaml) return ""
+  const original = frontmatter.replace(/(?:\r?\n)*$/, "\n\n")
+  try {
+    const data = parseYAML<Record<string, unknown>>(yaml)
+    if (data && Object.hasOwn(data, "supersedes")) {
+      delete data.supersedes
+      if (!Object.keys(data).length) return ""
+      return `---\n${stringifyYAML({ ...data })}\n---\n\n`
+    }
+  } catch {
+    return original
+  }
+  return original
 }
 
 export function joinFrontmatter(frontmatter: string, body: string) {

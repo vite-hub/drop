@@ -35,3 +35,14 @@ test("resources are read inside padded fences", async () => {
   const url = "https://example.com/plan"
   assert.deepEqual(frontmatterResources(`---\t\nresources:\n  - ${url}\n--- \n`), [{ url }])
 })
+
+test("publication removes only the root supersedes from flow and indented mappings", async () => {
+  const { parseYAML } = await import("confbox")
+  for (const yaml of [
+    '{"supersedes": "old", "title": "Plan", "nested": {"supersedes": "keep"}}',
+    "  supersedes: old\n  title: Plan\n  nested:\n    supersedes: keep",
+  ]) {
+    const published = joinFrontmatter(`---\n${yaml}\n---\n`, "# Plan")
+    assert.deepEqual(parseYAML(frontmatterYaml(published)), { title: "Plan", nested: { supersedes: "keep" } })
+  }
+})
