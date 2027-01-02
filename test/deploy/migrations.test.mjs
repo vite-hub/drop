@@ -270,7 +270,7 @@ test("a database Drizzle Kit 0.x migrated to any point upgrades its ledger and r
   }
 }, 20_000)
 
-// Columns that 0096 took out of the schema. They stay in the database until a later migration drops them.
+// Columns that 0098 took out of the schema. They stay in the database until a later migration drops them.
 const unusedColumns = {
   drops: ["agent_project", "public_until"],
   inbox_messages: ["access_role", "access_state"],
@@ -876,7 +876,7 @@ test.each(["still has", "no longer has"])(
   "Drop reads and writes drops and messages on an upgraded database that %s the unused columns and tables",
   async (state) => {
     const all = dropMigrations()
-    const index = all.findIndex(({ name }) => name === "0096_unused_columns_out_of_schema.sql")
+    const index = all.findIndex(({ name }) => name === "0098_unused_columns_out_of_schema.sql")
     assert.notEqual(index, -1)
     const database = new DatabaseSync(":memory:")
     try {
@@ -922,6 +922,7 @@ test.each(["still has", "no longer has"])(
         assert.deepEqual(rows(), before)
       }
 
+      for (const migration of all.slice(index + 1)) database.exec(migration.sql)
       const db = drizzleOn(database)
       const [doc] = await db.select().from(drops)
       assert.equal(doc.title, "Doc")

@@ -98,6 +98,7 @@ export async function createUrlDrop(
       version: 1,
       slug: await uniqueSlug(folder?.id ?? null, (input.slug && slugify(input.slug)) || slugify(title)),
       share,
+      followsTitle: false,
       teamFolder: false,
       shareReview: isPublic(share) ? await shareReviewFor(ownerId, event) : null,
       quarantinedAt: null,

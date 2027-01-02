@@ -3,7 +3,7 @@
   "dialect": "sqlite",
   "id": "cdf6e83f-5442-4964-af76-166526c5e27c",
   "prevIds": [
-    "068a86ff-b407-4e7d-be0a-ec6b20bb0786"
+    "a2304c94-7924-41f4-96b6-4a7d43604a0b"
   ],
   "ddl": [
     {
@@ -24,6 +24,10 @@
     },
     {
       "name": "agent_events",
+      "entityType": "tables"
+    },
+    {
+      "name": "agent_listening",
       "entityType": "tables"
     },
     {
@@ -721,6 +725,36 @@
     {
       "table": "agent_events",
       "name": "at",
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "agent_listening",
+      "name": "key_hash",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "agent_listening",
+      "name": "user_id",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "agent_listening",
+      "name": "until",
       "type": "integer",
       "notNull": true,
       "autoincrement": false,
@@ -2425,6 +2459,16 @@
       "notNull": false,
       "autoincrement": false,
       "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "drops",
+      "name": "follows_title",
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "false",
       "generated": null,
       "entityType": "columns"
     },
@@ -8059,6 +8103,21 @@
       "entityType": "fks"
     },
     {
+      "table": "agent_listening",
+      "name": "fk_agent_listening_user_id_user_id_fk",
+      "columns": [
+        "user_id"
+      ],
+      "tableTo": "user",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "CASCADE",
+      "nameExplicit": false,
+      "entityType": "fks"
+    },
+    {
       "table": "agent_publications",
       "name": "fk_agent_publications_drop_id_drops_id_fk",
       "columns": [
@@ -9172,6 +9231,15 @@
       "name": "agent_events_pk",
       "columns": [
         "seq"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "table": "agent_listening",
+      "name": "agent_listening_pk",
+      "columns": [
+        "key_hash"
       ],
       "nameExplicit": false,
       "entityType": "pks"
