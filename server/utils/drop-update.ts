@@ -176,7 +176,14 @@ export async function updateDrop(
     )
   }
   const renewed = body.renew || body.lifetime ? { lastAccessedAt: now } : {}
-  if (renewed.lastAccessedAt) await save(sql`1`, renewDrop(rootOf(moved), now))
+  if (renewed.lastAccessedAt) {
+    const root = rootOf(moved)
+    const differs = sql`${drops.lastAccessedAt} is not ${now}`
+    await save(
+      sql`exists (select 1 from ${drops} where ${drops.id} = ${root.id} and ${differs})`,
+      renewDrop(root, now, differs),
+    )
+  }
   if (body.trashed === true && !drop.expired) await save(isNull(drops.trashedAt), trashDrop(drop, now))
   await commit(action, links ? { changes: resourcesDiffer(links), write: saveResources(drop, links) } : undefined)
   const trashed =

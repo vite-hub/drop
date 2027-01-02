@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { beforeEach, test } from "vite-plus/test"
+import { beforeEach, test, vi } from "vite-plus/test"
 import { H3Event, toResponse } from "vite-hub/server"
 import { insertDrop, migrate, objects, reset, sql, state, who } from "../cost/harness.mjs"
 import { mcpClient } from "../mcp/client.mjs"
@@ -192,4 +192,17 @@ test("a rename records the version current at write time", async () => {
   sql.exec("UPDATE drops SET version = 2 WHERE id = 'doc'")
   await applyChange(before, who, { title: "New" })
   assert.equal(sql.prepare("SELECT version FROM drop_actions").get().version, 2)
+})
+
+test("two renewals at the same timestamp leave one line", async () => {
+  insertDrop("doc")
+  const before = await findDrop("doc")
+  const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 1000)
+  try {
+    await applyChange(before, who, { renew: true })
+    await applyChange(before, who, { renew: true })
+    assert.deepEqual(lines(), ["update"])
+  } finally {
+    clock.mockRestore()
+  }
 })
