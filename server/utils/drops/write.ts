@@ -16,7 +16,7 @@ import {
   dropVersions,
   suggestionAcceptances,
 } from "../../databases/default/index"
-import { newLink, slugify } from "#shared/links"
+import { isUntitled, newLink, slugify } from "#shared/links"
 import { BOARD_CONTENT_TYPE, BOARD_EXTENSION, emptyBoard, parseBoard, serializeBoard } from "#shared/board"
 import { kindFromFilename, titleFromSource, videoType } from "#shared/plans"
 import { refreshLatest } from "../live-drafts"
@@ -149,9 +149,16 @@ function settingsAsked(
     slug:
       input.slug && slugify(input.slug)
         ? next.slug
-        : before.slug
-          ? undefined
-          : sql`coalesce(nullif(${drops.slug}, ''), ${next.slug})`,
+        : before.followsTitle
+          ? sql`CASE WHEN ${drops.followsTitle} AND ${drops.title} = ${before.title} AND ${drops.parentId} IS ${before.parentId} THEN ${next.slug} ELSE ${drops.slug} END`
+          : before.slug
+            ? undefined
+            : sql`coalesce(nullif(${drops.slug}, ''), ${next.slug})`,
+    followsTitle: input.slug
+      ? false
+      : before.slug === null
+        ? sql`CASE WHEN ${drops.slug} IS NULL THEN ${Number(next.followsTitle)} ELSE ${drops.followsTitle} END`
+        : undefined,
     lifetime: input.lifetime && next.lifetime,
     keepReason: input.lifetime && next.keepReason,
     share: input.share && next.share,
@@ -484,7 +491,11 @@ export async function createDocDrop(
         markdownTitle ||
         titleFromSource(text ?? "", kind, filename, previous?.title)
       ).slice(0, 160)
-      const named = (input.slug && slugify(input.slug)) || previous?.slug || slugify(title)
+      const followsTitle =
+        !input.slug && (previous ? previous.followsTitle || previous.slug === null : !!input.live || isUntitled(title))
+      const named = followsTitle
+        ? slugify(title)
+        : (input.slug && slugify(input.slug)) || previous?.slug || slugify(title)
       const slug = named === previous?.slug ? named : await uniqueSlug(parentId, named, previous?.id)
       if (input.nameFromSlug) filename = `${slug || "doc"}${extension}`
       const agent = who.actorKind === "agent" || input.taskFolderId ? input.agent : null
@@ -499,6 +510,7 @@ export async function createDocDrop(
         size: input.bytes.byteLength,
         version: squash?.version ?? (previous?.version ?? 0) + 1,
         slug,
+        followsTitle,
         share,
         publicUntil: null,
         teamFolder: false,
@@ -956,6 +968,7 @@ export async function publishApp(
           quarantinedAt: own?.quarantinedAt ?? null,
           share,
           publicUntil: null,
+          followsTitle: false,
           teamFolder: false,
           actorKind: who.actorKind,
           actorName: who.actorName,
