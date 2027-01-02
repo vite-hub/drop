@@ -27,7 +27,7 @@ const {
 const emit = defineEmits<{ open: []; hold: [on: boolean] }>()
 
 const target = computed(() => finishItem ?? item)
-const rowAction = computed(() => (target.value.recipientName ? undefined : finish))
+const canSnooze = computed(() => !restore && !target.value.recipientName)
 const where = computed(() => item.folder?.title ?? item.drop?.title)
 const compactFolder = computed(() => compact && item.folder)
 const preview = computed(() => inboxPreview(item))
@@ -41,7 +41,7 @@ function begin(event: TouchEvent) {
   cancel()
   const touch = event.touches[0]
   track =
-    rowAction.value && !restore && touch && event.touches.length === 1 && (window.visualViewport?.scale ?? 1) === 1
+    finish && !restore && touch && event.touches.length === 1 && (window.visualViewport?.scale ?? 1) === 1
       ? startSwipe(touch.clientX, touch.clientY, event.timeStamp, innerWidth)
       : null
 }
@@ -49,7 +49,7 @@ function move(event: TouchEvent) {
   const touch = event.touches[0]
   if (!track || !touch || event.touches.length !== 1) return cancel()
   const dx = moveSwipe(track, touch.clientX, touch.clientY, event.timeStamp)
-  if (dx !== null) offset.value = dx
+  if (dx !== null) offset.value = canSnooze.value ? dx : Math.min(dx, 0)
 }
 function cancel() {
   track = null
@@ -62,7 +62,7 @@ function end(event: TouchEvent) {
       : 0
   if (by) event.preventDefault()
   if (by === 1) void finish?.(target.value)
-  if (by === -1) snoozing.value = true
+  if (by === -1 && canSnooze.value) snoozing.value = true
   cancel()
 }
 function holdMenu(open: boolean) {
@@ -169,7 +169,7 @@ const label = computed(() =>
           <span
             v-if="title"
             class="col-span-full flex min-w-0 items-center gap-2 text-sm text-highlighted"
-            :class="[compact ? 'font-medium' : isUnread && 'font-semibold', rowAction && !compact && 'inbox-heading']"
+            :class="[compact ? 'font-medium' : isUnread && 'font-semibold', finish && !compact && 'inbox-heading']"
             data-row-title
           >
             <span class="truncate">{{ title }}</span>
@@ -220,12 +220,12 @@ const label = computed(() =>
         />
       </button>
       <div
-        v-if="rowAction"
+        v-if="finish"
         class="inbox-actions relative rounded-md transition-opacity duration-150 ease-out col-start-2 row-start-1 mr-1 flex items-center pointer-fine:absolute pointer-fine:right-0"
         :class="compact || excerpt || working ? 'self-start pointer-fine:top-1.5' : 'self-center'"
       >
         <InboxSnooze
-          v-if="!restore"
+          v-if="canSnooze"
           v-model:open="snoozing"
           @snooze="(until) => finish?.(target, until)"
           @hold="holdMenu"
@@ -233,11 +233,11 @@ const label = computed(() =>
         <InboxDone
           icon-only
           class="hover:bg-accented pointer-coarse:size-11"
-          :class="{ 'pointer-coarse:hidden': !restore }"
+          :class="{ 'pointer-coarse:hidden': canSnooze }"
           :title="restore ? 'Restore' : 'Done'"
           :item="target"
           :restore="restore"
-          :finish="rowAction"
+          :finish="finish"
         />
       </div>
     </div>
