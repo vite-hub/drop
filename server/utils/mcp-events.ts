@@ -18,7 +18,7 @@ const POLL_MS = 10_000
 const HEARTBEAT = { min: 5000, usual: 30_000, max: 45_000 }
 const SUBSCRIPTION = "io.modelcontextprotocol/subscriptionId"
 
-const Arguments = v.strictObject({ key: AgentKey })
+const Arguments = v.strictObject({ key: AgentKey, backlog: v.optional(v.boolean()) })
 const Payload = v.object({
   delivery: v.pipe(v.string(), v.description("Delivery id. Claim it with the agent_mentions tool before work.")),
   claimed: v.optional(v.pipe(v.boolean(), v.description("The session has already claimed it."))),
@@ -46,6 +46,7 @@ async function subscriptionOf(input: unknown, event: H3Event, subscribe: Subscri
   if ("refused" in subscriber) throw new McpJsonRpcError(-32024, subscriber.refused, { status: 403 })
   return {
     subscriber,
+    backlog: args.backlog,
     cursor: cursor ?? undefined,
     since: maxAgeMs == null ? 0 : Date.now() - maxAgeMs,
     limit: Math.min(maxEvents ?? MAX_EVENTS, MAX_EVENTS),
@@ -92,12 +93,11 @@ export function mcpEvents(subscribe: Subscribe): ExtensionPlugin {
         })),
       "events/poll": (req, event) =>
         mcpMethod(ctx, req, event, async () => {
-          const { subscriber, cursor, since, limit } = await subscriptionOf(req.params, event, subscribe)
+          const { subscriber, backlog, cursor, since, limit } = await subscriptionOf(req.params, event, subscribe)
           const { who, keyHash } = subscriber
           const page = await mentionPage(who.userId, keyHash, { cursor, limit })
           const { events, truncated } = await wakingEvents(event, who, keyHash, page.rows, since)
-          const listing = cursor === 0
-          if (!listing) await startListening(event, who.userId, keyHash)
+          if (!backlog) await startListening(event, who.userId, keyHash)
           return {
             events: events.map(occurrence),
             cursor: String(page.cursor),

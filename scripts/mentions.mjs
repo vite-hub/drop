@@ -244,7 +244,7 @@ function dropClient(base, { path = "/mcp", token, fetch, signal: stop }) {
     async pending(key) {
       const pending = new Map()
       for (let cursor = "0", page; ; cursor = page.cursor) {
-        page = await rpc("events/poll", { name: EVENT, arguments: { key }, cursor })
+        page = await rpc("events/poll", { name: EVENT, arguments: { key, backlog: true }, cursor })
         for (const { eventId, data } of page.events) pending.set(data.delivery, { ...data, eventId })
         if (!page.hasMore || page.cursor === cursor) return [...pending.values()]
       }

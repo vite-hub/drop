@@ -132,12 +132,23 @@ test("a null cursor starts now, and a reply then arrives once with only its deli
   assert.ok(after.nextPollMs > 0)
 })
 
-test("reading every pending reply from the start doesn't mark the session as listening", async () => {
-  const until = () => sql.prepare("SELECT until FROM agent_listening").get()?.until
+test("active polling renews the listening lease even at cursor zero", async () => {
   await poll("0")
-  assert.equal(until(), undefined)
+  assert.ok(sql.prepare("SELECT until FROM agent_listening").get()?.until > Date.now())
+})
+
+test("reading multiple backlog pages leaves the stream's listening lease intact", async () => {
+  await start()
+  await answer("First reply")
+  await answer("Second reply")
   await poll(null)
-  assert.ok(until() > Date.now())
+  const lease = Date.now() + 30_000
+  sql.prepare("UPDATE agent_listening SET until = ?").run(lease)
+  const options = { arguments: { key, backlog: true }, maxEvents: 1 }
+  const first = await poll("0", options)
+  assert.ok(first.hasMore)
+  await poll(first.cursor, options)
+  assert.equal(sql.prepare("SELECT until FROM agent_listening").get().until, lease)
 })
 
 test("a poll checks only the deliveries on its page even when older replies are pending", async () => {
