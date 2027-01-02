@@ -48,6 +48,7 @@ const build = new Function(
   const hasComments = ref(true), editing = ref(false), shareOpen = ref(false), detailsPop = ref(null)
   const canMarkArea = ref(true), canUseCommentMode = ref(false), trashed = ref(false), commentMode = ref(false)
   const inChat = (tab) => tab === 'chat' || tab.startsWith('thread:')
+  const threadTab = computed(() => panelTab.value.startsWith('thread:') ? panelTab.value.slice(7) : undefined)
   const docked = ref(false), chatShown = computed(() => commentsOpen.value && inChat(panelTab.value))
   const chatBeside = chatShown, chatRef = ref(null)
   const marking = computed(() => tool.value === "mark"), dropShot = () => {}, restoreToolFocus = () => {}
@@ -70,6 +71,7 @@ const build = new Function(
   }
   const finishTyping = async () => true, chatPick = computed(() => popover.value?.type === "new")
   let listBefore = false
+  ${source.match(/^watch\(\n  threadTab,[\s\S]*?\n\)/m)[0]}
   ${source.match(/async function toggleAllComments\(\) \{[\s\S]*?\n\}/)[0]}
   ${source.match(/function toggleComments\(\) \{[\s\S]*?\n\}/)[0]}
   ${hide}
@@ -111,6 +113,21 @@ test("All comments from the menu keeps the Chat attachment", async () => {
   assert.equal(state.commentsOpen.value, false)
   state.showPanel("chat")
   assert.equal(state.popover.value, pick)
+})
+
+test("leaving a thread drops its attachment instead of handing it to Chat", () => {
+  for (const leave of [(state) => state.closeComments(), (state) => state.showPanel("details")]) {
+    const state = setup()
+    state.showPanel("thread:area")
+    state.popover.value = { type: "new" }
+    leave(state)
+    assert.equal(state.popover.value, null)
+  }
+  const state = setup()
+  state.showPanel("thread:area")
+  state.popover.value = { type: "new", start: true }
+  state.showPanel("chat")
+  assert.equal(state.popover.value.start, true)
 })
 
 for (const kind of ["document", "app"]) {
@@ -328,4 +345,30 @@ test("a commentable folder has no Page tab or composer", () => {
   availability.drop.value.kind = "markdown"
   assert.equal(availability.pageTabShown.value, true)
   assert.equal(availability.canCommentOnPage.value, true)
+})
+
+test("a failed thread reply restores its attachment only on the page it came from", async () => {
+  const reply = transpileModule(source.match(/async function replyInThread\([\s\S]*?\n\}/)[0], {}).outputText
+  for (const moved of [false, true]) {
+    const open = { type: "new", pending: { kind: "area" } }
+    const popover = ref(open)
+    const page = ref("/")
+    const attachShot = vi.fn()
+    const replyInThread = new Function(
+      "popover",
+      "page",
+      "annotations",
+      "sendToThread",
+      `const threadTab = { value: "a" }, draftScope = { value: undefined }, autoShot = { value: null }
+      const send = () => {}, changeLines = () => "", markedScreenshot = async () => null
+      ${reply}
+      return replyInThread`,
+    )(popover, page, { shotFor: async () => new File(["shot"], "shot.webp"), attachShot }, async () => {
+      if (moved) page.value = "/other"
+      return { error: "offline" }
+    })
+    await replyInThread("a", "Move this", [], [])
+    assert.deepEqual(popover.value, moved ? null : open)
+    assert.equal(attachShot.mock.calls.length, moved ? 0 : 1)
+  }
 })

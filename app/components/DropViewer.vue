@@ -299,7 +299,7 @@ function showComments() {
 }
 async function showChat(focus = true) {
   if (!(await finishTyping())) return
-  if (!chatPick.value || threadTab.value) popover.value = null
+  if (!chatPick.value) popover.value = null
   lightbox.value = null
   commentMode.value = false
   await nextTick()
@@ -358,6 +358,8 @@ async function replyInThread(thread: string, body: string, files: File[], mentio
   const open = popover.value
   if (open?.type !== "new" || threadTab.value !== thread) return sendToThread(thread, body, files, mentions)
   const { pending, shot } = open
+  const scope = draftScope.value
+  const from = page.value
   const taken = files.find((file) => file === autoShot.value)
   const late = taken ? null : annotations.shotFor(shot)
   popover.value = null
@@ -372,7 +374,13 @@ async function replyInThread(thread: string, body: string, files: File[], mentio
     mentions,
   )
   const sent = await (pending.changes ? annotations.sendMoves(sending) : sending)
-  if (!("value" in sent) && !popover.value && threadTab.value === thread) {
+  if (
+    !("value" in sent) &&
+    !popover.value &&
+    threadTab.value === thread &&
+    draftScope.value === scope &&
+    page.value === from
+  ) {
     popover.value = open
     if (picture) annotations.attachShot(picture)
   }
@@ -1071,6 +1079,13 @@ const chatPick = computed(
 watch(page, () => {
   if (isApp.value && chatPick.value) popover.value = null
 })
+watch(
+  threadTab,
+  (thread, left) => {
+    if (left && !thread && chatPick.value && popover.value?.type === "new" && !popover.value.start) popover.value = null
+  },
+  { flush: "sync" },
+)
 const pickNote = computed(() => {
   if (!chatPick.value || popover.value?.type !== "new") return undefined
   const { kind, quote, changes, label } = popover.value.pending
