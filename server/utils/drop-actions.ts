@@ -15,7 +15,7 @@ const actions = defineActions(actionLabels)
 export const recordAction = (...action: Parameters<typeof actionRow>) =>
   afterSave(actionRow(...action), "record-action", action[0].id)
 
-export type Writes = [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]]
+type Writes = [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]]
 export type Save = (changes: SQL, ...writes: Writes) => Promise<void>
 export const inBatch: Save = async (_changes, ...writes) => {
   await db.batch(writes)

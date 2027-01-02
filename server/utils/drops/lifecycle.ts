@@ -11,7 +11,7 @@ import { expiryPolicy, inTrash } from "../expiry"
 import type { Identity } from "../identity"
 import { logAudit } from "../logs"
 import type { DropRow } from "./types"
-import { inBatch, type Save } from "../drop-actions"
+import type { Save } from "../drop-actions"
 import { drainBlobCleanup, deleteBlobKeys } from "./write"
 
 export const trashDrop = (row: DropRow, now = Date.now()) =>
@@ -38,9 +38,16 @@ async function roleTaken(row: DropRow) {
   return Boolean(other)
 }
 
-export async function restoreDrop(row: DropRow, now = Date.now(), save: Save = inBatch) {
+export async function restoreDrop(row: DropRow, now = Date.now(), save?: Save) {
   if (row.role && row.role !== "agent-image" && (await roleTaken(row)))
     throw new HTTPError({ status: 409, statusText: ROLE_TAKEN[row.role] })
+  const update = db.update(drops).set({ trashedAt: null, trashReason: null, lastAccessedAt: now })
+  // Direct callers can reuse the row they passed to trashDrop. Only a
+  // recorded restore needs to match the snapshot that justified its action.
+  if (!save) {
+    await update.where(eq(drops.id, row.id))
+    return
+  }
   const stored = row.raw ?? row
   const unchanged =
     stored.trashedAt !== null
@@ -49,13 +56,7 @@ export async function restoreDrop(row: DropRow, now = Date.now(), save: Save = i
           or(isNull(drops.trashedAt), eq(drops.trashReason, "expired")),
           sql`${drops.lastAccessedAt} is ${stored.lastAccessedAt}`,
         )!
-  await save(
-    unchanged,
-    db
-      .update(drops)
-      .set({ trashedAt: null, trashReason: null, lastAccessedAt: now })
-      .where(and(eq(drops.id, row.id), unchanged)),
-  )
+  await save(unchanged, update.where(and(eq(drops.id, row.id), unchanged)))
 }
 
 const DELETE_BATCH = 50
