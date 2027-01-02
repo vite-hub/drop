@@ -500,9 +500,10 @@ async function follow(session, { store, client, discover, wake, log, signal, now
     try {
       binding = store.get(session)
       if (!binding) return
-      const drop = client(new URL(binding.origin), store.secret(binding))
+      const secret = store.secret(binding)
+      const drop = client(new URL(binding.origin), secret)
       if (supported?.origin !== binding.origin)
-        supported = { origin: binding.origin, delivery: await discover(binding.origin, drop) }
+        supported = { origin: binding.origin, delivery: await discover(`${secret ? "own key" : "sign-in"} ${binding.origin}`, drop) }
       delay = await (supported.delivery === "push" ? stream : poll)(binding, drop)
       if (!delay) continue
     } catch (error) {
@@ -530,13 +531,13 @@ export async function listen({ env, fetch, store, wake, log, signal, now = Date.
       ? dropClient(base, { path: "/mcp/events", token: () => secret, fetch, signal })
       : dropClient(base, { token: signedIn(base, { env, fetch }), fetch, signal })
   const discovering = new Map()
-  function discover(origin, drop) {
-    if (!discovering.has(origin))
+  function discover(access, drop) {
+    if (!discovering.has(access))
       discovering.set(
-        origin,
-        drop.requireDelivery().finally(() => discovering.delete(origin)),
+        access,
+        drop.requireDelivery().finally(() => discovering.delete(access)),
       )
-    return discovering.get(origin)
+    return discovering.get(access)
   }
   const context = { store, client, discover, wake, log, signal, now, wait }
   const active = new Map()
@@ -594,7 +595,7 @@ async function disconnect({ args, env, store, service, out }) {
   const session = args[0] ?? currentSession(env)[1]
   if (args.length > 1 || !UUID.test(session)) throw new UsageError("Usage: drop-mentions disconnect [<session-id>]")
   const connected = Boolean(store.get(session))
-  await store.remove(session)
+  await withLock(`${store.file(session)}.connect.lock`, () => store.remove(session))
   if (connected) out(`Disconnected ${session}.`)
   let removed
   try {

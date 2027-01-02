@@ -186,6 +186,16 @@ test("sessions starting together discover delivery once and keep separate stream
   assert.equal(drop.count("events/list"), 1)
 })
 
+test("a session whose sign-in no longer works doesn't hold back one with its own key", async () => {
+  const session = "00000000-0000-4000-8000-000000000000"
+  store.set({ agent: "codex", session, cwd: root, origin: ORIGIN, key: newKey().key })
+  assert.equal(store.list()[0].session, session)
+  drop.mention("d1")
+  const listener = start()
+  await woke(listener, 1)
+  assert.deepEqual(listener.wakes, [key])
+})
+
 test("a failed discovery is retried and a later session discovers delivery again", async () => {
   drop.fail = ({ method }) => {
     if (method === "server/discover" && drop.count(method) === 1) throw new Error("offline")

@@ -107,7 +107,7 @@ drop-mentions autostart on
 
 The listener runs from its own copy until you run the second command. Also re-run `drop-mentions autostart on` if you move Node, Codex, or Claude Code. If you keep autostart off, skip it and restart `drop-mentions listen` yourself.
 
-Sessions connected with version 0.9.0 or older get a new key the next time they publish or run `drop-mentions connect`; until then, they don't wake.
+Sessions connected with version 0.9.0 or older keep using your saved sign-in. If you have none, they don't wake until they publish or run `drop-mentions connect` again.
 
 ## Remove it {#remove}
 
