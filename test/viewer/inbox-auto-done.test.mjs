@@ -44,6 +44,8 @@ test.each([false, true])("auto-Done retains hidden incoming replies for Undo (cl
   assert.deepEqual(inboxDoneTargets(conversation, false), [previous])
   assert.deepEqual(inboxFinishTargets(conversation, true), [attachment, followup])
   assert.deepEqual(inboxFinishTargets([sent], true), [sent])
+  const restored = { ...sent, done: false }
+  assert.deepEqual(inboxFinishTargets([restored, { ...followup, snoozedUntil: 100 }], true), [restored])
   assert.deepEqual(inboxFinishTargets([previous, { ...sent, done: true }], false), [previous, { ...sent, done: true }])
 })
 

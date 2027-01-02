@@ -614,6 +614,21 @@ test("Done moves a sent message without a reply to my Done list and leaves the r
   }
 })
 
+test("restoring a sent message keeps a snoozed reply separate", async () => {
+  const { body: sent } = await send(ada, { to: bob.email, body: "Results" })
+  const id = `m:${sent.id}`
+  await finish(ada, [id])
+  const { body: reply } = await send(bob, { conversationId: sent.conversationId, body: "Thanks" })
+  const incoming = `m:${reply.id}`
+  await snooze(ada, [incoming], Date.now() + 60_000)
+  assert.equal((await finish(ada, [id], false)).status, 200)
+  assert.deepEqual((await feed(ada)).map((item) => item.id), [id])
+  assert.deepEqual(await feed(ada, "done"), [])
+  assert.deepEqual((await feed(ada, "snoozed")).map((item) => item.id), [incoming])
+  await finish(ada, [incoming])
+  assert.deepEqual(await feed(ada), [])
+})
+
 test("the web feed identifies the recipient of each sent conversation", async () => {
   for (const recipient of [bob, cy]) {
     await send(ada, { to: recipient.email, subject: "Hi", body: "Hello" })

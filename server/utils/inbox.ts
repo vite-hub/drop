@@ -273,12 +273,12 @@ function newest(
   const sent = includeSent && !snoozed
   const pendingConversation =
     view === "pending"
-      ? sql`AND coalesce((
+      ? sql`AND (i.sender_done = 0 OR coalesce((
         SELECT min(coalesce(incoming.snoozed_until > ${now}, 0)
           OR coalesce(incoming.done, incoming.kind = 'share' AND incoming.snoozed_until IS NULL AND incoming.read_at IS NOT NULL))
         FROM inbox_messages incoming
         WHERE incoming.conversation_id = i.conversation_id AND incoming.recipient_id = ${userId}
-      ), 0) = 0`
+      ), 0) = 0)`
       : sql``
   const split = (alias: string, date: string) =>
     snoozed
@@ -651,6 +651,13 @@ export async function readInbox(
         ),
       )
     updates.push(update.returning({ id: inboxMessages.id }))
+    // Explicit restores override conversation visibility until the next Done or Snooze.
+    if (done || snoozeUntil)
+      await db.run(sql`UPDATE inbox_messages SET sender_done = NULL
+        WHERE sender_id = ${who.userId} AND sender_done = 0 AND conversation_id IN (
+          SELECT i.conversation_id FROM inbox_messages i WHERE i.recipient_id = ${who.userId}
+          AND ${messageKey} IN (SELECT value FROM json_each(${JSON.stringify(messages)}))
+        )`)
     if (done !== undefined)
       updates.push(
         db
@@ -896,6 +903,7 @@ export async function inboxConversation(event: H3Event, who: Identity, id: strin
   const rows = await db.all<Row>(sql`
     SELECT 'm:' || ${messageKey} AS id, i.kind AS kind, i.created_at AS at, i.created_at, i.drop_id AS drop_id,
       (i.sender_id = ${who.userId} OR (i.snoozed_until IS NULL AND i.read_at IS NOT NULL)) AS read, i.body AS body, i.sender_id AS author_id,
+      CASE WHEN i.recipient_id = ${who.userId} THEN i.snoozed_until END AS snoozed_until,
       CASE WHEN i.recipient_id = ${who.userId} THEN coalesce(i.done, i.kind = 'share' AND i.snoozed_until IS NULL AND i.read_at IS NOT NULL) ELSE i.sender_done END AS conversation_done,
       u.name AS author_name, u.image AS author_image, ${messageAgent}, i.subject AS subject, NULL AS thread_id,
       NULL AS n, i.link AS link, i.conversation_id AS conversation_id, NULL AS folder_id,

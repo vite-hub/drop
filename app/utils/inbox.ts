@@ -149,7 +149,12 @@ export function inboxDoneTargets(items: InboxItem[], done: boolean) {
 }
 
 export function inboxFinishTargets(items: InboxItem[], done: boolean) {
-  if (done && items.some((item) => !item.recipientName)) return inboxDoneTargets(items, true)
+  if (done && items.some((item) => !item.recipientName)) {
+    const incoming = inboxDoneTargets(items, true)
+    if (incoming.some((item) => !item.snoozedUntil)) return incoming
+    const restored = items.filter((item) => item.recipientName && item.done === false)
+    return restored.length ? restored : incoming
+  }
   return items.filter((item) => Boolean(item.done) !== done)
 }
 
