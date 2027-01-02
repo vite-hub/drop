@@ -87,9 +87,10 @@ test("a closed thread's attachments count before taking the Chat reply", async (
 test("an Inbox link to another reply refreshes and reveals it in the active thread", async () => {
   const comment = { id: "one", n: 1, replies: [] }
   const revealed = []
+  const route = { query: { comment: "1" } }
   const open = handler("DropViewer.vue", "openLinkedComment", {
-    route: { query: { comment: "1", reply: "second" } },
-    textValue: String,
+    route,
+    textValue: (value) => value,
     hasComments: ref(true),
     activeComment: ref(comment),
     inInbox: ref(true),
@@ -105,6 +106,9 @@ test("an Inbox link to another reply refreshes and reveals it in the active thre
     commentsStatus: ref(),
     focusComment: (item, options) => revealed.push(item.replies.find(({ id }) => id === options.linkedReply)),
   })
+  await open()
+  assert.deepEqual(revealed, [])
+  route.query.reply = "second"
   await open()
   assert.deepEqual(revealed, [{ id: "second" }])
 })

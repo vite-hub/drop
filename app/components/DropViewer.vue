@@ -3185,7 +3185,8 @@ function showPlace(comment: DropComment) {
 const keepThreadFocus = computed(() => popover.value?.type === "thread" && popover.value.keepFocus)
 async function openLinkedComment() {
   const n = Number(route.query.comment)
-  if (!n || !hasComments.value || (!inInbox.value && activeComment.value?.n === n)) return
+  if (!n || !hasComments.value) return
+  if (activeComment.value?.n === n && (!inInbox.value || !textValue(route.query.reply))) return
   if (["markdown", "image", "html", "app"].includes(drop.value.kind))
     await until(ready)
       .toBe(true, { timeout: 10000 })
