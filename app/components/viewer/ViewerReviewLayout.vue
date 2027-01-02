@@ -164,6 +164,7 @@ watch([keyboard, () => props.phoneSheet], ([up, phone], _, cleanup) => {
 })
 const close = () => (props.phoneSheet ? sheet.settle(false) : emit("close"))
 function escape(event: KeyboardEvent) {
+  if (activeSurface.value?.startsWith("thread:")) return
   if (event.defaultPrevented || event.isComposing) return
   if (!(event.target instanceof Element) || !event.target.closest('[data-slot="workbench-panel"]')) return
   event.preventDefault()
