@@ -1134,7 +1134,7 @@ test("a reply typed while the tour loads stays in the thread", async () => {
   await reply.fill("Keep this reply")
   const steps = [{ after: SITE + "/", title: "Plan", target: "h1", before: "https://main.example/" }]
   await route.fulfill({ headers: CORS, json: { steps } })
-  await ui.getByText("Finish your reply before starting the tour.").waitFor()
+  await ui.getByText("Finish your reply first.").waitFor()
   assert.ok(await reply.isVisible())
   assert.equal(await reply.inputValue(), "Keep this reply")
   assert.ok(await ui.locator(".tour").isHidden())

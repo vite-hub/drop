@@ -177,7 +177,7 @@ const popover = {
     <UiPopover v-else v-model:open="open" :content="popover.content" :ui="popover.ui">
       <button
         aria-keyshortcuts="["
-        :aria-label="`${open ? 'Hide' : 'Show'} the folder's items`"
+        :aria-label="`${open ? 'Hide' : 'Show'} folder items`"
         class="folder-count"
         data-usage="folder-list"
         type="button"
@@ -239,7 +239,7 @@ const popover = {
       >
       <UiPopover v-else v-model:open="open" :content="popover.content" :ui="popover.ui">
         <button
-          :aria-label="`${open ? 'Hide' : 'Show'} the folder's items`"
+          :aria-label="`${open ? 'Hide' : 'Show'} folder items`"
           class="folder-count"
           data-usage="folder-list"
           type="button"

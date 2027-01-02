@@ -45,21 +45,20 @@ export function liveWebhookCode(hook: WebhookView, now: number) {
 }
 
 export function nextStep(hook: WebhookView, now = Date.now()): Step {
-  if (hook.status === "active") return { label: "Sending", hint: `New activity goes to ${hook.host} as it happens.` }
+  if (hook.status === "active") return { label: "Sending", hint: `Sending activity to ${hook.host}.` }
   const code = liveWebhookCode(hook, now)
   if (code)
     return {
-      label: "Enter the code",
-      hint: `Your server got a code. It works until ${clock(code.expiresAt)}, ${plural(code.attemptsLeft, "try", "tries")} left.`,
+      label: "Enter code",
+      hint: `Code expires at ${clock(code.expiresAt)} (${plural(code.attemptsLeft, "try", "tries")} left).`,
     }
   if (hook.status === "paused") {
     if (!hook.verified)
-      return { label: "Send a test", hint: `${pausedText(hook.pausedReason)} Test the new URL, then enter its code.` }
-    return { label: "Resume", hint: `${pausedText(hook.pausedReason)} Resuming sends only activity from then on.` }
+      return { label: "Send test", hint: `${pausedText(hook.pausedReason)} Test the new URL and enter its code.` }
+    return { label: "Resume", hint: `${pausedText(hook.pausedReason)} Resuming sends new activity only.` }
   }
-  if (hook.status === "verified")
-    return { label: "Activate", hint: "Verified. Nothing goes out until you activate it." }
-  return { label: "Send a test", hint: "A draft. The test sends a one-time code and no activity." }
+  if (hook.status === "verified") return { label: "Activate", hint: "Verified. Activate to start sending." }
+  return { label: "Send test", hint: "Draft. Send a test to get a verification code." }
 }
 
 function pausedText(reason: WebhookPausedReason | null) {
@@ -67,17 +66,17 @@ function pausedText(reason: WebhookPausedReason | null) {
     case "owner":
       return "Paused."
     case "url_changed":
-      return "Paused because its URL changed."
+      return "Paused: URL changed."
     case "manager_lost":
-      return "Paused: the person who ran it can't manage it anymore. Another manager has to resume it."
+      return "Paused: its manager lost access. Another manager must resume it."
     case "access_lost":
-      return "Paused: its host isn't allowed anymore."
+      return "Paused: host is no longer allowed."
     case "gone":
-      return "Paused: the server answered 410 Gone."
+      return "Paused: server returned 410 Gone."
     case "backlog":
-      return "Paused because deliveries fell behind. Check the delivery history before resuming."
+      return "Paused: deliveries fell behind. Check deliveries before resuming."
     case "failures":
-      return "Paused after too many failed deliveries."
+      return "Paused after repeated delivery failures."
     default:
       return "Paused."
   }
@@ -103,19 +102,19 @@ export const sourceText = (scope: ScopeView, owner: "user" | "team") =>
 
 export function quotaText(group: Pick<WebhookGroup, "used" | "limit">) {
   const left = Math.max(0, group.limit - group.used)
-  return left ? `${group.used} of ${group.limit} used` : `All ${group.limit} in use. Delete one to add another`
+  return left ? `${group.used} of ${group.limit} used` : `Limit reached (${group.limit}). Delete one to add another`
 }
 
 export const POLICY_INFO: Record<WebhookPolicy, { label: string; description: string }> = {
-  disabled: { label: "Off", description: "Nobody sends the team's activity out." },
-  admins: { label: "Owners and admins", description: "Owners and admins set up webhooks." },
-  delegates: { label: "Admins and chosen members", description: "Owners, admins and the members you pick." },
-  all: { label: "Every member", description: "Any member of the team." },
+  disabled: { label: "Off", description: "No team webhooks." },
+  admins: { label: "Owners and admins", description: "Only owners and admins." },
+  delegates: { label: "Selected members", description: "Owners, admins, and selected members." },
+  all: { label: "All members", description: "Any team member." },
 }
 
 export function cannotManage(group: WebhookGroup) {
   if (group.owner.kind === "user") return "Webhooks are off for your account."
-  return "Your team's owners and admins decide who sets up webhooks. Ask one of them."
+  return "Ask a team owner or admin to allow webhooks."
 }
 
 export function urlProblem(url: string, hosts: readonly string[]): string | null {
@@ -135,17 +134,17 @@ export function urlProblem(url: string, hosts: readonly string[]): string | null
 const MESSAGES: Record<string, string> = {
   WEBHOOKS_OFF: "Webhooks are off on this Drop.",
   WEBHOOK_NOT_ALLOWED: "You can't manage these webhooks.",
-  WEBHOOK_SIGN_IN_AGAIN: "Sign in again to change where your activity goes.",
-  WEBHOOK_NOT_FOUND: "That webhook is gone.",
-  WEBHOOK_SCOPE_NOT_FOUND: "That doc or folder is gone, or isn't one you can pick.",
-  WEBHOOK_HOST_NOT_ALLOWED: "This Drop doesn't send to that host.",
-  WEBHOOK_LIMIT: "You're at the limit. Delete a webhook to add another.",
-  WEBHOOK_CHANGED: "Someone changed this webhook. Reload and try again.",
-  WEBHOOK_CODE_WRONG: "That code doesn't match.",
-  WEBHOOK_CODE_EXPIRED: "That code ran out. Send another test.",
-  WEBHOOK_NOT_VERIFIED: "Verify it with a test code first.",
-  WEBHOOK_STATE: "It changed in the meantime. Reload and try again.",
-  WEBHOOK_NO_ROTATION: "There's no new secret to switch to.",
+  WEBHOOK_SIGN_IN_AGAIN: "Sign in again to change webhooks.",
+  WEBHOOK_NOT_FOUND: "Webhook not found.",
+  WEBHOOK_SCOPE_NOT_FOUND: "Doc or folder not found.",
+  WEBHOOK_HOST_NOT_ALLOWED: "Host not allowed on this Drop.",
+  WEBHOOK_LIMIT: "Webhook limit reached. Delete one to add another.",
+  WEBHOOK_CHANGED: "Webhook changed elsewhere. Reload and try again.",
+  WEBHOOK_CODE_WRONG: "Code doesn't match.",
+  WEBHOOK_CODE_EXPIRED: "Code expired. Send a new test.",
+  WEBHOOK_NOT_VERIFIED: "Verify with a test code first.",
+  WEBHOOK_STATE: "Webhook state changed. Reload and try again.",
+  WEBHOOK_NO_ROTATION: "No new secret to switch to.",
   WEBHOOK_DELEGATE: "Pick members of this team.",
 }
 
@@ -153,7 +152,7 @@ export const webhookErrorCode = (error: unknown) => apiFailureDetails(error).cod
 
 export function webhookErrorText(error: unknown, fallback: string) {
   const { code, statusText } = apiFailureDetails(error)
-  if (code === "WEBHOOK_BUSY") return "Too many tries this hour. Wait a little and try again."
+  if (code === "WEBHOOK_BUSY") return "Too many attempts this hour. Wait a moment and try again."
   if (code === "WEBHOOK_CODE_WRONG" && statusText) return statusText
   return (code && MESSAGES[code]) ?? fallback
 }

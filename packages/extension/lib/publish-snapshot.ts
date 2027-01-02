@@ -9,10 +9,10 @@ export async function publishSnapshot(drop: string, email: string, screens: Save
   if (!viewer || typeof viewer !== "object" || !("email" in viewer) || viewer.email !== email)
     throw new Error(`Sign in to ${new URL(drop).host} as ${email}, then try again.`)
   const { id } = await browser.tabs.create({ url: drop + "/", active: false })
-  if (id === undefined) throw new Error("Couldn't open Drop. Your screens are still here.")
+  if (id === undefined) throw new Error("Couldn't open Drop. Your screens are still saved.")
   try {
     const ready = await waitForPage(id)
-    if (ready?.origin !== drop) throw new Error("Couldn't load Drop. Your screens are still here.")
+    if (ready?.origin !== drop) throw new Error("Couldn't load Drop. Your screens are still saved.")
     const [frame] = await browser.scripting.executeScript({
       target: { tabId: id },
       func: uploadFromDropTab,
@@ -21,7 +21,7 @@ export async function publishSnapshot(drop: string, email: string, screens: Save
     const upload = frame?.result
     if (!upload?.page || URL.parse(upload.page)?.origin !== drop) {
       const status = upload?.status ? ` (HTTP ${upload.status})` : ""
-      throw new Error(`Couldn't save a private drop${status}. Your screens are still here.`)
+      throw new Error(`Couldn't save private drop${status}. Your screens are still saved.`)
     }
     await browser.tabs.update(id, { url: upload.page, active: true })
   } catch (error) {

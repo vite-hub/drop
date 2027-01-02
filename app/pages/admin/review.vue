@@ -5,7 +5,7 @@ const { data, error } = await useApi("/api/admin/review", { key: keys.adminRevie
 const now = useRelativeNow()
 const { busy, run } = useAdminAction(
   (id) => `/api/admin/review/${id}`,
-  "Could not review member",
+  "Couldn't review member",
   () => refreshNuxtData([keys.adminReview, keys.me]),
 )
 const pending = computed(() =>
@@ -18,7 +18,7 @@ const review = (id: string, action: "approve" | "reject") => run(id, action)
     id="review"
     title="Review"
     :count="pending?.length"
-    description="Approve a member's pending shares and future public shares."
+    description="Approve a member's pending and future public shares."
   >
     <template #actions>
       <UiButton v-if="me?.consoleUsers" :to="me.consoleUsers" target="_blank" label="Users" size="sm" variant="ghost" />

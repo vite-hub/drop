@@ -8,18 +8,14 @@ const TIERS = [
   {
     name: "Free",
     price: "$0",
-    items: [
-      "For one person, or two working together",
-      "Run your own Drop, or use drop.vitehub.dev",
-      "Everything Drop does",
-    ],
+    items: ["1 or 2 people", "Self-host or use drop.vitehub.dev", "All Drop features"],
     action: { label: "Self-hosting guide", to: "/docs/self-host" },
   },
   {
     name: "Team",
     price: "$9",
     unit: "per member a month",
-    items: ["For 3 or more people", "Run your own Drop for the whole team", "Everything Drop does"],
+    items: ["3 or more people", "Self-host for your team", "All Drop features"],
     action: { label: "Email hello@onmax.me", to: CONTACT },
   },
 ]
@@ -59,23 +55,22 @@ const rows = computed(() => [
     <div class="docs-prose">
       <h2 id="who-counts">Who counts</h2>
       <p>
-        <strong>Everyone who has an account on, or signs in to, any Drop run by you or for you counts</strong>, added up
-        across all those Drops. Your organization includes you, your employees and contractors, and every entity that
+        <strong>Everyone with an account on, or who signs in to, any Drop run by you or for you counts</strong>, summed
+        across all of those Drops. Your organization includes you, your employees and contractors, and every entity that
         controls, is controlled by, or is under common control with you. People outside your organization who only view
-        or comment on content shared with them don't count. Agents act for the person who connected them, so they don't
-        count on their own.
+        or comment on shared content don't count. Agents act for the person who connected them and don't count on their
+        own.
       </p>
       <h2 id="buy">Buying a license</h2>
       <p>
-        <strong>Email <a :href="CONTACT">hello@onmax.me</a></strong> with how many people will use Drop, and we'll sort
-        out the rest. Trying Drop out is free at any size; a team of 3 or more needs the license once it uses Drop for
-        real work.
+        <strong>Email <a :href="CONTACT">hello@onmax.me</a></strong> with your team size to get a license. Evaluating
+        Drop is free at any size; teams of 3 or more need a license for production work.
       </p>
       <h2 id="license">The license</h2>
       <p>
-        Drop's code is public under the <a :href="LICENSE_URL">Business Source License 1.1</a>: you can read it, change
-        it, and run it on these terms. Each version becomes Apache-2.0 four years after it's published. Running Drop as
-        a hosted service for others needs a license at any size.
+        Drop is source-available under the <a :href="LICENSE_URL">Business Source License 1.1</a>: you can read, change,
+        and run it under these terms. Each version becomes Apache-2.0 four years after release. Running Drop as a hosted
+        service for others needs a license at any size.
       </p>
     </div>
 
@@ -98,8 +93,8 @@ const rows = computed(() => [
         </tbody>
       </table>
       <p>
-        The Team plan starts with a 14-day trial. Its price covers every member, the owner included, and changes as
-        people join or leave. Stripe bills it and handles sales tax and VAT.
+        The Team plan includes a 14-day trial. Billing covers every member, the owner included, and adjusts as people
+        join or leave. Stripe handles billing, sales tax, and VAT.
       </p>
     </div>
   </DocsPage>

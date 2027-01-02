@@ -66,7 +66,7 @@ defineExpose({ focus: () => root.value?.querySelector("textarea")?.focus({ preve
       v-model:mentions="mentions"
       :accept="COMMENT_IMAGE_TYPES.join(',')"
       allow-empty
-      attach-label="Image, or paste one"
+      attach-label="Attach image"
       edit-images
       :busy="images.blockEditorSubmit?.value"
       :autofocus="false"

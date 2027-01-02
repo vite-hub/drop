@@ -58,9 +58,9 @@ function pageLabel(url: URL) {
         filter === "resolved"
           ? "Nothing resolved yet."
           : comments.length
-            ? "Every comment is resolved."
+            ? "All comments resolved."
             : canComment
-              ? "No comments yet. Open a preview and drag over anything to comment on it."
+              ? "No comments yet. Open a preview and drag over an area to comment."
               : "No comments yet."
       }}
     </p>

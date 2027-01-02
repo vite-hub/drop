@@ -238,7 +238,7 @@ defineExpose({
       <MessageScrollerViewport>
         <MessageScrollerContent aria-label="Chat" class="gap-0! overflow-x-clip px-3 pt-3 pb-4" :items="ids" role="log">
           <p v-if="!items.length" class="m-auto max-w-xs p-6 text-center text-sm text-balance text-muted">
-            No messages yet. What you write here is a comment on the whole drop.
+            No messages yet. Messages here comment on the whole drop.
           </p>
           <MessageScrollerItem
             v-for="{ item, message, question, decision, quote, chips, big, day, first, last, reply } in rows"

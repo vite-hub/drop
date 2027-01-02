@@ -350,7 +350,7 @@ await page.waitForURL(/\/developers$/)
 await page.getByRole("heading", { name: "Release board" }).or(page.getByText("Release board")).first().waitFor()
 check(true, "Account → Developers opens the page")
 
-const guide = page.locator("p").filter({ hasText: "Only want to hear about comments and approvals?" })
+const guide = page.locator("p").filter({ hasText: "For personal alerts, use your" })
 check(await seen(guide), "the page points people who only want alerts to the Inbox")
 check(
   (await guide.getByRole("link", { name: "Inbox", exact: true }).getAttribute("href")) === "/inbox",
@@ -404,7 +404,7 @@ check(!fake.calls.some((call) => call.path.endsWith("/test")), "saving sends no 
 
 const card = page.locator("li").filter({ has: page.getByText("Budget approvals", { exact: true }) })
 await card.getByRole("button", { name: "Send test" }).click()
-await card.getByText("It answered 200 in 84 ms.").waitFor()
+await card.getByText("Responded 200 in 84 ms.").waitFor()
 await card.getByRole("textbox", { name: "Code for Budget approvals" }).fill("WRONG")
 await card.getByRole("button", { name: "Verify" }).click()
 await card.getByText("That's not the code. 4 tries left.").waitFor()
@@ -412,19 +412,21 @@ check(true, "a wrong code says how many tries are left")
 await shot("code-desktop")
 await card.getByRole("textbox", { name: "Code for Budget approvals" }).fill("k7q-4pz")
 await card.getByRole("button", { name: "Verify" }).click()
-await card.getByRole("button", { name: "Activate webhook" }).click()
+await card.getByRole("button", { name: "Activate" }).click()
 check(
-  await seen(dialog().getByText(/go to hooks.example.com, signed, with IDs only. Nothing from before is sent./)),
+  await seen(
+    dialog().getByText(/will be sent to hooks\.example\.com \(signed, IDs only\)\. Past activity isn't sent\./),
+  ),
   "activating says where it goes and that history stays",
 )
-await confirmWith("Activate webhook")
+await confirmWith("Activate")
 await dialog().getByText("whsec_demo_9f2c41d07b8e").or(dialog().locator("input[readonly]")).first().waitFor()
 check(
   await dialog().getByRole("button", { name: "Done" }).isDisabled(),
   "the secret can't be dismissed before saying it's stored",
 )
 await shot("secret-desktop")
-await dialog().getByRole("checkbox", { name: "I've stored the secret" }).click()
+await dialog().getByRole("checkbox", { name: "I've saved the secret" }).click()
 await dialog().getByRole("button", { name: "Done" }).click()
 check(
   sent("POST", `/${created ? fake.groups[0].webhooks.at(-1).id : ""}/activate`).length === 1,
@@ -462,7 +464,7 @@ await dialog().getByRole("button", { name: "Save", exact: true }).click()
 await confirmWith("Change URL")
 await status.getByRole("button", { name: "Send test" }).waitFor()
 check(
-  await seen(status.getByText("Paused because its URL changed.", { exact: false })),
+  await seen(status.getByText("Paused: URL changed.", { exact: false })),
   "the paused card says why and asks for a test",
 )
 
@@ -472,20 +474,20 @@ await page.getByRole("menuitem", { name: "Deliveries" }).click()
 await dialog().getByText("evt_3c9").waitFor()
 check(
   (await dialog()
-    .getByRole("button", { name: /^Send .* again$/ })
+    .getByRole("button", { name: /^Resend / })
     .count()) === 2,
   "finished deliveries can go again, a pending one can't",
 )
 await shot("deliveries-desktop")
 await dialog()
-  .getByRole("button", { name: /^Send approval.granted/ })
+  .getByRole("button", { name: /^Resend approval.granted/ })
   .first()
   .click()
-await confirmWith("Send again")
+await confirmWith("Resend")
 check(sent("POST", "/w-release/deliveries/dl-3/replay").length === 1, "a replay posts to the agreed route")
 await page.keyboard.press("Escape")
 
-await release.getByRole("button", { name: "Switch to the new secret" }).click()
+await release.getByRole("button", { name: "Switch secret" }).click()
 await confirmWith("Switch")
 check(
   sent("POST", "/w-release/rotate").some((call) => call.body?.confirm === true),
@@ -494,8 +496,8 @@ check(
 
 await page.getByRole("radio", { name: /^Owners and admins/ }).click()
 await page.getByRole("button", { name: "Save rules" }).click()
-check(await seen(dialog().getByText("Tighten the team's webhooks?")), "tightening the rules warns about pausing")
-await confirmWith("Save and pause those")
+check(await seen(dialog().getByText("Tighten webhook rules?")), "tightening the rules warns about pausing")
+await confirmWith("Save and pause")
 check(sent("PUT", "/policies/team-design")[0]?.body?.policy === "admins", "the rules go to the team's policy route")
 
 await release.getByRole("button", { name: "Actions for Release board" }).click()
@@ -504,7 +506,7 @@ await release.getByText("Paused", { exact: true }).waitFor()
 check(true, "pausing shows the paused state")
 const ops = page.locator("li").filter({ has: page.getByText("Ops alerts", { exact: true }) })
 check(
-  await seen(ops.getByText(/Another manager has to resume it/)),
+  await seen(ops.getByText(/Another manager must resume it/)),
   "a webhook whose manager left says who may resume it",
 )
 await ops.getByRole("button", { name: "Actions for Ops alerts" }).click()
@@ -527,7 +529,7 @@ await status.getByRole("button", { name: "Send test" }).click()
 await status.getByRole("textbox", { name: "Code for Status board" }).fill(CODE)
 await status.getByRole("button", { name: "Verify" }).click()
 await status.getByRole("button", { name: "Resume" }).click()
-await confirmWith("Resume webhook")
+await confirmWith("Resume")
 await status.getByText("Active", { exact: true }).first().waitFor()
 
 await page.setViewportSize({ width: 390, height: 844 })
@@ -547,9 +549,7 @@ check(
   await seen(dialog().getByText("This Drop sends only to hooks.example.com.")),
   "a team editor accepts only the subset of hosts the team allows",
 )
-const description = await dialog()
-  .getByText("Saving makes an inactive draft and sends nothing. You test it next.")
-  .boundingBox()
+const description = await dialog().getByText("Saves as a draft without sending anything. Test it next.").boundingBox()
 const close = await dialog().getByRole("button", { name: "Close", exact: true }).boundingBox()
 assert(description && close)
 check(

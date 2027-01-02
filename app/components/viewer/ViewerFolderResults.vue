@@ -28,7 +28,7 @@ const meta = (drop: DropSummary) =>
 <template>
   <div aria-live="polite">
     <p v-if="pending && !found.length" class="py-16 text-center text-sm text-muted">Searching…</p>
-    <p v-else-if="!found.length" class="py-16 text-center text-sm text-muted">Nothing in this folder matches.</p>
+    <p v-else-if="!found.length" class="py-16 text-center text-sm text-muted">No matching drops.</p>
     <ul
       v-else
       class="divide-y divide-default overflow-hidden rounded-lg border border-default"

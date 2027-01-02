@@ -26,7 +26,7 @@ const checkAvailability = useDebounceFn(async (value: string, signal: AbortSigna
     const result = await request("/api/me/username", { query: { username: value }, signal })
     if (!signal.aborted && !saving.value && !error.value) suggestion.value = result.suggestion
   } catch (cause) {
-    if (!signal.aborted && !saving.value) error.value = errorText(cause, "Could not check availability. Try saving.")
+    if (!signal.aborted && !saving.value) error.value = errorText(cause, "Couldn't check availability. Try saving.")
   }
 }, 250)
 
@@ -72,7 +72,7 @@ async function save() {
   <UiModal
     v-model:open="open"
     title="Edit username"
-    description="People can use this name to mention you in Drop. Changing it won’t affect how you sign in."
+    description="Used for @mentions in Drop. Doesn't change how you sign in."
     :persistent="saving"
     :content="{ onCloseAutoFocus: (event) => emit('closeAutoFocus', event) }"
     :ui="{ content: 'max-w-sm' }"

@@ -16,7 +16,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <DocsPage title="What's new" lead="What changed in each release of Drop, newest first.">
+  <DocsPage title="What's new" lead="Changes in each Drop release, newest first.">
     <div class="ml-1">
       <section
         v-for="release in data"
@@ -35,7 +35,7 @@ onMounted(() => {
       </section>
     </div>
     <p class="text-sm text-muted">
-      Every release, with its commits, is on
+      All releases and commits are on
       <a class="underline underline-offset-4" href="https://github.com/vite-hub/drop/releases">GitHub</a>.
     </p>
   </DocsPage>

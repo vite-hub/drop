@@ -29,7 +29,7 @@ export function contentUnavailable(
   if (status >= 500 || status === 429)
     return {
       reason: status === 429 ? "rate-limited" : "unavailable",
-      title: status === 429 ? "Too many requests." : "Could not open this content.",
+      title: status === 429 ? "Too many requests" : "Couldn't open this",
       description: "Try again in a moment.",
       email: null,
       action: { label: "Try again", to: path },
@@ -37,9 +37,8 @@ export function contentUnavailable(
   if (status === 410)
     return {
       reason: "expired",
-      title: "This drop expired.",
-      description:
-        "Nobody opened it for a while, so it stopped being served. Its owner can still renew it for a few days.",
+      title: "This drop expired",
+      description: "It expired from inactivity. Its owner can still renew it for a few days.",
       email: null,
       action: email ? { label: "My drops", to: "/drops" } : signIn,
     }
@@ -48,7 +47,7 @@ export function contentUnavailable(
       reason: "review-pending",
       title: email ? "Waiting for review" : "You’re signed out",
       description: email
-        ? "You can open this public link once it’s approved."
+        ? "Available once approved."
         : "This public link is waiting for review. Sign in if you already have access.",
       email: null,
       action: email ? { label: "Home", to: "/" } : signIn,
@@ -58,7 +57,7 @@ export function contentUnavailable(
     return {
       reason: "no-access",
       title: `You can't open this ${thing}`,
-      description: `It isn't shared with this account, or it was deleted. Ask whoever sent the link to share it with you.`,
+      description: "It isn't shared with this account, or it was deleted. Ask the sender for access.",
       email,
       action: authProxy
         ? { label: "My drops", to: "/drops" }
@@ -67,7 +66,7 @@ export function contentUnavailable(
   return {
     reason: "signed-out",
     title: `Sign in to open this ${thing}`,
-    description: `${thing === "file" ? "Files" : "Drops"} shared with you or your team open right after you sign in.`,
+    description: `${thing === "file" ? "Files" : "Drops"} shared with you or your team open after you sign in.`,
     email: null,
     action: signIn,
   }
@@ -75,10 +74,10 @@ export function contentUnavailable(
 
 export const missingInDrop = (drop: string, email?: string | null): CardMessage => ({
   reason: "missing-page",
-  title: "Nothing is at this address in the drop.",
-  description: "The drop is here, and you can open it, but it has no page at this address.",
+  title: "Page not found in this drop",
+  description: "This drop exists, but has no page at this address.",
   email: email ?? null,
-  action: { label: "Open the drop", to: drop },
+  action: { label: "Open drop", to: drop },
 })
 
 export function contentUnavailableIcon(status: number, waitingForReview = false) {
