@@ -396,7 +396,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
   // the one under the pointer, over its bubble or card, or over its text.
   let markers = [], active = null, opened = null, pointed = null, textPointed = null;
   // covered: Drop floats the opened thread over its card, so the card hides under it rather than peek out at its corners.
-  let covered = false;
+  let covered = false, floating = false;
   const highlights = typeof CSS !== "undefined" && CSS.highlights && typeof Highlight !== "undefined";
 
   ${ELEMENT_NAMING}
@@ -423,12 +423,13 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
   let draftThreads = new Map(), pointedDraft = null;
   function markDrafts() {
     for (const block of document.querySelectorAll("section.drop-draft[data-draft]")) {
-      const threads = draftThreads.get(block) || [];
+      const all = draftThreads.get(block) || [];
+      const threads = view.pins ? all : all.filter((m) => view.only.has(m.id));
       block.toggleAttribute("data-draft-picked", block === pointedDraft || Boolean(drawn && drawn.own && drawn.el === block) || threads.some((m) => m.id === opened || m.id === active));
       const button = block.querySelector(":scope > .drop-draft-actions > .drop-draft-thread");
       if (!button) continue;
       const count = threads.reduce((sum, m) => sum + 1 + (m.replies || 0), 0), unread = threads.some((m) => m.unread);
-      const title = threads.length > 1 ? "Choose from " + threads.length + " threads" : count ? "Open the thread" : "Start a thread";
+      const title = threads.length > 1 ? "Choose from " + threads.length + " threads" : count ? "Open the thread" : all.length ? "Comment" : "Start a thread";
       const label = title + (count ? ", " + count + (count === 1 ? " message" : " messages") : "") + (unread ? ", new replies" : "");
       if (button.getAttribute("aria-label") === label) continue;
       button.setAttribute("aria-label", label);
@@ -1274,7 +1275,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
   // A click on the page away from its pins puts away the open thread, and in the Pin style the composer beside a pin
   // (Drop keeps a draft with words).
   document.addEventListener("click", (e) => {
-    if (e.target === host || (!opened && !(pinMode() && drafted))) return;
+    if (e.target === host || (!floating && !(pinMode() && drafted))) return;
     const sel = getSelection();
     if (sel && !sel.isCollapsed) return;
     post({ type: "page-click" });
@@ -1473,7 +1474,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
   addEventListener("resize", placeEditCaret);
   // A second click selects a word. Leave selections and interactive blocks in the reader.
   document.addEventListener("click", (e) => {
-    if (!article || !document.documentElement.hasAttribute("data-drop-editable") || tool !== "browse" || draftMode || opened || drafted) return;
+    if (!article || !document.documentElement.hasAttribute("data-drop-editable") || tool !== "browse" || draftMode || floating || drafted) return;
     if (e.defaultPrevented || e.detail !== 1 || e.button || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || !getSelection()?.isCollapsed) return;
     const target = e.target;
     if (!(target instanceof Element) || target.closest(EDIT_SKIP)) return;
@@ -1575,7 +1576,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
   }
   // Outside draft mode, a plain click on a block's text edits it, as one on the doc's own text does. Links still open.
   function draftTextClick(e, target) {
-    return document.documentElement.hasAttribute("data-drop-editable") && tool === "browse" && !opened && !drafted && e.detail === 1 && !e.button
+    return document.documentElement.hasAttribute("data-drop-editable") && tool === "browse" && !floating && !drafted && e.detail === 1 && !e.button
       && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && getSelection()?.isCollapsed
       && target.closest("section.drop-draft[data-draft] > .drop-draft-notes[data-draft-source]") && !target.closest("a, button");
   }
@@ -2736,6 +2737,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     // The comment whose thread Drop shows, if any: its card stays raised and its text marked while it's open.
     if (m.type === "active") {
       opened = typeof m.id === "string" ? m.id : null;
+      floating = Boolean(opened) && m.floating !== false;
       if (pendingFocus && pendingFocus.id !== opened) pendingFocus = null;
       covered = m.covered === true; emphasise(); if (pinMode()) render(); else placeDraft();
     }

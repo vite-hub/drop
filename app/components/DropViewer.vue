@@ -3771,13 +3771,18 @@ watch(seenList, (messages, previous) => {
 function markSeen(messages: string[]) {
   if (!messages.length) return
   const { id, version } = drop.value
-  unreadMessages.value = new Set([...unreadMessages.value].filter((message) => !messages.includes(message)))
+  const unread = unreadMessages.value
+  const removed = messages.filter((message) => unread.delete(message))
   void $fetch(`/api/drops/${id}/seen`, { method: "PUT", body: { messages } })
     .then(() => {
       const current = state.drop.data.value
       return current?.id === id && current.version === version ? refreshUnseen() : undefined
     })
-    .catch(() => {})
+    .catch(() => {
+      const current = state.drop.data.value
+      if (current?.id === id && current.version === version && unreadMessages.value === unread)
+        for (const message of removed) unread.add(message)
+    })
 }
 const visibleUnseen = computed(() => {
   if (!site?.address.value || !unreadMessages.value.size) return unseen.value

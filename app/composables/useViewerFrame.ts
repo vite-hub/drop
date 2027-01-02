@@ -893,13 +893,20 @@ export function useViewerFrame(options: {
         ),
       })
   })
-  const openThread =
-    options.activeThread ??
-    computed(() => (annotations.popover.value?.type === "thread" ? annotations.popover.value.id : null))
+  const floatingThread = computed(() =>
+    annotations.popover.value?.type === "thread" ? annotations.popover.value.id : null,
+  )
+  const openThread = options.activeThread ?? floatingThread
   watch(
-    [ready, openThread, () => options.threadOverCard?.value],
+    [ready, openThread, floatingThread, () => options.threadOverCard?.value],
     () =>
-      ready.value && send({ type: "active", id: openThread.value, covered: options.threadOverCard?.value ?? false }),
+      ready.value &&
+      send({
+        type: "active",
+        id: openThread.value,
+        floating: Boolean(floatingThread.value),
+        covered: options.threadOverCard?.value ?? false,
+      }),
   )
   watch(
     [frame, () => ready.value && viewerKeysAllowed() && options.viewerShortcuts?.()],

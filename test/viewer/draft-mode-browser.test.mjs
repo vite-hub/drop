@@ -214,6 +214,10 @@ test("the thread button on a Human only block starts a thread about it, then ope
       scroll: null,
     })
   }, area)
+  await page.evaluate(() => window.toFrame({ type: "view", pins: false }))
+  await block.getByRole("button", { name: "Comment", exact: true }).waitFor()
+  assert.equal(await block.locator(".drop-draft-thread[data-count], .drop-draft-thread > i").count(), 0)
+  await page.evaluate(() => window.toFrame({ type: "view", pins: true }))
   for (const [index, id] of ["about", "another"].entries()) {
     await block.getByRole("button", { name: "Choose from 2 threads" }).click()
     const before = (await posted("marker")).length
@@ -417,7 +421,10 @@ test("only an editable document sends a caret, leaving links, drafts and word se
     await paragraph.click()
     await page.waitForTimeout(300)
     assert.deepEqual(await posted("edit-at"), [])
-    await page.evaluate(() => window.toFrame({ type: "editable", on: true }))
+    await page.evaluate(() => {
+      window.toFrame({ type: "active", id: "in-chat", floating: false })
+      window.toFrame({ type: "editable", on: true })
+    })
     await frame.waitForFunction(() => document.documentElement.hasAttribute("data-drop-editable"))
     // Let the first click's edit-at message focus the editor before the second press selects the word.
     const position = await paragraph.evaluate((el) => {

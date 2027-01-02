@@ -35,7 +35,7 @@ const build = new Function(
     const chatRef = ref({ show: async () => {} }), threadChats = new Map([["pin", { show: async () => {} }]])
     const showChat = async () => {}, showThread = async () => {}
     ${showMessage}
-    return { markSeen, chatPick, chatRef, threadChats, showMessage, activityScope, commentsRef, reviewLayout, commentsOpen, lightbox, popover, unseen, refreshComments }
+    return { markSeen, unreadMessages, chatPick, chatRef, threadChats, showMessage, activityScope, commentsRef, reviewLayout, commentsOpen, lightbox, popover, unseen, refreshComments }
     `,
     {},
   ).outputText,
@@ -372,5 +372,18 @@ test("a busy room still reloads comments while events keep arriving, and a close
   } finally {
     scope.stop()
     vi.useRealTimers()
+  }
+})
+
+test("a failed acknowledgement restores only previously unread messages", async () => {
+  const { view, fetch, scope } = viewer()
+  try {
+    view.unreadMessages.value = new Set(["first", "other"])
+    fetch.mockRejectedValueOnce(new Error("offline"))
+    view.markSeen(["first", "read"])
+    assert.deepEqual([...view.unreadMessages.value], ["other"])
+    await vi.waitFor(() => assert.deepEqual([...view.unreadMessages.value].sort(), ["first", "other"]))
+  } finally {
+    scope.stop()
   }
 })
