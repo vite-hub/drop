@@ -6,6 +6,7 @@ import { mcpClient } from "../mcp/client.mjs"
 
 const { default: dropPatch } = await import("../../server/api/drops/[id].patch.ts")
 const { default: updateDrop } = await import("../../server/mcp/tools/update_drop.ts")
+const { updateDrop: applyChange } = await import("../../server/utils/drop-update.ts")
 const { findDrop } = await import("../../server/utils/drops.ts")
 const { writeBoard } = await import("../../server/utils/boards.ts")
 
@@ -174,4 +175,21 @@ test("new links beside a title that stays the same leave a line", async () => {
   insertDrop("doc", { slug: "doc" })
   assert.equal(await tool({ id: "doc", title: row().title, resources }), true)
   assert.deepEqual(lines(), ["resources"])
+})
+
+test("expiry cleanup between read and restore still restores the drop", async () => {
+  insertDrop("doc", { last_accessed_at: 1 })
+  const before = await findDrop("doc")
+  sql.exec("UPDATE drops SET trashed_at = 5, trash_reason = 'expired' WHERE id = 'doc'")
+  await applyChange(before, who, { trashed: false })
+  assert.equal(row().trashed_at, null)
+  assert.deepEqual(lines(), ["restore"])
+})
+
+test("a rename records the version current at write time", async () => {
+  insertDrop("doc")
+  const before = await findDrop("doc")
+  sql.exec("UPDATE drops SET version = 2 WHERE id = 'doc'")
+  await applyChange(before, who, { title: "New" })
+  assert.equal(sql.prepare("SELECT version FROM drop_actions").get().version, 2)
 })

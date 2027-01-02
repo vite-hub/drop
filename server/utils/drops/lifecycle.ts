@@ -45,7 +45,10 @@ export async function restoreDrop(row: DropRow, now = Date.now(), save: Save = i
   const unchanged =
     stored.trashedAt !== null
       ? eq(drops.trashedAt, stored.trashedAt)
-      : and(isNull(drops.trashedAt), sql`${drops.lastAccessedAt} is ${stored.lastAccessedAt}`)!
+      : and(
+          or(isNull(drops.trashedAt), eq(drops.trashReason, "expired")),
+          sql`${drops.lastAccessedAt} is ${stored.lastAccessedAt}`,
+        )!
   await save(
     unchanged,
     db

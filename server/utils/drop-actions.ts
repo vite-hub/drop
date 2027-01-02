@@ -61,7 +61,7 @@ export function actionRow(
   })
   const agent = agentOf(actorOf(who, declared), declared?.session?.thread)
   return db.insert(dropActions).select(
-    sql`select null, ${drops.id}, ${event.principal.id}, ${drop.version}, ${event.action},
+    sql`select null, ${drops.id}, ${event.principal.id}, ${when ? drops.version : drop.version}, ${event.action},
       ${agent && sql.param(agent, dropActions.agent)}, ${event.at} from ${drops} where ${and(eq(drops.id, drop.id), when)}`,
   )
 }
