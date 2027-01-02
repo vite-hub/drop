@@ -9,8 +9,12 @@ export function splitFrontmatter(markdown: string) {
   return { frontmatter, body: markdown.slice(frontmatter.length).replace(/^(?:\r?\n)+/, "") }
 }
 
-export function joinFrontmatter(frontmatter: string, body: string) {
-  const kept = frontmatter.replace(/^supersedes:.*(?:\r?\n|$)/m, "")
+export function publishedFrontmatter(frontmatter: string) {
+  const kept = frontmatter.replace(/^supersedes:.*\r?\n(?:(?:[ \t]+.*|- .*)?\r?\n)*/m, "")
   const meta = /^---[ \t]*\r?\n---[ \t]*(?:\r?\n|$)/.test(kept) ? "" : kept
-  return (meta ? `${meta.replace(/(?:\r?\n)*$/, "\n")}\n` : "") + body.replace(/^(?:\r?\n)+/, "")
+  return meta ? `${meta.replace(/(?:\r?\n)*$/, "\n")}\n` : ""
+}
+
+export function joinFrontmatter(frontmatter: string, body: string) {
+  return publishedFrontmatter(frontmatter) + body.replace(/^(?:\r?\n)+/, "")
 }

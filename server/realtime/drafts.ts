@@ -1,7 +1,7 @@
 import type { H3Event } from "vite-hub/server"
 import { defineRealtime } from "vite-hub/realtime"
 import { draftOf, draftPath } from "#shared/draft-paths"
-import { joinFrontmatter, splitFrontmatter } from "#shared/frontmatter"
+import { joinFrontmatter, publishedFrontmatter, splitFrontmatter } from "#shared/frontmatter"
 import { FRONTMATTER_FIELD } from "#shared/live-editor"
 import { identify, identityOf } from "../utils/identity"
 import { deleteDrafts, readDraft } from "../utils/live-drafts"
@@ -50,7 +50,7 @@ export default defineRealtime({
       const { frontmatter } = splitFrontmatter(typeof pasted === "string" ? pasted : source)
       const stored = pasted === undefined ? {} : { stored: { body, fields: kept } }
       const content = joinFrontmatter(frontmatter, body)
-      const links = typeof pasted === "string" ? frontmatterResources(frontmatter) : []
+      const links = typeof pasted === "string" ? frontmatterResources(publishedFrontmatter(frontmatter)) : []
       if (content === source) {
         if (links.length) {
           if (!(await appendResources(drop.id, links, ifDigest, { version: drop.version, fields })))

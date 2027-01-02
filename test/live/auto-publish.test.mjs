@@ -191,6 +191,19 @@ test("front matter pasted with a whole file replaces the document's once, then l
   assert.equal(await source((await findDrop(id)).version), "---\t\nname: secretary\n--- \n\n# Edited")
 })
 
+test("pasting a multiline supersedes keeps the surrounding properties and links intact", async () => {
+  const { digest } = await drafts.document.load(room)
+  const url = "https://example.com/plan"
+  const frontmatter = `---\ntitle: Plan\nsupersedes: |\n  previous\n  version\nresources: [${url}]\n---\n`
+  await drafts.document.save(
+    room,
+    { body: "# Pasted", fields: { frontmatter } },
+    { ifDigest: digest, user: { id: who.userId }, editors: [{ id: who.userId }] },
+  )
+  assert.equal(await source(2), `---\ntitle: Plan\nresources: [${url}]\n---\n\n# Pasted`)
+  assert.deepEqual((await findDrop(id)).resources, [{ url }])
+})
+
 test("pasted resources are validated before publication and merged with existing links", async () => {
   const { appendResources, saveResources } = await import("../../server/utils/resources.ts")
   const existing = { url: "https://example.com/old" }
