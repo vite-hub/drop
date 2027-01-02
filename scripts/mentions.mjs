@@ -525,7 +525,6 @@ async function follow(session, { store, client, discover, wake, log, signal, now
 const pauseFor = (ms, signal) => sleep(ms, undefined, { signal }).catch(() => {})
 
 export async function listen({ env, fetch, store, wake, log, signal, now = Date.now, wait = pauseFor }) {
-  // A session that an older version connected has no secret, and listens with the saved sign-in as before.
   const client = (base, secret) =>
     secret
       ? dropClient(base, { path: "/mcp/events", token: () => secret, fetch, signal })
@@ -630,7 +629,6 @@ async function bind({ agent, session, cwd, base, env, store, webhook, manual }) 
     if (!manual && before && (before.origin !== base.origin || before.agent !== agent)) return undefined
     const here = before?.origin === base.origin ? before : undefined
     const secret = here && store.secret(here)
-    // Drop files mentions under the key, so an older session keeps its key while its sign-in can still listen.
     const kept = secret || (here && fileStore(env).get(base.origin))
     if (!manual && kept) {
       if (before.hosted === hosted) return before
