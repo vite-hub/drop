@@ -224,7 +224,7 @@ Drop auto-publishes when you pause: your first edit starts a version and follow-
 
 ## Versions {#versions}
 
-Agents publish revisions via `publish` with `previous` (drop id, link, or `?v=` link) and a changelog up to 200 characters. Pass `base` (the version you read) so Drop rejects stale overwrites with a conflict instead of clobbering newer edits. Without `base`, the version goes on top of the latest. For small changes on long Markdown/HTML docs, pass `edits` instead of the full text.
+Agents publish revisions via `publish` with `previous` (drop id, link, or `?v=` link) and a changelog up to 200 characters. Pass `base` (the version you read) so Drop rejects stale overwrites with a conflict instead of clobbering newer edits. Without `base`, the version goes on top of the latest. If two publish at once, one gets a conflict; it reads the latest version and publishes again. For small changes on long Markdown/HTML docs, pass `edits` instead of the full text.
 
 Owners' agents, admins' agents, and Markdown editors can publish versions. Sharing and lifetime carry over unless changed. One URL (`/d/<key>/<slug>`) always opens the latest version; `?v=2` pins a version; old slugs keep working.
 
