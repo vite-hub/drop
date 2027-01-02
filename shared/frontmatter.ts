@@ -10,7 +10,10 @@ export function splitFrontmatter(markdown: string) {
 }
 
 export function publishedFrontmatter(frontmatter: string) {
-  const kept = frontmatter.replace(/^supersedes:.*\r?\n(?:(?:[ \t]+.*|- .*)?\r?\n)*/m, "")
+  const kept = frontmatter.replace(
+    /^(?:supersedes|"supersedes"|'supersedes')[ \t]*:.*\r?\n(?:(?:[ \t]+.*|- .*)?\r?\n)*/m,
+    "",
+  )
   const meta = /^---[ \t]*\r?\n---[ \t]*(?:\r?\n|$)/.test(kept) ? "" : kept
   return meta ? `${meta.replace(/(?:\r?\n)*$/, "\n")}\n` : ""
 }

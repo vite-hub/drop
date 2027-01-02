@@ -191,10 +191,15 @@ test("front matter pasted with a whole file replaces the document's once, then l
   assert.equal(await source((await findDrop(id)).version), "---\t\nname: secretary\n--- \n\n# Edited")
 })
 
-test("pasting a multiline supersedes keeps the surrounding properties and links intact", async () => {
+test.each([
+  "supersedes: |\n  previous\n  version",
+  '"supersedes": previous',
+  "'supersedes': previous",
+  "supersedes : previous",
+])("publishing removes %s and keeps surrounding properties and links", async (revision) => {
   const { digest } = await drafts.document.load(room)
   const url = "https://example.com/plan"
-  const frontmatter = `---\ntitle: Plan\nsupersedes: |\n  previous\n  version\nresources: [${url}]\n---\n`
+  const frontmatter = `---\ntitle: Plan\n${revision}\nresources: [${url}]\n---\n`
   await drafts.document.save(
     room,
     { body: "# Pasted", fields: { frontmatter } },
