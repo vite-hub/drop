@@ -503,7 +503,10 @@ async function follow(session, { store, client, discover, wake, log, signal, now
       const secret = store.secret(binding)
       const drop = client(new URL(binding.origin), secret)
       if (supported?.origin !== binding.origin)
-        supported = { origin: binding.origin, delivery: await discover(`${secret ? "own key" : "sign-in"} ${binding.origin}`, drop) }
+        supported = {
+          origin: binding.origin,
+          delivery: await discover(`${secret ? "own key" : "sign-in"} ${binding.origin}`, drop),
+        }
       delay = await (supported.delivery === "push" ? stream : poll)(binding, drop)
       if (!delay) continue
     } catch (error) {
