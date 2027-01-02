@@ -422,6 +422,7 @@ defineExpose({
   hasDraft: computed(() => composer.value?.hasDraft),
   images: computed(() => composer.value?.images),
   fileCount: computed(() => composer.value?.fileCount),
+  snapshot: () => composer.value?.snapshot(),
   take: () => composer.value?.take(),
   restore: (taken: NonNullable<ReturnType<ThreadDraft>>) => composer.value?.restore(taken),
   fail: (reason?: string) => composer.value?.fail(reason),

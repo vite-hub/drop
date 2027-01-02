@@ -43,12 +43,15 @@ const threadDraft = threadId ? injectReviewDraft() : undefined
 threadDraft?.persist(body, clear, threadId)
 const draftScope = draft?.scope ?? threadDraft?.scope
 
+function snapshot(): CommentComposerSubmit {
+  return { body: body.value, files: [...files.value], mentions: [...mentions.value] }
+}
 function take(existingFiles = 0): CommentComposerSubmit | undefined {
   if (existingFiles + files.value.length > MAX_COMMENT_IMAGES) {
     error.value = `Remove images before moving this reply. A thread draft can hold up to ${MAX_COMMENT_IMAGES} images.`
     return
   }
-  const taken = { body: body.value, files: [...files.value], mentions: [...mentions.value] }
+  const taken = snapshot()
   clear()
   return taken
 }
@@ -88,6 +91,7 @@ defineExpose({
   hasDraft: computed(() => !empty.value),
   images,
   fileCount: computed(() => files.value.length),
+  snapshot,
   take,
   restore,
   focus: () => root.value?.querySelector("textarea")?.focus({ preventScroll: true }),

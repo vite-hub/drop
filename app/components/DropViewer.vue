@@ -233,14 +233,23 @@ const arrivingDrafts = new Map<string, NonNullable<ReturnType<InstanceType<typeo
 function holdThread(id: string, chat: Element | ComponentPublicInstance | null) {
   // SAFETY: only ViewerChat's ref in this template calls this.
   if (chat) threadChats.set(id, chat as InstanceType<typeof ViewerChat>)
-  else threadChats.delete(id)
+  else {
+    const current = threadChats.get(id)
+    if (current?.hasDraft) {
+      // Pending threads can change IDs while closed. Move their text too.
+      const draft = startedThreads.value.get(id) ? current.take() : current.snapshot()
+      if (draft) arrivingDrafts.set(id, draft)
+    }
+    threadChats.delete(id)
+  }
   if (chat && arrivingDrafts.has(id)) {
     void nextTick(() => {
       const draft = arrivingDrafts.get(id)
       const target = threadChats.get(id)
       if (!draft || !target) return
       arrivingDrafts.delete(id)
-      target.restore(draft)
+      // A remounted composer already loaded its persisted text.
+      target.restore(target.snapshot()?.body === draft.body ? { ...draft, body: "" } : draft)
       if (target.images && autoShot.value && draft.files.includes(autoShot.value)) shotImages.value = target.images
     })
   }
@@ -344,10 +353,7 @@ async function finishThread(id: string, done: boolean) {
   })
 }
 async function sendToThread(thread: string, body: string, files: File[], mentions: string[]) {
-  const sent = await state.addReply(thread, body, files, mentions, thread)
-  const closed = comments.value.find((comment) => comment.id === thread && comment.resolved)
-  if ("value" in sent && closed && canResolve(closed.authorId)) await state.resolveComment(thread, false)
-  return sent
+  return state.addReply(thread, body, files, mentions, thread)
 }
 const canCloseThread = (id: string) => {
   const comment = comments.value.find((item) => item.id === id)
@@ -2119,7 +2125,11 @@ function framePillShortcut(shortcut: string) {
   else runPillKey(shortcut)
 }
 const menuAction = (control: UiControl, select: () => unknown) => ({ ...usage.menu(control, select), run: select })
-const completion = computed(() => inboxAction?.(activeThread.value ?? undefined))
+const completion = computed(() => {
+  if (!inboxAction) return
+  const selected = activeThread.value ?? comments.value.find((item) => item.n === Number(route.query.comment))?.id
+  return inboxAction(selected)
+})
 const pillActions = computed(() => {
   const d = drop.value
   const pick = menuAction
@@ -3809,7 +3819,8 @@ watch(comments, (listed) => {
     if (!requestId) continue
     const landed = landedId(id, requestId, listed)
     if (!landed) continue
-    const draft = threadChats.get(id)?.take()
+    const draft = threadChats.get(id)?.take() ?? arrivingDrafts.get(id)
+    arrivingDrafts.delete(id)
     startedThreads.value.delete(id)
     startedThreads.value.set(landed, undefined)
     if (shown === id) panelTab.value = `thread:${landed}`

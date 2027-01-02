@@ -69,7 +69,14 @@ test("switching to Details preserves the Inbox selection but clears standalone t
   for (const inbox of [true, false]) {
     const active = ref({ n: 1 })
     const route = { query: { comment: "1", reply: "tickets" } }
-    const stop = setup(watch, active, ref(inbox), route, (value) => value, (patch) => Object.assign(route.query, patch))
+    const stop = setup(
+      watch,
+      active,
+      ref(inbox),
+      route,
+      (value) => value,
+      (patch) => Object.assign(route.query, patch),
+    )
     active.value = undefined
     await nextTick()
     assert.equal(route.query.comment, inbox ? "1" : undefined)
@@ -79,4 +86,29 @@ test("switching to Details preserves the Inbox selection but clears standalone t
     assert.deepEqual(route.query, { comment: 2, reply: undefined })
     stop()
   }
+})
+
+test("Done still targets the selected Inbox thread when Details hides it", () => {
+  const block = source.match(/const completion = computed\(\(\) => \{[\s\S]*?\n\}\)/)[0]
+  const select = new Function(
+    "computed",
+    "activeThread",
+    "comments",
+    "route",
+    "inboxAction",
+    block + "\nreturn completion",
+  )
+  const active = ref("first")
+  const comments = ref([{ id: "second", n: 2 }])
+  const route = { query: { comment: "2" } }
+  const action = select(
+    (read) => read,
+    active,
+    comments,
+    route,
+    (id) => id,
+  )
+  assert.equal(action(), "first")
+  active.value = null
+  assert.equal(action(), "second")
 })
