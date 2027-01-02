@@ -1010,6 +1010,7 @@ const openThread = new Function(
   "startedThreads",
   "threadChats",
   "arrivingDrafts",
+  "reviewDraft",
   `${viewer.match(/const threadTab = .*/)[0]}
   ${viewer.match(/const threadComment = computed\([\s\S]*?\n(?=const awaitingSpot)/)[0]}; return threadComment`,
 )
@@ -1064,8 +1065,9 @@ test("a thread's tab follows its comment's delivery, and gives way to Chat once 
   const panelTab = ref("thread:pending")
   const startedThreads = ref(new Map([["pending", "request"]]))
   const draft = { body: "Reply", files: [new File(["pick"], "pick.png")], mentions: ["bea"] }
-  const threadChats = new Map([["pending", { take: () => draft }]])
+  const threadChats = new Map([["pending", { snapshot: () => draft }]])
   const arrivingDrafts = new Map()
+  const moveThread = vi.fn()
   scoped(() =>
     openThread(
       computed,
@@ -1078,6 +1080,7 @@ test("a thread's tab follows its comment's delivery, and gives way to Chat once 
       startedThreads,
       threadChats,
       arrivingDrafts,
+      { moveThread },
     ),
   )
   comments.value = []
@@ -1086,6 +1089,7 @@ test("a thread's tab follows its comment's delivery, and gives way to Chat once 
   comments.value = [comment("saved", "Hello", "request")]
   await nextTick()
   assert.equal(panelTab.value, "thread:saved")
+  assert.deepEqual(moveThread.mock.calls, [["pending", "saved"]])
   assert.equal(arrivingDrafts.get("saved"), draft)
   comments.value = []
   await nextTick()

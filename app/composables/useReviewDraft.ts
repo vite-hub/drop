@@ -27,6 +27,18 @@ export const [provideReviewDraft, injectReviewDraft] = createInjectionState(
       },
       { flush: "sync" },
     )
+    function moveThread(from: string, to: string) {
+      if (!session || from === to) return
+      const prefix = `drop-review-draft:v2:${scope.value}:thread:`
+      try {
+        const text = localStorage.getItem(prefix + from)
+        if (!text) return
+        const existing = localStorage.getItem(prefix + to)
+        if (existing && existing !== text) return
+        localStorage.setItem(prefix + to, text)
+        localStorage.removeItem(prefix + from)
+      } catch {}
+    }
     function persist(textRef: Ref<string>, reset: () => void, thread?: string) {
       if (!session) return
       onMounted(() => {
@@ -94,6 +106,6 @@ export const [provideReviewDraft, injectReviewDraft] = createInjectionState(
       images.clear()
     }
 
-    return { body, images, mentions, people, rememberPeople, clear, scope, persist }
+    return { body, images, mentions, people, rememberPeople, clear, scope, persist, moveThread }
   },
 )

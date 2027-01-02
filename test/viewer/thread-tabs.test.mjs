@@ -6,7 +6,7 @@ import { nextTick, ref } from "vue"
 
 function handler(path, name, bindings) {
   const source = readFileSync(new URL("../../app/components/" + path, import.meta.url), "utf8")
-  const block = source.match(new RegExp(`function ${name}\\([\\s\\S]*?\\n\\}`))[0]
+  const block = source.match(new RegExp(`(?:async )?function ${name}\\([\\s\\S]*?\\n\\}`))[0]
   return new Function(...Object.keys(bindings), transpileModule(block, {}).outputText + "\nreturn " + name)(
     ...Object.values(bindings),
   )
@@ -17,7 +17,6 @@ test("closing and reopening a thread restores its files and mentions once alongs
   const hold = handler("DropViewer.vue", "holdThread", {
     arrivingDrafts,
     threadChats: new Map(),
-    startedThreads: ref(new Map()),
     nextTick,
   })
   const draft = { body: "Hi @Bea", files: [new File(["image"], "photo.png")], mentions: ["bea"] }
@@ -55,4 +54,20 @@ test("thread Escape returns to Chat without reaching Inbox or overriding a compo
   assert.deepEqual(calls, [])
   escape(event)
   assert.deepEqual(calls, ["prevent", "stop", "chat"])
+})
+
+test("a closed thread's attachments count before taking the Chat reply", async () => {
+  const bindings = { arrivingDrafts: new Map(), threadChats: new Map(), nextTick }
+  const hold = handler("DropViewer.vue", "holdThread", bindings)
+  const open = handler("DropViewer.vue", "openChatThread", bindings)
+  const files = Array.from({ length: 4 }, () => new File(["image"], "photo.png"))
+  hold("one", { hasDraft: true, snapshot: () => ({ files, body: "", mentions: [] }) })
+  hold("one", null)
+  const counts = []
+  await open("one", (count) => {
+    counts.push(count)
+    return undefined
+  })
+  assert.deepEqual(counts, [4])
+  assert.equal(bindings.arrivingDrafts.get("one").files, files)
 })

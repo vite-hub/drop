@@ -236,8 +236,7 @@ function holdThread(id: string, chat: Element | ComponentPublicInstance | null) 
   else {
     const current = threadChats.get(id)
     if (current?.hasDraft) {
-      // Pending threads can change IDs while closed. Move their text too.
-      const draft = startedThreads.value.get(id) ? current.take() : current.snapshot()
+      const draft = current.snapshot()
       if (draft) arrivingDrafts.set(id, draft)
     }
     threadChats.delete(id)
@@ -336,7 +335,7 @@ async function focusChat() {
   if (!coarse.value) (threadTab.value ? threadChats.get(threadTab.value) : chatRef.value)?.focus()
 }
 async function openChatThread(id: string, take?: InstanceType<typeof ViewerPageComposer>["take"]) {
-  const written = take?.(threadChats.get(id)?.fileCount)
+  const written = take?.(arrivingDrafts.get(id)?.files.length ?? threadChats.get(id)?.fileCount)
   if (take && !written) return
   const started = !comments.value.find((comment) => comment.id === id)?.replies.length
   await showThread(id)
@@ -3819,7 +3818,9 @@ watch(comments, (listed) => {
     if (!requestId) continue
     const landed = landedId(id, requestId, listed)
     if (!landed) continue
-    const draft = threadChats.get(id)?.take() ?? arrivingDrafts.get(id)
+    reviewDraft.moveThread(id, landed)
+    const draft = threadChats.get(id)?.snapshot() ?? arrivingDrafts.get(id)
+    threadChats.delete(id)
     arrivingDrafts.delete(id)
     startedThreads.value.delete(id)
     startedThreads.value.set(landed, undefined)
