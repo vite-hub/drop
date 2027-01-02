@@ -976,6 +976,7 @@ watch(
   },
 )
 async function showMessage(thread: string, target = thread) {
+  activityScope.value = null
   await showChat(false, true)
   const chat = chatRef.value
   if (!chat || !chatShown.value) return

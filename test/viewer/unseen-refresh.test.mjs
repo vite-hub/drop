@@ -46,7 +46,9 @@ test("opening a linked reply in Chat reads only its thread", async () => {
     state.comments.data.value.push({ id: "pin", messageId: "root", version: 1, replies: [{ id: "reply" }] })
     const show = vi.fn()
     view.chatRef.value.show = show
+    view.activityScope.value = ["pin"]
     await view.showMessage("pin", "reply")
+    assert.equal(view.activityScope.value, null)
     assert.deepEqual(show.mock.calls, [["reply"]])
     assert.deepEqual(fetch.mock.calls[0][1].body.messages, ["root", "reply"])
   } finally {

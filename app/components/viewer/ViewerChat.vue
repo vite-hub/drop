@@ -239,6 +239,10 @@ async function jump(id: string) {
   flashed.value = id
   endFlash.start()
 }
+function browseQuote(id: string) {
+  emit("browse")
+  void jump(id)
+}
 async function show(id: string) {
   await until(logVisible).toBe(true)
   await jump(id)
@@ -290,6 +294,7 @@ defineExpose({
   <div ref="log" class="chat flex min-h-0 flex-1 flex-col">
     <MessageScroller class="min-h-0 flex-1">
       <MessageScrollerViewport
+        @pointerdown.self="emit('browse')"
         @wheel.passive="emit('browse')"
         @touchmove.passive="emit('browse')"
         @keydown.self.up.down.page-up.page-down.home.end="emit('browse')"
@@ -400,7 +405,7 @@ defineExpose({
                         :changes="message.ref.comment.changes"
                       />
                     </button>
-                    <ViewerChatQuote v-if="quote" class="quoted" :item="quote" jumps @click="jump(quote.id)" />
+                    <ViewerChatQuote v-if="quote" class="quoted" :item="quote" jumps @click="browseQuote(quote.id)" />
                     <ViewerChatEdit
                       v-if="message.edit && editing === item.id && answerIndex(message) !== undefined"
                       :busy="busy"
@@ -476,7 +481,7 @@ defineExpose({
           </MessageScrollerItem>
         </MessageScrollerContent>
       </MessageScrollerViewport>
-      <MessageScrollerButton aria-label="Scroll to the newest message">
+      <MessageScrollerButton aria-label="Scroll to the newest message" @click="emit('browse')">
         <Icon name="i-mingcute-down-line" />
       </MessageScrollerButton>
     </MessageScroller>
