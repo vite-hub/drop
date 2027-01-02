@@ -157,11 +157,13 @@ export default defineMcpTool({
     if (previewPulls) checkedPreviewPulls((drop.kind === "site" && drop.siteUrl) || "", previewPulls)
     if (links && drop.expired && trash !== false)
       throw new HTTPError({ status: 409, message: "This drop is in the Trash. Restore it first." })
-    const record = actionRecorder(drop, who, agentMetadata(agent))
-    const changed = Object.keys(change).length ? await updateDrop(drop, who, { ...change, agent }, event, record) : null
+    const changed = Object.keys(change).length ? await updateDrop(drop, who, { ...change, agent }, event, links) : null
     const updated = mcpDrop(changed ?? toSummary(drop), event.url.origin, drop)
-    if (links) {
-      await record("resources", resourcesDiffer(links), saveResources(drop, links))
+    if (links && !changed) {
+      await actionRecorder(drop, who, agentMetadata(agent)).commit("resources", {
+        changes: resourcesDiffer(links),
+        write: saveResources(drop, links),
+      })
     }
     if (previewPulls !== undefined) await savePreviewPulls(drop, previewPulls)
     const { threads, changed: skipped } = resolves?.length

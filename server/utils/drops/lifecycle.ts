@@ -15,7 +15,10 @@ import { inBatch, type Save } from "../drop-actions"
 import { drainBlobCleanup, deleteBlobKeys } from "./write"
 
 export const trashDrop = (row: DropRow, now = Date.now()) =>
-  db.update(drops).set({ trashedAt: now, trashReason: "deleted" }).where(eq(drops.id, row.id))
+  db
+    .update(drops)
+    .set({ trashedAt: now, trashReason: "deleted" })
+    .where(and(eq(drops.id, row.id), isNull(drops.trashedAt)))
 
 const ROLE_TAKEN = {
   "notes-folder": "You already have a Browser notes folder. Move it to the Trash first, then restore this one.",
@@ -39,9 +42,16 @@ export async function restoreDrop(row: DropRow, now = Date.now(), save: Save = i
   if (row.role && row.role !== "agent-image" && (await roleTaken(row)))
     throw new HTTPError({ status: 409, statusText: ROLE_TAKEN[row.role] })
   const stored = row.raw ?? row
+  const unchanged =
+    stored.trashedAt !== null
+      ? eq(drops.trashedAt, stored.trashedAt)
+      : and(isNull(drops.trashedAt), sql`${drops.lastAccessedAt} is ${stored.lastAccessedAt}`)!
   await save(
-    stored.trashedAt ? isNotNull(drops.trashedAt) : sql`${drops.lastAccessedAt} is ${stored.lastAccessedAt}`,
-    db.update(drops).set({ trashedAt: null, trashReason: null, lastAccessedAt: now }).where(eq(drops.id, row.id)),
+    unchanged,
+    db
+      .update(drops)
+      .set({ trashedAt: null, trashReason: null, lastAccessedAt: now })
+      .where(and(eq(drops.id, row.id), unchanged)),
   )
 }
 

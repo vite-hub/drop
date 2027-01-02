@@ -91,6 +91,32 @@ const changes = {
     () => patch({ folder: "box" }),
     "update",
   ],
+  "move and rename": [
+    () => {
+      insertDrop("box", { kind: "folder", blob_key: null })
+      insertDrop("doc")
+    },
+    () => patch({ folder: "box", title: "New" }),
+    "update",
+  ],
+  "move with position": [
+    () => {
+      insertDrop("box", { kind: "folder", blob_key: null })
+      insertDrop("anchor", { parent_id: "box" })
+      insertDrop("doc")
+    },
+    () => patch({ folder: "box", position: "bottom" }),
+    "update",
+  ],
+  "folder order": [
+    () => {
+      insertDrop("doc", { kind: "folder", blob_key: null })
+      insertDrop("first", { parent_id: "doc", placed_at: 20 })
+      insertDrop("second", { parent_id: "doc", placed_at: 10 })
+    },
+    () => patch({ order: ["second", "first"] }),
+    "update",
+  ],
   trash: [() => insertDrop("doc"), () => patch({ trashed: true }), "trash"],
   restore: [() => insertDrop("doc", { trashed_at: 5 }), () => patch({ trashed: false }), "restore"],
   "restore after expiry": [
@@ -110,6 +136,16 @@ for (const [name, [prepare, change, kind]] of Object.entries(changes)) {
     const before = row(id)
     assert.equal(await withoutHistory(change), false)
     assert.deepEqual(row(id), before)
+    if (name === "board save") {
+      const queued = sql
+        .prepare("SELECT blob_key FROM blob_cleanup")
+        .all()
+        .map((entry) => entry.blob_key)
+      assert.deepEqual(
+        [...objects.keys()].filter((key) => key !== before.blob_key),
+        queued,
+      )
+    }
     assert.deepEqual(lines(), [])
   })
 

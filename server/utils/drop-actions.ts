@@ -1,5 +1,5 @@
-import { and, desc, eq, sql, type SQL } from "drizzle-orm"
-import type { BatchItem, BatchResponse } from "drizzle-orm/batch"
+import { and, desc, eq, or, sql, type SQL } from "drizzle-orm"
+import type { BatchItem } from "drizzle-orm/batch"
 import { db } from "vite-hub/database"
 import { defineActions } from "whoacted"
 import type { AgentMetadata } from "#shared/agent"
@@ -16,23 +16,33 @@ export const recordAction = (...action: Parameters<typeof actionRow>) =>
   afterSave(actionRow(...action), "record-action", action[0].id)
 
 export type Writes = [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]]
-export type Save = <T extends Writes>(changes: SQL | undefined, ...writes: T) => Promise<BatchResponse<T>>
-export const inBatch: Save = (_changes, ...writes) => db.batch(writes)
+export type Save = (changes: SQL, ...writes: Writes) => Promise<void>
+export const inBatch: Save = async (_changes, ...writes) => {
+  await db.batch(writes)
+}
 
 export function actionRecorder(drop: Pick<DropRow, "id" | "version">, who: Identity, declared?: AgentMetadata) {
-  let recorded = false
-  return async <T extends Writes>(
-    kind: DropAction["kind"],
-    changes: SQL | undefined,
-    ...writes: T
-  ): Promise<BatchResponse<T>> => {
-    if (recorded) return db.batch(writes)
-    const line = actionRow(drop, who, kind, declared, Date.now(), changes).returning({ id: dropActions.id })
-    const [lines, ...results] = await db.batch([line, ...writes])
-    recorded = lines.length > 0
-    // SAFETY: a batch answers its statements in order, so what follows the history line is the writes' results.
-    return results as BatchResponse<T>
+  const conditions: SQL[] = []
+  const pending: BatchItem<"sqlite">[] = []
+  const save: Save = async (changes, ...writes) => {
+    conditions.push(changes)
+    pending.push(...writes)
   }
+  async function commit(kind: DropAction["kind"], resources?: { changes: SQL; write: BatchItem<"sqlite"> }) {
+    const changed = or(...conditions)
+    if (!changed && !resources) return
+    const now = Date.now()
+    const lines = changed ? [actionRow(drop, who, kind, declared, now, changed)] : []
+    if (resources) {
+      // Only label the request as a resource edit when nothing else changed.
+      const onlyLinks = changed ? and(resources.changes, sql`not (${changed})`) : resources.changes
+      lines.push(actionRow(drop, who, "resources", declared, now, onlyLinks))
+      pending.push(resources.write)
+    }
+    const [first, ...rest] = lines
+    await db.batch([first!, ...rest, ...pending])
+  }
+  return { save, commit }
 }
 
 export function actionRow(

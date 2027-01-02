@@ -3,7 +3,9 @@ import { type H3Event, HTTPError } from "vite-hub/server"
 import type * as v from "valibot"
 import { db } from "vite-hub/database"
 import { agentMetadata } from "#shared/agent"
-import { actionRecorder, type Save } from "./drop-actions"
+import { actionRecorder } from "./drop-actions"
+import { resourcesDiffer, saveResources } from "./resources"
+import type { DropResource } from "#shared/types"
 import type { DropPatchSchema } from "#shared/schemas"
 import { isPublic, type Share } from "#shared/share"
 import { slugify } from "#shared/links"
@@ -47,7 +49,7 @@ export async function updateDrop(
   who: Identity,
   { agent, ...body }: DropChange,
   event?: H3Event,
-  record = actionRecorder(found, who, agentMetadata(agent)),
+  links?: DropResource[],
 ) {
   const can = permissions(found, who)
   const onlyTrash = body.trashed === true && Object.keys(body).length === 1
@@ -138,7 +140,7 @@ export async function updateDrop(
   const fields = Object.keys(body)
   const only = fields.length === 1 && body.trashed !== undefined
   const action = only ? (body.trashed ? "trash" : "restore") : "update"
-  const save: Save = (changes, ...writes) => record(action, changes, ...writes)
+  const { save, commit } = actionRecorder(found, who, agentMetadata(agent))
   let drop = found
   if (restoring) {
     await restoreDrop(drop, now, save)
@@ -146,12 +148,10 @@ export async function updateDrop(
   }
   if (body.folder !== undefined) {
     await moveNode(drop, target, save)
-    drop = (await findDrop(drop.id, event)) ?? drop
   }
   if (place || order) {
     await place?.(drop.id, save)
     await order?.(save)
-    drop = (await findDrop(drop.id, event)) ?? drop
   }
   if (Object.keys(change).length) {
     const set = { ...change, ...(slug.followsTitle ? derivedLink(slug.slug) : {}) }
@@ -160,8 +160,8 @@ export async function updateDrop(
       const column = drops[key as keyof typeof set]
       return sql`${column} is not ${is(value, SQL) ? value : sql.param(value, column)}`
     })
-    const [[saved]] = await save(
-      or(...differs),
+    await save(
+      or(...differs)!,
       db
         .update(drops)
         .set({
@@ -172,19 +172,25 @@ export async function updateDrop(
               }
             : {}),
         })
-        .where(eq(drops.id, drop.id))
-        .returning({ slug: drops.slug, followsTitle: drops.followsTitle }),
+        .where(eq(drops.id, drop.id)),
     )
-    if (saved && slug.followsTitle) Object.assign(change, saved)
   }
   const renewed = body.renew || body.lifetime ? { lastAccessedAt: now } : {}
-  if (renewed.lastAccessedAt) await save(undefined, renewDrop(rootOf(drop), now))
+  if (renewed.lastAccessedAt) await save(sql`1`, renewDrop(rootOf(moved), now))
   if (body.trashed === true && !drop.expired) await save(isNull(drops.trashedAt), trashDrop(drop, now))
+  await commit(action, links ? { changes: resourcesDiffer(links), write: saveResources(drop, links) } : undefined)
   const trashed =
     body.trashed === true
       ? { trashedAt: drop.trashedAt ?? now, trashReason: drop.trashReason ?? ("deleted" as const), expired: true }
       : {}
-  if (stored.share !== own.share || (drop.parentId && Object.keys(share).length))
+  if (
+    body.folder !== undefined ||
+    place ||
+    order ||
+    slug.followsTitle ||
+    stored.share !== own.share ||
+    (drop.parentId && Object.keys(share).length)
+  )
     drop = (await findDrop(drop.id, event)) ?? drop
   else drop = { ...drop, ...change, raw: { ...(drop.raw ?? drop), ...change } }
   if (drop.kind === "folder") await notifyQueues(event, drop.id)

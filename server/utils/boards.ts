@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm"
+import { and, eq, sql } from "drizzle-orm"
 import { HTTPError } from "vite-hub/server"
 import { blob } from "vite-hub/blob"
 import { db } from "vite-hub/database"
@@ -19,7 +19,7 @@ import { actionRow } from "./drop-actions"
 import { afterSave } from "./logs"
 import type { AgentMetadata } from "#shared/agent"
 import { base64, fromBase64 } from "#shared/utils/bytes"
-import { drops, dropTexts } from "../databases/default/index"
+import { blobCleanup, drops, dropTexts } from "../databases/default/index"
 import { reviseDecisions } from "./decisions"
 import {
   deleteBlobKeys,
@@ -95,10 +95,28 @@ export async function writeBoard(
       })
       .where(and(eq(drops.id, drop.id), untouched))
       .returning({ id: drops.id })
-    const saved =
-      changed && change.who
-        ? (await db.batch([actionRow(drop, change.who, "board", agent, now, untouched), update]))[1]
-        : await update
+    let saved
+    try {
+      saved =
+        changed && change.who
+          ? (await db.batch([actionRow(drop, change.who, "board", agent, now, untouched), update]))[1]
+          : await update
+    } catch (error) {
+      // The response can fail after commit. Check ownership on the writer
+      // before scheduling deletion, so a lost response never deletes the live board.
+      await afterSave(
+        db
+          .insert(blobCleanup)
+          .select(sql`
+          select ${crypto.randomUUID()}, ${key}, ${now + 60_000}
+          where not exists (select 1 from ${drops} where ${drops.id} = ${drop.id} and ${drops.blobKey} = ${key})
+        `)
+          .onConflictDoNothing(),
+        "board-cleanup",
+        drop.id,
+      )
+      throw error
+    }
     if (!saved.length) {
       await deleteBlobKeys([key])
       continue

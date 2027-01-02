@@ -179,6 +179,7 @@ export async function moveNode(drop: DropRow, target: DropRow | null, save: Save
   const derived = own.followsTitle || own.slug === null
   const slug = await uniqueSlug(target?.id ?? null, derived ? slugify(own.title) : own.slug!, own.id)
   const life = target ? {} : { lifetime: drop.lifetime, keepReason: drop.keepReason, lastAccessedAt: now }
+  const moving = sql`${drops.parentId} is not ${target?.id ?? null}`
   const move = db
     .update(drops)
     .set({
@@ -187,11 +188,18 @@ export async function moveNode(drop: DropRow, target: DropRow | null, save: Save
       placedAt: await nextPlacedAt(target?.id, now),
       ...life,
     })
-    .where(eq(drops.id, drop.id))
+    .where(and(eq(drops.id, drop.id), moving))
   await save(
-    sql`${drops.parentId} is not ${target?.id ?? null}`,
+    moving,
     move,
-    ...(target ? [touchFolder(target.id, now)] : []),
+    ...(target
+      ? [
+          db
+            .update(drops)
+            .set({ updatedAt: now })
+            .where(and(eq(drops.id, target.id), sql`changes() = 1`)),
+        ]
+      : []),
   )
 }
 
@@ -204,13 +212,26 @@ const siblingsOf = (folderId: string) =>
     .limit(500)
 
 async function writePlaces(folderId: string, places: Map<string, number>, save: Save) {
-  const [first, ...rest] = [...places].map(([id, placedAt]) =>
+  if (!places.size) return
+  const ranks = JSON.stringify(Object.fromEntries(places))
+  // A retry can assign fresh timestamps without moving anything. Compare the
+  // visible order inside the batch, after any concurrent placement has landed.
+  const reordered = sql`exists (
+    select 1 from (
+      select row_number() over (order by child.placed_at desc, child.id) as previous,
+             row_number() over (order by coalesce(plan.value, child.placed_at) desc, child.id) as proposed
+      from ${drops} as child
+      left join json_each(${ranks}) as plan on plan.key = child.id
+      where child.parent_id = ${folderId} and child.trashed_at is null
+    ) where previous != proposed
+  )`
+  await save(
+    reordered,
     db
       .update(drops)
-      .set({ placedAt })
-      .where(and(eq(drops.id, id), eq(drops.parentId, folderId))),
+      .set({ placedAt: sql`(select value from json_each(${ranks}) where key = "drops"."id")` })
+      .where(and(eq(drops.parentId, folderId), sql`${drops.id} in (select key from json_each(${ranks}))`, reordered)),
   )
-  if (first) await save(undefined, first, ...rest)
 }
 
 export async function planPlacement(folder: DropRow | null, id: string | undefined, position: Position) {
