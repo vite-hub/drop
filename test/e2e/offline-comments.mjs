@@ -217,10 +217,7 @@ const landedPosts = () => sent.filter((entry) => entry.status >= 200 && entry.st
 // Viewer helpers.
 async function open(page, target) {
   await page.goto(target.page)
-  await page
-    .getByRole("button", { name: /^Comments/ })
-    .first()
-    .waitFor()
+  await page.locator('[data-usage="comments"]').first().waitFor()
   // Hydration: the server-rendered buttons ignore a click until Vue mounts, which takes longer than a fixed wait on a
   // busy machine. Then the outbox learns who's signed in from /api/me.
   await page.waitForFunction(() => document.querySelector("#__nuxt")?.__vue_app__?.$nuxt?.isHydrating === false, null, {
@@ -228,12 +225,15 @@ async function open(page, target) {
   })
   await page.waitForTimeout(2500)
 }
-const commentMode = (page) => page.getByRole("button", { name: /^Comments/ }).first()
-async function startCommenting(page) {
-  if ((await commentMode(page).getAttribute("aria-pressed")) !== "true") await commentMode(page).click()
+const boxTool = (page) =>
+  page.getByRole("group", { name: "Point at the page" }).getByRole("button", { name: "Box", exact: true })
+async function openChat(page) {
+  if (!(await newComment(page).isVisible())) await page.locator('[data-usage="comments"]').first().click()
+  await newComment(page).waitFor()
 }
-async function stopCommenting(page) {
-  if ((await commentMode(page).getAttribute("aria-pressed")) === "true") await commentMode(page).click()
+async function startCommenting(page) {
+  await openChat(page)
+  if ((await boxTool(page).getAttribute("aria-pressed")) !== "true") await boxTool(page).click()
 }
 const list = (page) => page.locator("[data-slot='comment-panel-items']")
 async function showList(page) {
@@ -250,18 +250,14 @@ async function showList(page) {
 }
 const item = (page, body) => list(page).getByRole("listitem").filter({ hasText: body })
 const threadMessages = (page) => page.locator("[data-slot='comment-thread-messages']")
-const newComment = (page) => page.getByRole("region", { name: "New comment" }).getByRole("textbox", { name: "Comment" })
+const newComment = (page) => page.getByRole("textbox", { name: "Message" })
 async function frameBox(page) {
   const box = await page.locator("iframe").first().boundingBox()
   assert.ok(box, "the drop's frame is on the page")
   return box
 }
 /** The open composer's screenshot, folded away under "Show 1 picture" or not. */
-const composerShot = (page) => page.locator('[data-pin-composer] [aria-label^="Remove screenshot"]')
-async function removeShot(page) {
-  await page.locator('[data-pin-composer] [data-slot="comment-image-stack-toggle"]').click()
-  await composerShot(page).click()
-}
+const composerShot = (page) => page.locator('[data-page-composer] [aria-label^="Remove screenshot"]')
 async function pin(page, x, y, body) {
   await startCommenting(page)
   const box = await frameBox(page)
@@ -283,7 +279,7 @@ async function area(page, from, to, body) {
   await page.mouse.move(box.x + to[0], box.y + to[1], { steps: 4 })
   await page.mouse.up()
   await newComment(page).waitFor()
-  await removeShot(page)
+  await composerShot(page).waitFor({ state: "attached", timeout: 15_000 })
   await pasteImage(page)
   await newComment(page).fill(body)
   await newComment(page).press("Enter")
@@ -300,10 +296,9 @@ async function pasteImage(page) {
     data.items.add(new File([blob], "pasted.png", { type: "image/png" }))
     textarea.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }))
   })
-  await page.locator('[data-pin-composer] img[alt="pasted.png"]').waitFor({ state: "attached", timeout: 5000 })
+  await page.locator('[data-page-composer] img[alt="pasted.png"]').waitFor({ state: "attached", timeout: 5000 })
 }
 async function selectText(page, words, body) {
-  await stopCommenting(page)
   await page
     .frameLocator("iframe")
     .first()
@@ -331,9 +326,9 @@ async function pageComment(page, body, { viaPalette = true } = {}) {
     await page.keyboard.press("ControlOrMeta+k")
     await page.getByRole("option", { name: "Comment on this item", exact: true }).click()
   } else {
-    await startCommenting(page)
+    await openChat(page)
   }
-  const box = page.getByRole("textbox", { name: "Comment on this item", exact: true })
+  const box = newComment(page)
   await box.waitFor()
   await box.fill(body)
   await box.press("Enter")
@@ -420,13 +415,15 @@ function saved(page) {
         const all = await done(db.transaction(name).objectStore(name).getAll())
         for (const record of all) {
           const blobs = []
+          let place
           const walk = (value, depth = 0) => {
+            if (typeof value?.place === "string") place = JSON.parse(value.place)
             if (value instanceof Blob) blobs.push(value.size)
             else if (value && typeof value === "object" && depth < 6)
               for (const inner of Object.values(value)) walk(inner, depth + 1)
           }
           walk(record)
-          records.push({ store: name, text: JSON.stringify(record).slice(0, 2000), blobs })
+          records.push({ store: name, text: JSON.stringify(record).slice(0, 2000), blobs, place })
         }
       }
       db.close()
@@ -516,10 +513,7 @@ await step("1. Offline write: five show at once as waiting, the dock says 5 not 
 const stale = []
 await step("2. Reload: all five come back, the image too", async (check) => {
   await page.reload()
-  await page
-    .getByRole("button", { name: /^Comments/ })
-    .first()
-    .waitFor()
+  await page.locator('[data-usage="comments"]').first().waitFor()
   await page.waitForTimeout(2500)
   await showList(page)
   for (const body of four)
@@ -535,8 +529,11 @@ await step("2. Reload: all five come back, the image too", async (check) => {
   await showList(page)
   const areaEntry = await entriesWith(page, AREA)
   check(
-    areaEntry.some((record) => record.blobs.some((size) => size > 0)),
-    "the area's pasted image is still saved",
+    areaEntry.some(
+      (record) =>
+        record.blobs.length === 2 && record.place?.kind === "area" && record.place.ow > 0 && record.place.oh > 0,
+    ),
+    "the area anchor, screenshot and pasted image are still saved",
   )
   const thumb = await rowImage(page, PIN)
     .getAttribute("src", { timeout: 5000 })
@@ -567,7 +564,9 @@ await step(
     await page.waitForTimeout(2000)
     check(server.comments.length === 4, `four threads (${server.comments.length}: ${server.bodies.join(" | ")})`)
     check(server.replies.length === 1, `one reply (${server.replies.length})`)
-    check(server.images === 2, `two images, the pin's screenshot and the pasted one (${server.images})`)
+    const savedArea = server.comments.find((comment) => comment.body === AREA)
+    check(savedArea?.kind === "area" && savedArea.ow > 0 && savedArea.oh > 0, "the area keeps its bounds")
+    check(server.images === 3, `both screenshots and the pasted image (${server.images})`)
     const thumb = await rowImage(page, PIN)
       .getAttribute("src", { timeout: 5000 })
       .catch(() => null)
@@ -676,8 +675,7 @@ await step("5a. Refused with 404 (drop trashed): the words stay, Copy and Discar
   await until(() => sent.some((entry) => entry.url.includes(doomed.id) && entry.status === 404), WAIT, "the 404")
   await showList(page)
   check(
-    await page
-      .getByText(GONE)
+    await item(page, GONE)
       .first()
       .isVisible()
       .catch(() => false),
@@ -993,7 +991,7 @@ await step("9. Private queued text and image are hidden after session expiry and
     const trigger = tab.getByRole("button", { name: "Unsent comments (1)" })
     await trigger.click()
     await recovery.getByText(words).waitFor()
-    check((await entriesWith(tab, words))[0].blobs.length === 1, "the image stays with the draft")
+    check((await entriesWith(tab, words))[0].blobs.length === 2, "both images stay with the draft")
     check((await recovery.locator("a[download]").count()) === 0, "the panel omits filenames and download links")
     await recovery.getByRole("button", { name: "Collapse unsent comments" }).click()
     await recovery.waitFor({ state: "hidden" })
@@ -1114,7 +1112,8 @@ async function sendTimed(page, body) {
         resolve(ms)
       }
       const observer = new MutationObserver(() => {
-        if (start !== undefined && !document.querySelector("[data-pin-composer]")) finish(performance.now() - start)
+        if (start !== undefined && !document.querySelector("[data-page-composer] textarea")?.value)
+          finish(performance.now() - start)
       })
       observer.observe(document.body, { childList: true, subtree: true })
       setTimeout(() => finish(Infinity), 3000)

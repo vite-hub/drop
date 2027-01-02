@@ -3,7 +3,7 @@
   "dialect": "sqlite",
   "id": "8b368fd0-2ebf-43a3-a290-2944cc649607",
   "prevIds": [
-    "146568df-3909-4017-868a-c4346c2b18fd"
+    "774315cf-614a-430e-b0be-944209677a71"
   ],
   "ddl": [
     {
@@ -3179,6 +3179,16 @@
     {
       "table": "inbox_messages",
       "name": "snoozed_until",
+      "type": "integer",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "inbox_messages",
+      "name": "sender_done",
       "type": "integer",
       "notNull": false,
       "autoincrement": false,

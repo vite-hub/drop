@@ -33,6 +33,9 @@ const props = defineProps<{
   busy?: boolean
   readonly?: boolean
   variants?: { id: string; label: string }[]
+  pick?: { quote?: string; label?: string }
+  unread?: ReadonlySet<string>
+  pin?: (body: string, files: File[], mentions: string[]) => void
 }>()
 const emit = defineEmits<{
   openComment: [comment: DropComment]
@@ -40,6 +43,9 @@ const emit = defineEmits<{
   answer: [index: number, value: DecisionAnswer | null, onSaved?: (saved: boolean) => void]
   edit: [index: number, id: string, body: string, mentions: string[]]
   resolve: [index: number, resolved: boolean]
+  browse: []
+  seen: [messages: string[]]
+  unpick: []
 }>()
 const shown = defineModel<number>("shown", { default: 0 })
 
@@ -75,6 +81,7 @@ const quickAsk = computed(() => {
   const at = items.value.findLastIndex((item) => item.kind === "message" && item.quickReplies)
   return items.value.slice(at + 1).some((item) => item.mine) ? undefined : items.value[at]?.id
 })
+const isImage = (type: string) => type.startsWith("image/")
 const byId = computed(() => new Map(items.value.map((item) => [item.id, item])))
 const rows = computed(() =>
   items.value.map((item, index) => {
@@ -85,6 +92,10 @@ const rows = computed(() =>
     return {
       item,
       message,
+      picture:
+        message?.ref &&
+        message.ref.comment.kind !== "text" &&
+        message.attachments.findLast((file) => isImage(file.contentType) && file.filename.startsWith("screenshot.")),
       question: item.kind === "question" ? item : undefined,
       decision: item.kind === "question" && item.index !== undefined ? props.decisions[item.index] : undefined,
       quote,
@@ -98,7 +109,6 @@ const rows = computed(() =>
   }),
 )
 const ids = computed(() => items.value.map((item) => item.id))
-const isImage = (type: string) => type.startsWith("image/")
 
 const polls = shallowReactive(new Map<number, InstanceType<typeof ViewerPoll>>())
 function holdPoll(index: number, poll: Element | ComponentPublicInstance | null) {
@@ -107,11 +117,17 @@ function holdPoll(index: number, poll: Element | ComponentPublicInstance | null)
   else polls.delete(index)
 }
 
-const composer = useTemplateRef<{ focus: () => void }>("composer")
+const composer = useTemplateRef<{ focus: () => void; fail: (reason?: string) => void }>("composer")
 const replyId = ref<string>()
+watch(
+  () => Boolean(props.pin),
+  (picked) => picked && (replyId.value = undefined),
+)
 const replying = computed(() => rows.value.find(({ item, reply }) => reply && item.id === replyId.value))
 const answering = computed(() => replying.value && answerIndex(replying.value))
-const written = ref("")
+const draft = injectReviewDraft()!
+watch(draft.scope, () => (replyId.value = undefined), { flush: "sync" })
+const written = draft.body
 const text = computed({
   get: () => (answering.value === undefined ? written.value : draftOf(answering.value)),
   set: (value) => {
@@ -120,6 +136,7 @@ const text = computed({
   },
 })
 const placeholder = computed(() => {
+  if (props.pin) return "Say something about it…"
   if (!replying.value) return "Write a message…"
   return (answering.value !== undefined && props.decisions[answering.value]?.note) || "Write your reply…"
 })
@@ -129,13 +146,15 @@ function setDraft(index: number, value: string) {
   if (poll) poll.draft = value
 }
 function replyTo(id: string) {
+  if (props.pin) emit("unpick")
   replyId.value = id
   composer.value?.focus()
 }
 function cancelReply(event: Event) {
-  if (!replying.value) return
+  if (event.defaultPrevented || (!replying.value && !props.pin)) return
   event.preventDefault()
   event.stopPropagation()
+  if (props.pin) emit("unpick")
   replyId.value = undefined
   composer.value?.focus()
 }
@@ -181,6 +200,36 @@ const mayResolve = (index: number) =>
 
 const log = useTemplateRef<HTMLElement>("log")
 const logVisible = useElementVisibility(log)
+watchPostEffect((cleanup) => {
+  const messages = new Map<Element, string>()
+  const observer = new IntersectionObserver(
+    (entries) => {
+      const seen: string[] = []
+      for (const entry of entries) {
+        const id = messages.get(entry.target)
+        if (!id || !entry.isIntersecting || !entry.intersectionRatio) continue
+        observer.unobserve(entry.target)
+        seen.push(id)
+      }
+      if (seen.length) emit("seen", seen)
+    },
+    { threshold: 0.01 },
+  )
+  cleanup(() => {
+    messages.clear()
+    observer.disconnect()
+  })
+  const unread = props.unread
+  if (!unread?.size || !log.value) return
+  const rootMessageIds = new Map(props.comments.map((comment) => [comment.id, comment.messageId]))
+  for (const row of log.value.querySelectorAll<HTMLElement>("[data-message]")) {
+    const key = row.dataset.message!
+    const id = rootMessageIds.get(key) ?? key
+    if (!unread.has(id)) continue
+    messages.set(row, id)
+    observer.observe(row)
+  }
+})
 const flashed = ref<string>()
 const endFlash = useTimeoutFn(() => (flashed.value = undefined), 2200, { immediate: false })
 async function jump(id: string) {
@@ -190,12 +239,19 @@ async function jump(id: string) {
   flashed.value = id
   endFlash.start()
 }
+function browseQuote(id: string) {
+  emit("browse")
+  void jump(id)
+}
+async function show(id: string) {
+  await until(logVisible).toBe(true)
+  await jump(id)
+}
 async function open(index: number, option?: number, reply?: string) {
   const decision = props.decisions[index]
   if (!decision) return
   shown.value = index
-  await until(logVisible).toBe(true)
-  await jump(reply && byId.value.has(reply) ? reply : `question:${decision.id}`)
+  await show(reply && byId.value.has(reply) ? reply : `question:${decision.id}`)
   if (option !== undefined) polls.get(index)?.focus(option)
 }
 
@@ -225,6 +281,9 @@ function letGo() {
 defineExpose({
   choose: (index: number, option: number) => polls.get(index)?.choose(option),
   focus: () => composer.value?.focus(),
+  clearReply: () => (replyId.value = undefined),
+  fail: (reason?: string) => composer.value?.fail(reason),
+  show,
   composing: computed(() => Boolean(editing.value)),
   open,
   draftOf,
@@ -235,13 +294,18 @@ defineExpose({
 <template>
   <div ref="log" class="chat flex min-h-0 flex-1 flex-col">
     <MessageScroller class="min-h-0 flex-1">
-      <MessageScrollerViewport>
+      <MessageScrollerViewport
+        @pointerdown.self="emit('browse')"
+        @wheel.passive="emit('browse')"
+        @touchmove.passive="emit('browse')"
+        @keydown.self.up.down.page-up.page-down.home.end="emit('browse')"
+      >
         <MessageScrollerContent aria-label="Chat" class="gap-0! overflow-x-clip px-3 pt-3 pb-4" :items="ids" role="log">
           <p v-if="!items.length" class="m-auto max-w-xs p-6 text-center text-sm text-balance text-muted">
             No messages yet. Messages here comment on the whole drop.
           </p>
           <MessageScrollerItem
-            v-for="{ item, message, question, decision, quote, chips, big, day, first, last, reply } in rows"
+            v-for="{ item, message, picture, question, decision, quote, chips, big, day, first, last, reply } in rows"
             :key="item.id"
             class="first:mt-auto"
             :message-id="item.id"
@@ -325,13 +389,24 @@ defineExpose({
                   <template v-else-if="message">
                     <button
                       v-if="message.ref"
-                      class="ref"
+                      :aria-label="`Show where: ${message.ref.label}`"
+                      :class="picture || message.ref.comment.quote ? 'place' : 'ref'"
+                      :title="message.ref.label"
                       type="button"
                       @click="emit('openComment', message.ref.comment)"
                     >
-                      {{ message.ref.label }}
+                      <img v-if="picture" alt="" loading="lazy" :src="picture.url" />
+                      <span v-else-if="message.ref.comment.quote" class="words">
+                        <Icon name="i-mingcute-quote-left-line" /><span>{{ message.ref.comment.quote }}</span>
+                      </span>
+                      <template v-else>{{ message.ref.label }}</template>
+                      <LazyViewerMoveChanges
+                        v-if="message.ref.comment.changes"
+                        class="p-2.5"
+                        :changes="message.ref.comment.changes"
+                      />
                     </button>
-                    <ViewerChatQuote v-if="quote" class="quoted" :item="quote" jumps @click="jump(quote.id)" />
+                    <ViewerChatQuote v-if="quote" class="quoted" :item="quote" jumps @click="browseQuote(quote.id)" />
                     <ViewerChatEdit
                       v-if="message.edit && editing === item.id && answerIndex(message) !== undefined"
                       :busy="busy"
@@ -340,7 +415,11 @@ defineExpose({
                       @save="(body, mentions) => saveEdit(answerIndex(message!)!, item.id, body, mentions)"
                     />
                     <template v-else>
-                      <span v-for="file in message.attachments" :key="file.id" class="mb-1 block">
+                      <span
+                        v-for="file in message.attachments.filter((entry) => entry !== picture)"
+                        :key="file.id"
+                        class="mb-1 block"
+                      >
                         <img
                           v-if="isImage(file.contentType)"
                           :alt="file.filename"
@@ -403,15 +482,23 @@ defineExpose({
           </MessageScrollerItem>
         </MessageScrollerContent>
       </MessageScrollerViewport>
-      <MessageScrollerButton aria-label="Scroll to the newest message">
+      <MessageScrollerButton aria-label="Scroll to the newest message" @click="emit('browse')">
         <Icon name="i-mingcute-down-line" />
       </MessageScrollerButton>
     </MessageScroller>
     <slot name="agent-mentions" :activity="ids" />
+    <slot name="tray" />
     <div
-      class="mx-3 mb-3 shrink-0 rounded-[22px] border border-default focus-within:border-accented"
+      class="relative mx-3 mb-3 shrink-0 rounded-[22px] border border-default bg-default focus-within:border-accented"
       @keydown.esc="cancelReply"
     >
+      <div v-if="pick" class="picked">
+        <Icon v-if="pick.quote" name="i-mingcute-quote-left-line" />
+        <span>{{ pick.quote ?? pick.label }}</span>
+        <button aria-label="Remove what you picked" title="Remove" type="button" @click="emit('unpick')">
+          <Icon name="i-mingcute-close-line" />
+        </button>
+      </div>
       <div v-if="replying" class="replying">
         <ViewerChatQuote class="flex-1" :item="replying.item" />
         <button aria-label="Cancel the reply" type="button" @click="cancelReply">
@@ -429,6 +516,8 @@ defineExpose({
         ref="composer"
         v-model="text"
         :deliver="replying ? deliver : undefined"
+        :draft="draft"
+        :pin="pin"
         label="Message"
         :placeholder="placeholder"
         @draft-change="(id, pending) => emit('draftChange', id, pending)"
@@ -514,6 +603,48 @@ defineExpose({
   color: var(--ui-text-muted);
   font-size: 12px;
   line-height: 16px;
+}
+.place {
+  display: block;
+  width: calc(100% + 12px);
+  margin: -3px -6px 8px;
+  overflow: hidden;
+  border-radius: 11px;
+  background: var(--ui-bg);
+  box-shadow: 0 0 0 1px var(--ui-border);
+  text-align: start;
+}
+.place:hover {
+  box-shadow: 0 0 0 1px var(--ui-border-accented);
+}
+.place > img {
+  display: block;
+  max-width: 100%;
+  max-height: 270px;
+  margin: 0 auto;
+  object-fit: cover;
+  object-position: 0 0;
+}
+.words {
+  display: flex;
+  gap: 7px;
+  padding: 8px 10px;
+  color: var(--ui-text-toned);
+  font-size: 13px;
+  line-height: 18px;
+}
+.words > span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+.words :deep(.iconify) {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-top: 2px;
+  color: var(--ui-text-muted);
 }
 .ref:is(:hover, :focus-visible) {
   text-decoration: underline;
@@ -640,6 +771,42 @@ time {
 }
 .chips button:active {
   scale: 0.94;
+}
+.picked {
+  display: flex;
+  gap: 7px;
+  align-items: flex-start;
+  padding: 10px 8px 0 14px;
+  color: var(--ui-text-toned);
+  font-size: 13px;
+  line-height: 18px;
+}
+.picked > span {
+  display: -webkit-box;
+  flex: 1;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  min-width: 0;
+  overflow: hidden;
+}
+.picked > :deep(.iconify) {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-top: 2px;
+  color: var(--ui-text-muted);
+}
+.picked button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  font-size: 12px;
+}
+.picked button:hover {
+  background: var(--ui-bg-elevated);
 }
 .replying {
   --quote-lines: 1;

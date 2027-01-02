@@ -16,6 +16,7 @@ const props = defineProps<{
   docked?: boolean
   phoneBar?: boolean
   bare?: boolean
+  away?: boolean
 }>()
 const emit = defineEmits<{ close: [] }>()
 const peek = defineModel<boolean>("peek", { default: false })
@@ -27,7 +28,7 @@ const panel = useTemplateRef<HTMLElement>("panel")
 const place = useTemplateRef<HTMLElement>("place")
 const pill = useTemplateRef<{ $el: HTMLElement }>("toolbar")
 const bar = useTemplateRef<HTMLElement>("bar")
-const toolbar = computed(() => (props.docked && props.bare ? bar.value : (pill.value?.$el ?? null)))
+const toolbar = computed(() => (props.away ? null : props.docked && props.bare ? bar.value : (pill.value?.$el ?? null)))
 const tabs = useTemplateRef<HTMLElement>("tabs")
 const tabChildren = shallowRef<HTMLElement[]>([])
 const OPEN_CARD = '[data-page-tab][data-state="open"], [data-decision]:not([data-collapsed], [data-full])'
@@ -303,7 +304,7 @@ watch(
       </div>
       <div
         ref="place"
-        v-show="!docked || !bare"
+        v-show="!away && (!docked || !bare)"
         class="review-place relative z-[2] grid max-w-full shrink-0 justify-items-center"
         :class="{ 'review-away': hideTools }"
         :style="foldTo"

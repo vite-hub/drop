@@ -7,7 +7,6 @@ const props = defineProps<{
   comments: DropComment[]
   canComment: boolean
   visible: boolean
-  mode?: boolean
   draftKey?: string
 }>()
 const emit = defineEmits<{ open: [comment: DropComment]; expand: []; draftChange: [id: string, pending: boolean] }>()
@@ -21,7 +20,6 @@ const count = computed(() => props.comments.length)
 const waiting = computed(() => props.comments.filter(waitsOnReader).length)
 const state = computed(() => {
   if (!props.visible) return "none"
-  if (props.mode && props.canComment) return "open"
   if (expanded.value && (count.value || props.canComment)) return "open"
   if (props.canComment) return "hint"
   return count.value ? "count" : "none"
@@ -74,7 +72,7 @@ function press() {
   expanded.value = true
 }
 function escape(event: KeyboardEvent) {
-  if (props.mode || state.value !== "open") return
+  if (state.value !== "open") return
   event.stopPropagation()
   event.preventDefault()
   close("always")
@@ -87,15 +85,6 @@ onClickOutside(root, () => close())
 useEventListener("blur", () => document.activeElement instanceof HTMLIFrameElement && close())
 watch(state, (now) => now === "none" && (expanded.value = false))
 watch(expanded, (now) => now && emit("expand"))
-
-watch(
-  () => props.mode && composing.value,
-  (active) => {
-    if (!active) return
-    expanded.value = false
-    void nextTick(focus)
-  },
-)
 
 const atTop = usePageCardAtTop()
 const top = computed(() => state.value === "open" && atTop.value)
@@ -170,11 +159,7 @@ defineExpose({ focus, close, composing })
       ref="card"
       aria-label="Comments on the whole page"
       class="pointer-events-auto flex min-w-0 flex-col overflow-hidden bg-default"
-      :class="
-        state === 'open'
-          ? ['page-card', mode ? 'rounded-[18px] surface-comment' : 'rounded-xl shadow-md ring ring-default']
-          : 'page-tab'
-      "
+      :class="state === 'open' ? 'page-card rounded-xl shadow-md ring ring-default' : 'page-tab'"
       :inert="state === 'none'"
       :style="drag?.moved ? { translate: `0 ${drag.by}px`, transition: 'none', cursor: 'grabbing' } : undefined"
       :data-dragging="drag?.moved || undefined"
@@ -182,7 +167,6 @@ defineExpose({ focus, close, composing })
       @pointerdown="grab"
     >
       <CommentTrigger
-        v-if="!mode"
         ref="trigger"
         :active="state === 'open'"
         :count="count"
@@ -208,7 +192,7 @@ defineExpose({ focus, close, composing })
       </CommentTrigger>
       <div v-show="state === 'open'" class="flex min-h-0 flex-col overflow-y-auto overscroll-contain">
         <ul
-          v-if="count && !mode"
+          v-if="count"
           aria-label="Comments on the whole page"
           class="min-h-0 overflow-y-auto overscroll-contain border-t border-default"
         >
@@ -235,7 +219,7 @@ defineExpose({ focus, close, composing })
             </button>
           </li>
         </ul>
-        <div v-show="canComment" class="shrink-0" :class="!mode && 'border-t border-default'">
+        <div v-show="canComment" class="shrink-0 border-t border-default">
           <slot />
           <KeepAlive>
             <LazyViewerPageComposer

@@ -287,10 +287,7 @@ export function useViewerAnnotations(options: {
     pen.sizes[pen.tip] = Math.min(sizes.length - 1, Math.max(0, pen.sizes[pen.tip] + step))
   }
   const draftingArea = computed(
-    () =>
-      (options.reviewOpen?.value ?? true) &&
-      popover.value?.type === "new" &&
-      ["area", "image"].includes(popover.value.pending.kind),
+    () => popover.value?.type === "new" && ["area", "image"].includes(popover.value.pending.kind),
   )
 
   function dismiss() {
@@ -415,8 +412,7 @@ export function useViewerAnnotations(options: {
       const file = image ? new File([image], `screenshot.${type.split("/")[1]}`, { type }) : null
       captures.get(shot)?.settle(file)
       if (file && popover.value?.type === "new" && popover.value.shot === shot) {
-        options.shot?.(file)
-        shotTaken = true
+        attachShot(file)
       }
     }
     if (message.type === "marker")
@@ -464,6 +460,7 @@ export function useViewerAnnotations(options: {
   }
 
   function commentOn({ selector, quote, quoteContext, label, rect }: CommentedText, suggest = false) {
+    dropShot()
     popover.value = {
       type: "new",
       pending: {
@@ -487,6 +484,7 @@ export function useViewerAnnotations(options: {
   function pickImage(area: Area, x: number, y: number) {
     if (!lightbox.value || !commenting.value) return
     const { selector, imageKey, alt, label, at, pdfPage, file } = lightbox.value
+    dropShot()
     const shot = file ? capture(file) : undefined
     popover.value = {
       type: "new",
@@ -500,16 +498,14 @@ export function useViewerAnnotations(options: {
       y,
       ...(shot === undefined ? {} : { shot }),
     }
-    if (!file) return
-    dropShot()
+    if (file) attachShot(file)
+  }
+  function attachShot(file: File) {
     options.shot?.(file)
     shotTaken = true
   }
   const imageDraft = computed(() =>
-    (options.reviewOpen?.value ?? true) &&
-    popover.value?.type === "new" &&
-    popover.value.pending.kind === "image" &&
-    popover.value.pending.ow
+    popover.value?.type === "new" && popover.value.pending.kind === "image" && popover.value.pending.ow
       ? popover.value.pending
       : undefined,
   )
@@ -556,6 +552,7 @@ export function useViewerAnnotations(options: {
     commentOn,
     pickImage,
     shotFor,
+    attachShot,
     onCancelShot: cancelShot.on,
   }
 }

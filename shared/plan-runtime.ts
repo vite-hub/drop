@@ -2600,7 +2600,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     const m = e.data;
     if (!m || !m.__drop || e.source !== parent) return;
     if (m.type === "markers") { markers = m.markers; if (!pinsPrimed) { pinsPrimed = true; for (const x of markers) seenPins.add(x.id); } if (pendingFocus) focusMarker(pendingFocus); else render(); }
-    if (m.type === "clear-selection") { getSelection().removeAllRanges(); if (lastQuote) post({ type: "selection", clear: true }); lastQuote = ""; draft.innerHTML = ""; setDrawn(null); zoomDraft(); if (highlights) CSS.highlights.delete("vh-comment-draft"); if (drafted) { drafted = null; quietUntil = Date.now() + 3000; render(); } }
+    if (m.type === "clear-selection") { getSelection().removeAllRanges(); if (lastQuote) post({ type: "selection", clear: true }); lastQuote = ""; if (highlights) CSS.highlights.delete("vh-comment-draft"); if (drafted) { drafted = null; quietUntil = Date.now() + 3000; render(); } }
     if (m.type === "hold-selection" && lastRange) { drafted = lastRange; if (highlights) CSS.highlights.set("vh-comment-draft", new Highlight(drafted)); render(); if (matchMedia("(pointer: coarse)").matches) { if (lastQuote) post({ type: "selection", clear: true }); lastQuote = ""; getSelection()?.removeAllRanges(); } }
     // Answered once the page is held, so Drop can take focus without the page seeing it go (EVENT_HOLD).
     if (m.type === "tool" && m.tool === "move" && m.move && AUTHORED && !createMove) loadMove(m.move);
@@ -2610,6 +2610,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     if (m.type === "pen") setPen(m);
     if (m.type === "swipe") { swipeOn = m.on === true; if (!swipeOn) stopSwipe(); }
     if (m.type === "menu") menuOn = m.on === true;
+    if (m.type === "pick-at") { const r = elementAt(m.x, m.y).getBoundingClientRect(); finishArea(r.left, r.top, r.right, r.bottom); }
     // The only listener here that can stop a scroll, so it is on the page just while Drop takes the pull.
     if (m.type === "pull") {
       const zone = Number(m.zone) > 0 ? Number(m.zone) : 0;
@@ -2727,6 +2728,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     if (e.metaKey || e.ctrlKey || e.altKey || typing || e.defaultPrevented) return;
     // With text selected, C comments on it and E suggests an edit to it: the bar over it is outside the page's focus.
     if (lastQuote && (key === "c" || key === "e")) { e.preventDefault(); return post({ type: "key", key }); }
+    if (key === "c" && !e.shiftKey && !e.repeat && !e.isComposing && !openLayer()) return post({ type: "key", key, tool });
     // Shift+D is Download and D is Draft, so the frame keeps them apart.
     if (key === "d" && e.shiftKey) post({ type: "key", key: "D", tool });
     else if (/^[vrsuxbpatzjklmd?[1-9]$/.test(key) || (tool === "mark" && key === "]")) post({ type: "key", key, tool });

@@ -278,6 +278,7 @@ export const inboxMessages = sqliteTable(
     done: integer("done", { mode: "boolean" }),
     doneBy: text("done_by"),
     snoozedUntil: integer("snoozed_until"),
+    senderDone: integer("sender_done", { mode: "boolean" }),
   },
   (table) => [
     index("inbox_messages_wake_idx")

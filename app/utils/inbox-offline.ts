@@ -11,6 +11,7 @@ function offlineItem(item: InboxItem): InboxItem {
     createdAt,
     read,
     done,
+    snoozedUntil: item.snoozedUntil,
     subject,
     body,
     conversationId,
