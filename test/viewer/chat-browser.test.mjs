@@ -528,6 +528,7 @@ test("a thread shows as one line under its message, and opening it reads only it
   await line.click()
   await threadField(page).waitFor()
   assert.deepEqual(await shownIds(page), ["talk", "t1", "t2", "t3"])
+  await page.waitForFunction(() => window.read.length === 2)
   assert.deepEqual(await page.evaluate(() => window.read), [["talk-message"], ["t2", "t3"]])
   assert.equal(await page.locator(".new:visible").count(), 1)
   assert.equal(await page.locator(".new:visible ~ [data-message]").getAttribute("data-message"), "t2")
