@@ -1008,6 +1008,8 @@ const openThread = new Function(
   "threadPlace",
   "panelTab",
   "startedThreads",
+  "threadChats",
+  "arrivingDrafts",
   `${viewer.match(/const threadTab = .*/)[0]}
   ${viewer.match(/const threadComment = computed\([\s\S]*?\n(?=const awaitingSpot)/)[0]}; return threadComment`,
 )
@@ -1061,12 +1063,27 @@ test("a thread's tab follows its comment's delivery, and gives way to Chat once 
   const comments = ref([comment("pending", "Hello", "request")])
   const panelTab = ref("thread:pending")
   const startedThreads = ref(new Map([["pending", "request"]]))
+  const draft = { body: "Reply", files: [new File(["pick"], "pick.png")], mentions: ["bea"] }
+  const threadChats = new Map([["pending", { take: () => draft }]])
+  const arrivingDrafts = new Map()
   scoped(() =>
-    openThread(computed, watch, outboxUtils.landedId, comments, ref(null), ref(null), panelTab, startedThreads),
+    openThread(
+      computed,
+      watch,
+      outboxUtils.landedId,
+      comments,
+      ref(null),
+      ref(null),
+      panelTab,
+      startedThreads,
+      threadChats,
+      arrivingDrafts,
+    ),
   )
   comments.value = [comment("saved", "Hello", "request")]
   await nextTick()
   assert.equal(panelTab.value, "thread:saved")
+  assert.equal(arrivingDrafts.get("saved"), draft)
   comments.value = []
   await nextTick()
   assert.equal(panelTab.value, "chat")

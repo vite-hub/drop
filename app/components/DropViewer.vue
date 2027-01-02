@@ -235,7 +235,6 @@ function holdThread(id: string, chat: Element | ComponentPublicInstance | null) 
   if (chat) threadChats.set(id, chat as InstanceType<typeof ViewerChat>)
   else threadChats.delete(id)
   if (chat && arrivingDrafts.has(id)) {
-    // Let the composer load its persisted text on mount before merging the pending draft.
     void nextTick(() => {
       const draft = arrivingDrafts.get(id)
       const target = threadChats.get(id)
