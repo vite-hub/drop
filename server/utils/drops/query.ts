@@ -17,6 +17,7 @@ import {
 } from "drizzle-orm"
 import * as v from "valibot"
 import { type H3Event, HTTPError } from "vite-hub/server"
+import { commentsSchema } from "vite-hub/comments/database"
 import { blob } from "vite-hub/blob"
 import { chunkParameters, db } from "vite-hub/database"
 import type {
@@ -71,6 +72,7 @@ import { unseenOn } from "../seen"
 import {
   dropApprovals,
   dropFiles,
+  dropPickMessages,
   dropPins,
   drops,
   dropVersions,
@@ -140,17 +142,38 @@ function resolveFound(row: Found, byId: Map<string, DropRow>, event?: H3Event) {
   )
 }
 
-async function findOne(hit: SQL, event?: H3Event): Promise<DropRow | null> {
+type ChatLookup = { since: number; userId: string }
+
+async function findOne(hit: SQL, event?: H3Event, chat?: ChatLookup): Promise<DropRow | null> {
+  const matched = sql<number>`${drops.id} = (${hit})`.mapWith(Number)
+  const threads = commentsSchema.vitehubCommentThreads
   const rows = await db
-    .select({ drop: drops, owner: user, hit: sql<number>`${drops.id} = (${hit})`.mapWith(Number) })
+    .select({
+      drop: drops,
+      owner: user,
+      hit: matched,
+      ...(chat
+        ? {
+            probeComments:
+              sql`case when ${matched} and ${drops.ownerId} = ${chat.userId} then exists (select 1 from ${threads}
+          where ${threads.subjectKind} = case when ${drops.kind} = 'site' then 'site' else 'drop' end
+          and ${threads.subjectId} = ${drops.id} limit 1 offset 3999)
+          and not exists (select 1 from json_each(${drops.decisions}) q cross join ${dropPickMessages}
+            where ${dropPickMessages.dropId} = ${drops.id}
+            and ${dropPickMessages.questionId} = json_extract(q.value, '$.id')
+            and ${dropPickMessages.at} > ${chat.since}) else 0 end`.mapWith(Boolean),
+          }
+        : {}),
+    })
     .from(drops)
     .leftJoin(user, eq(user.id, drops.ownerId))
     .where(inArray(drops.id, withAncestors(hit)))
   const row = rows.find((item) => item.hit)
   if (!row) return null
   const found = await resolveFound(row, indexFound(rows), event)
+
   logDrop(event, found)
-  return found
+  return row.probeComments ? { ...found, probeComments: true } : found
 }
 
 export async function findDrops(ids: string[], event?: H3Event): Promise<Map<string, DropRow>> {
@@ -280,10 +303,11 @@ export function findDrop(id: string, event?: H3Event) {
   return memoizeLookup(event, `${id}@`, () => findOne(sql`${id}`, event))
 }
 
-export async function findDropByRef(ref: string, event?: H3Event) {
+export async function findDropByRef(ref: string, event?: H3Event, chat?: ChatLookup) {
   const link = ref.trim().match(/\/d\/([^/?#]+)[^?#]*(?:\?(?:[^#]*&)?v=(\d+))?/)
-  if (!link) return findDrop(ref.trim(), event)
-  return findDropAt(link[1]!, link[2] ? Number(link[2]) : undefined, event)
+  const id = link?.[1] ?? ref.trim()
+  if (link?.[2]) return findDropAt(id, Number(link[2]), event)
+  return chat ? findOne(sql`${id}`, event, chat) : findDrop(id, event)
 }
 
 export function findDropAt(id: string, version?: number, event?: H3Event) {
@@ -534,6 +558,7 @@ const reviewDropColumns = {
   kind: drops.kind,
   title: drops.title,
   slug: drops.slug,
+  followsTitle: drops.followsTitle,
   blobKey: drops.blobKey,
   share: drops.share,
   teamFolder: drops.teamFolder,
@@ -566,7 +591,6 @@ function toReviewRaw(drop: ReviewDropProjection): Raw {
     contentType: null,
     size: 0,
     version: 1,
-    publicUntil: null,
     actorKind: "browser",
     actorName: "",
     agent: null,
@@ -585,7 +609,6 @@ function toReviewRaw(drop: ReviewDropProjection): Raw {
     decisions: null,
     decisionsRevisedAt: null,
     pageActions: null,
-    agentProject: null,
   }
 }
 
