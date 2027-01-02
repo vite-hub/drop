@@ -1,9 +1,9 @@
 {
   "version": "7",
   "dialect": "sqlite",
-  "id": "146568df-3909-4017-868a-c4346c2b18fd",
+  "id": "a2304c94-7924-41f4-96b6-4a7d43604a0b",
   "prevIds": [
-    "e27c9b77-4f1c-4dcf-ae15-b1d6849477d4"
+    "e26670b3-99c9-49ac-8f6e-cf40bf19a73b"
   ],
   "ddl": [
     {
@@ -27,7 +27,7 @@
       "entityType": "tables"
     },
     {
-      "name": "agent_listeners",
+      "name": "agent_listening",
       "entityType": "tables"
     },
     {
@@ -64,6 +64,10 @@
     },
     {
       "name": "comment_reply_sessions",
+      "entityType": "tables"
+    },
+    {
+      "name": "comment_reply_targets",
       "entityType": "tables"
     },
     {
@@ -741,8 +745,8 @@
       "entityType": "columns"
     },
     {
-      "table": "agent_listeners",
-      "name": "key",
+      "table": "agent_listening",
+      "name": "key_hash",
       "type": "text",
       "notNull": false,
       "autoincrement": false,
@@ -751,7 +755,7 @@
       "entityType": "columns"
     },
     {
-      "table": "agent_listeners",
+      "table": "agent_listening",
       "name": "user_id",
       "type": "text",
       "notNull": true,
@@ -761,9 +765,9 @@
       "entityType": "columns"
     },
     {
-      "table": "agent_listeners",
-      "name": "client_id",
-      "type": "text",
+      "table": "agent_listening",
+      "name": "until",
+      "type": "integer",
       "notNull": true,
       "autoincrement": false,
       "default": null,
@@ -1143,6 +1147,26 @@
     {
       "table": "comment_reply_sessions",
       "name": "url",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "comment_reply_targets",
+      "name": "message_id",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "comment_reply_targets",
+      "name": "reply_to",
       "type": "text",
       "notNull": true,
       "autoincrement": false,
@@ -1774,6 +1798,16 @@
       "table": "drop_pick_messages",
       "name": "edited_at",
       "type": "integer",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "drop_pick_messages",
+      "name": "reply_to",
+      "type": "text",
       "notNull": false,
       "autoincrement": false,
       "default": null,
@@ -2507,6 +2541,16 @@
       "notNull": false,
       "autoincrement": false,
       "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "drops",
+      "name": "follows_title",
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "false",
       "generated": null,
       "entityType": "columns"
     },
@@ -8285,8 +8329,8 @@
       "entityType": "fks"
     },
     {
-      "table": "agent_listeners",
-      "name": "fk_agent_listeners_user_id_user_id_fk",
+      "table": "agent_listening",
+      "name": "fk_agent_listening_user_id_user_id_fk",
       "columns": [
         "user_id"
       ],
@@ -8411,6 +8455,21 @@
         "user_id"
       ],
       "tableTo": "user",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "CASCADE",
+      "nameExplicit": false,
+      "entityType": "fks"
+    },
+    {
+      "table": "comment_reply_targets",
+      "name": "fk_comment_reply_targets_message_id_vitehub_comment_messages_id_fk",
+      "columns": [
+        "message_id"
+      ],
+      "tableTo": "vitehub_comment_messages",
       "columnsTo": [
         "id"
       ],
@@ -9473,10 +9532,10 @@
       "entityType": "pks"
     },
     {
-      "table": "agent_listeners",
-      "name": "agent_listeners_pk",
+      "table": "agent_listening",
+      "name": "agent_listening_pk",
       "columns": [
-        "key"
+        "key_hash"
       ],
       "nameExplicit": false,
       "entityType": "pks"
@@ -9547,6 +9606,15 @@
     {
       "table": "comment_reply_sessions",
       "name": "comment_reply_sessions_pk",
+      "columns": [
+        "message_id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "table": "comment_reply_targets",
+      "name": "comment_reply_targets_pk",
       "columns": [
         "message_id"
       ],

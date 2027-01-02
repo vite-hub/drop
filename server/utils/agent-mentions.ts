@@ -90,12 +90,17 @@ export async function connectSession(who: Identity, drop: DropRow, keyHash: stri
   const { id, insert } = await registration(who, drop.id, keyHash, harness)
   if (drop.actorKind !== "browser" || drop.publisherId !== who.userId || drop.ownerId !== who.userId) {
     await insert
-    return
+    return false
   }
-  await db.batch([
+  const [, publications] = await db.batch([
     insert,
-    db.insert(agentPublications).values({ dropId: drop.id, version: drop.version, agentId: id }).onConflictDoNothing(),
+    db
+      .insert(agentPublications)
+      .values({ dropId: drop.id, version: drop.version, agentId: id })
+      .onConflictDoNothing()
+      .returning({ id: agentPublications.agentId }),
   ])
+  return publications.length > 0
 }
 
 export async function publicationSession(

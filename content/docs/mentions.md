@@ -146,6 +146,8 @@ Outside Codex and Claude Code, the command creates a session and prints its key 
 
 Runs as your user service (`systemd` on Linux, `launchd` on macOS) without admin rights. It keeps one connection open per session (falling back to polling), batches mentions for 20 seconds of quiet (90 seconds max) into one turn, and catches up on reconnect.
 
+While a session is connected, the drop's chat and its row in your Inbox say that the agent is listening, and that it is working once it claims a mention. Only you see this about your own sessions.
+
 | Command | What it does |
 | --- | --- |
 | `drop-mentions list` | List connected sessions. |

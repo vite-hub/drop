@@ -10,6 +10,7 @@ import {
 import * as v from "valibot"
 import type { H3Event } from "vite-hub/server"
 import { AgentKey } from "../mcp/mentions"
+import { startListening } from "./agent-states"
 import { mentionPage, wakingEvents } from "./agent-deliveries"
 import { MAX_EVENTS, MENTIONED, occurrence, openMentionStream, type Refusal, type Subscriber } from "./mention-stream"
 
@@ -95,6 +96,7 @@ export function mcpEvents(subscribe: Subscribe): ExtensionPlugin {
           const { who, keyHash } = subscriber
           const page = await mentionPage(who.userId, keyHash, { cursor, limit })
           const { events, truncated } = await wakingEvents(event, who, keyHash, page.rows, since)
+          await startListening(event, who.userId, keyHash)
           return {
             events: events.map(occurrence),
             cursor: String(page.cursor),

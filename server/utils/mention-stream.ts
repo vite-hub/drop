@@ -1,7 +1,8 @@
 import { H3Event } from "vite-hub/server"
 import { eventId, mentionPage, wakingEvents } from "./agent-deliveries"
 import type { Identity } from "./identity"
-import { logError } from "./logs"
+import { startListening, stopListening } from "./agent-states"
+import { afterResponse, logError } from "./logs"
 
 export const MENTIONED = "agent.mentioned"
 export const MAX_EVENTS = 100
@@ -60,9 +61,12 @@ export async function openMentionStream(
   const read = (from?: number) => mentionPage(who.userId, keyHash, { cursor: from, limit: MAX_EVENTS })
   const page = await read(cursor)
   const first = batchOf(page, await wakingEvents(event, who, keyHash, page.rows, since))
+  let until = await startListening(event, who.userId, keyHash)
+  const stop = () => afterResponse(event, stopListening(who.userId, keyHash, until), "mention-stream")
 
   return async function* (signal: AbortSignal) {
     const ends = Date.now() + LIFE_MS
+    signal.addEventListener("abort", () => Date.now() < ends && stop())
     let position = cursor ?? first.end
     let floor = since
     let verified = Date.now()
@@ -104,6 +108,7 @@ export async function openMentionStream(
           const access = await recheck(fresh)
           if (signal.aborted || access === "expired") return
           if (!access) {
+            await stop()
             yield {
               method: "terminated",
               params: { error: { code: -32024, message: "Forbidden", data: { reason: "Access revoked" } } },
@@ -111,6 +116,7 @@ export async function openMentionStream(
             return
           }
           verified = Date.now()
+          until = await startListening(event, who.userId, keyHash)
           waking = await wakingEvents(fresh, access, keyHash, next.rows, floor)
           if (next.rows.length) pages++
         }

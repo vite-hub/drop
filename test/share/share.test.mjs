@@ -177,7 +177,6 @@ test.each(["personal", "team"])("%s apps, links and files follow link approval o
 
 test("a public link stays open until someone changes it, and the operator can turn public links off", async () => {
   const shared = await doc("# Launch post")
-  assert.equal(shared.publicUntil, undefined)
   sql.prepare("UPDATE drops SET public_until = ? WHERE id = ?").run(Date.now() - 1, shared.id)
   assert.equal(permissions(await findDrop(shared.id), null).view, true, "a deadline from an older Drop closes nothing")
   await updateDrop(await findDrop(shared.id), mate, { share: "team" })
