@@ -93,7 +93,7 @@ If a strict Content Security Policy blocks the bookmarklet, use the [script tag]
 
 ## Comment {#comment}
 
-1. Click **Comments**. On first click, Drop connects you for 12 hours (if multiple reviews match, pick one; if none match, click **Start a review** to create one in **Site reviews**; signed-out guests can comment only on **Public comments** reviews).
+1. Click **Comments**. On first click, Drop connects you for 12 hours (if multiple reviews match, pick one; if none match, click **Start review** to create one in **Site reviews**; signed-out guests can comment only on **Public comments** reviews).
 2. Click an element or drag a box (hover tooltips/menus stay open when clicked). Or skip straight to the whole-page box. :kbd[Esc] cancels.
 3. Write your note and click **Send**.
 

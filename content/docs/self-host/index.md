@@ -177,7 +177,7 @@ Drop emits one structured [evlog](https://www.evlog.dev) event per request (Work
 | `user`, `actor` | User ID and agent client name (no names or emails). |
 | `identity.denied`, `identity.session` | Refused session reason (`banned`, `not-member`) or lookup failure (`VITEHUB_MEMBERS` rejections log in ViteHub Auth). |
 | `auth.proxy.refused` | Proxy auth refusal (`account_not_linked`, or hook code in `auth.proxy.denied`). |
-| `mcp.auth` | Whether an MCP token was sent, plus `reason` (`expired`, `session_ended`) and `clientId` on refusal. |
+| `mcp.auth` | Whether an MCP token was sent, plus `mcp.auth.reason` (`expired`, `session_ended`) and `mcp.auth.clientId` on refusal. |
 | `roomAccess.refused` | Access rule that rejected a realtime room connection. |
 | `drop` | Target drop, write `change`, and touched `fields`. |
 | `mcp.calls` | Tool name, drop, duration, and error. |

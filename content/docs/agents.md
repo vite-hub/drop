@@ -160,7 +160,7 @@ Drop implements the [MCP Events extension](https://modelcontextprotocol.io/seps/
 
 ### Who can wake it {#who-can-wake}
 
-Waking a session consumes your model usage, so public links never trigger wake events. Only these people wake your session on comments, question messages, and votes:
+Waking a session consumes your model usage, so a public link alone never lets someone wake it. Only these people wake your session on comments, question messages, and votes:
 
 - Your own account.
 - Signed-in teammates who share a team with you (everyone signed in on a team Drop).

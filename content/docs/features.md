@@ -121,7 +121,7 @@ See [Where agents publish](/docs/agents#folders) and [Folders](/docs/review#fold
 
 ### Skills for your agent {#skills}
 
-Built-in skills teach agents to publish before/after pull request evidence, UI prototypes, and data dashboards. View and toggle them on the **Skills** page (admins can turn off a skill for everyone).
+Built-in skills teach agents to publish before/after pull request evidence, UI prototypes, and data dashboards. View them on the **Skills** page, where an admin can turn one off for everyone.
 
 ::docs-figure{name="skills"}
 ::

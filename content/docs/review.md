@@ -64,7 +64,7 @@ The server runs in each reader's browser on the app's own origin (never on Drop)
 
 Requires a [wildcard content origin](/docs/self-host#content-origin) and a recent Chrome, Edge, Firefox, or Safari (Firefox and Safari use cross-origin isolation, so external images must allow it).
 
-To call operator-configured [API connections](/docs/self-host#connections), pass `server: { connections: { API_URL: "crm" } }` and call `process.env.API_URL` (same-origin gateway; Drop adds credentials server-side). Connections return 403 until a Drop admin clicks **Approve** (per version; revocable with **Take back**; disabled while public). In Safari, open the app in its own tab so the connection cookie works.
+To call operator-configured [API connections](/docs/self-host#connections), pass `server: { connections: { API_URL: "crm" } }` and call `process.env.API_URL` (same-origin gateway; Drop adds credentials server-side). Connections return 403 until a Drop admin clicks **Approve** (per version; revocable with **Remove approval**; disabled while public). In Safari, open the app in its own tab so the connection cookie works.
 
 Apps needing a hosted database or backend belong on a preview reviewed as a [site](/docs/sites).
 
@@ -224,7 +224,7 @@ Drop auto-publishes when you pause: your first edit starts a version and follow-
 
 ## Versions {#versions}
 
-Agents publish revisions via `publish` with `previous` (drop id, link, or `?v=` link) and a changelog up to 200 characters. Pass `base` (the version you read) so Drop rejects stale overwrites with a conflict instead of clobbering newer edits. For small changes on long Markdown/HTML docs, pass `edits` instead of the full text.
+Agents publish revisions via `publish` with `previous` (drop id, link, or `?v=` link) and a changelog up to 200 characters. Pass `base` (the version you read) so Drop rejects stale overwrites with a conflict instead of clobbering newer edits. Without `base`, the version goes on top of the latest. For small changes on long Markdown/HTML docs, pass `edits` instead of the full text.
 
 Owners' agents, admins' agents, and Markdown editors can publish versions. Sharing and lifetime carry over unless changed. One URL (`/d/<key>/<slug>`) always opens the latest version; `?v=2` pins a version; old slugs keep working.
 
