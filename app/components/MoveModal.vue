@@ -21,7 +21,7 @@ const groups = computed(() => [
         ? [
             {
               label: "Top level",
-              description: "Out of every folder",
+              description: "Not in a folder",
               icon: "i-mingcute-layers-line",
               onSelect: () => pick(null),
             },
@@ -64,7 +64,7 @@ async function pick(folder: DropSummary | null) {
         :ui="{ empty: 'py-10 text-sm text-muted' }"
         @update:open="(open) => !open && emit('close', false)"
       >
-        <template #empty>No other folders yet. Create one on the Drops page.</template>
+        <template #empty>No other folders yet. Create one from Drops.</template>
       </UiCommandPalette>
     </template>
   </UiModal>

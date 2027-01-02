@@ -2,7 +2,7 @@
 import { consentGrants, grantKind } from "#shared/oauth-consent"
 import { signInPath } from "#shared/sign-in"
 
-useSeoMeta({ title: "Sign in a terminal", robots: "noindex" })
+useSeoMeta({ title: "Terminal sign-in", robots: "noindex" })
 
 const route = useRoute()
 const auth = useAuthClient()
@@ -16,7 +16,7 @@ const shown = userCode.length === 8 ? `${userCode.slice(0, 4)}-${userCode.slice(
 
 const request = ref<"checking" | "ready" | "invalid">("checking")
 const grant = shallowRef<(typeof consentGrants)[keyof typeof consentGrants]>()
-const agentName = ref("A command on your computer")
+const agentName = ref("a terminal")
 const pending = ref<"github" | "allow" | "deny" | null>(null)
 const finished = ref<"allowed" | "denied">()
 const error = ref("")
@@ -55,7 +55,7 @@ async function answer(allow: boolean) {
   error.value = ""
   try {
     const { error: failure } = allow ? await auth.device.approve({ userCode }) : await auth.device.deny({ userCode })
-    if (failure) throw new Error(failure.error_description || "That didn't work. Start again from your terminal.")
+    if (failure) throw new Error(failure.error_description || "Couldn't finish sign-in. Start again in your terminal.")
     finished.value = allow ? "allowed" : "denied"
   } catch (cause) {
     reportClientError("device-answer", cause)
@@ -77,9 +77,9 @@ async function answer(allow: boolean) {
 
       <div class="rounded-xl border border-default bg-default p-6">
         <template v-if="!userCode || request === 'invalid'">
-          <h1 class="text-lg font-semibold tracking-tight text-highlighted">This link has expired</h1>
+          <h1 class="text-lg font-semibold tracking-tight text-highlighted">Link expired</h1>
           <p class="mt-2 text-sm leading-relaxed text-muted">
-            Run <code class="font-mono">drop-inbox login</code> again in your terminal. It prints a fresh link.
+            Run <code class="font-mono">drop-inbox login</code> again for a new link.
           </p>
         </template>
 
@@ -90,10 +90,8 @@ async function answer(allow: boolean) {
         </template>
 
         <template v-else-if="!loggedIn">
-          <h1 class="text-lg font-semibold tracking-tight text-highlighted">Sign in a terminal to Drop</h1>
-          <p class="mt-2 text-sm leading-relaxed text-muted">
-            Sign in to review the permissions this terminal is requesting.
-          </p>
+          <h1 class="text-lg font-semibold tracking-tight text-highlighted">Terminal sign-in</h1>
+          <p class="mt-2 text-sm leading-relaxed text-muted">Sign in to review access.</p>
           <UiButton
             block
             class="mt-6"
@@ -106,12 +104,10 @@ async function answer(allow: boolean) {
 
         <template v-else-if="finished">
           <h1 class="text-lg font-semibold tracking-tight text-highlighted">
-            {{ finished === "allowed" ? "You can close this page" : "Denied" }}
+            {{ finished === "allowed" ? "Terminal signed in" : "Denied" }}
           </h1>
           <p class="mt-2 text-sm leading-relaxed text-muted">
-            {{
-              finished === "allowed" ? "The terminal signs in within a few seconds." : "The terminal was not signed in."
-            }}
+            {{ finished === "allowed" ? "You can close this tab." : "Nothing was connected." }}
           </p>
         </template>
 
@@ -123,13 +119,13 @@ async function answer(allow: boolean) {
             <li v-for="item in grant.items" :key="item">{{ item }}</li>
           </ul>
           <p class="mt-3 text-sm leading-relaxed text-muted">
-            It acts as {{ user?.email ?? user?.name ?? "you" }}. Allow it only if you just ran
-            <code class="font-mono">drop-inbox login</code> and the terminal shows this code.
+            Acts as {{ user?.email ?? user?.name ?? "you" }}. Allow only if you just ran
+            <code class="font-mono">drop-inbox login</code> and your terminal shows this code.
           </p>
           <p class="mt-4 rounded-lg bg-muted p-4 text-center font-mono text-2xl font-semibold tracking-[0.2em]">
             {{ shown }}
           </p>
-          <p class="mt-4 text-xs leading-relaxed text-muted">You can disconnect it any time on the Agents page.</p>
+          <p class="mt-4 text-xs leading-relaxed text-muted">Disconnect any time in Agents.</p>
           <div class="mt-6 grid grid-cols-2 gap-2">
             <UiButton
               block

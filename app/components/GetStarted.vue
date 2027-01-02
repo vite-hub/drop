@@ -19,7 +19,7 @@ const steps = computed(() => [
   { id: "drop", title: "Drop your first doc", done: docs.value.length > 0 },
   {
     id: "share",
-    title: team.value ? "Show it to the team" : "Share it",
+    title: team.value ? "Share with team" : "Share it",
     done: props.drops.some((drop) => drop.share !== "private"),
   },
   {

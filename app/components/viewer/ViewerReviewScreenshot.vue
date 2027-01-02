@@ -17,6 +17,6 @@ const pageLink = computed(() => sitePageUrl(state?.drop.data.value?.siteUrl, pro
     <ViewerScreenshotImage class="max-h-40" :comment="comment" :url="screenshot.url" />
   </NuxtLink>
   <NuxtLink v-if="pageLink" :href="pageLink" external target="_blank" class="text-xs text-muted hover:text-highlighted"
-    >Open reviewed page</NuxtLink
+    >Open page</NuxtLink
   >
 </template>

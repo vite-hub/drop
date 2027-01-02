@@ -62,7 +62,7 @@ async function removeDrop(drop: string) {
 
 async function saveRule() {
   if (!key.value) {
-    ruleError.value = "Enter an HTTPS site or page, or a domain like *.example.org."
+    ruleError.value = "Enter an HTTPS URL or domain like *.example.org."
     return
   }
   if (await act("rule.set", { address: key.value, drop: newDrop.value })) newAddress.value = ""
@@ -100,7 +100,7 @@ async function removeSite(origin: string) {
             @unlink="act('link.remove', { drop: item.drop })"
           />
           <div v-if="state.drops.length > 1" class="flex items-center gap-2 pl-11">
-            <span v-if="index === 0" class="text-xs text-muted">Default for sites without a rule</span>
+            <span v-if="index === 0" class="text-xs text-muted">Default</span>
             <template v-else>
               <UiButton
                 variant="link"
@@ -133,13 +133,9 @@ async function removeSite(origin: string) {
 
       <section class="flex flex-col gap-3 border-t border-default pt-6" aria-labelledby="rules-heading">
         <h2 id="rules-heading" class="text-sm font-medium text-highlighted">Where comments go</h2>
-        <p v-if="state.drops.length === 1" class="text-muted">
-          Add another Drop to choose where comments go for a site or page.
-        </p>
+        <p v-if="state.drops.length === 1" class="text-muted">Add another Drop to route comments by site or page.</p>
         <template v-else>
-          <p class="text-muted">
-            A page rule takes priority over its site. You can also choose a Drop from the toolbar button.
-          </p>
+          <p class="text-muted">Page rules override site rules.</p>
           <ul v-if="rules.length" class="divide-y divide-default">
             <li v-for="[address, drop] in rules" :key="address" class="flex items-center gap-2 py-2">
               <span class="min-w-0 flex-1 font-mono text-xs wrap-anywhere">{{
@@ -185,7 +181,7 @@ async function removeSite(origin: string) {
             <div id="rule-hint" class="text-xs text-muted wrap-anywhere" aria-live="polite">
               <span v-if="ruleError" class="text-error" role="alert">{{ ruleError }}</span>
               <span v-else-if="key">{{ wholeSite ? "Whole site" : "Only this page" }} · {{ key }}</span>
-              <span v-else>Use a domain for the whole site, *.example.org for subdomains or a path for one page.</span>
+              <span v-else>Use a domain, *.example.org for subdomains, or a path for one page.</span>
             </div>
           </form>
         </template>
@@ -207,9 +203,7 @@ async function removeSite(origin: string) {
     <p v-if="error" class="text-sm text-error" role="alert">{{ error }}</p>
 
     <footer v-if="isBeta(version)" class="flex flex-col gap-1 border-t border-default pt-6 text-sm text-muted">
-      <p data-testid="beta">
-        You're on the beta. It updates more often and may break. Install Drop from your browser's store to leave it.
-      </p>
+      <p data-testid="beta">Beta build: updates often and may break. Install from your browser store to leave.</p>
     </footer>
   </main>
 </template>

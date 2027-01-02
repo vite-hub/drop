@@ -3,7 +3,7 @@ const KINDS = [
   {
     key: "doc",
     name: "Plans and docs",
-    detail: "Markdown with tables, Mermaid, and math. Edit it together, live.",
+    detail: "Markdown with tables, Mermaid, and math. Edit together, live.",
     to: "/docs/features#edit",
     wide: true,
   },
@@ -20,11 +20,11 @@ const KINDS = [
     detail: "Before and after screenshots, linked from the PR.",
     to: "/docs/agents#skill",
   },
-  { key: "site", name: "Live sites", detail: "Comment on a preview deploy itself.", to: "/docs/sites" },
+  { key: "site", name: "Live sites", detail: "Comment directly on a preview deploy.", to: "/docs/sites" },
   {
     key: "board",
     name: "Boards",
-    detail: "Excalidraw boards for flows and sketches, commented like everything else.",
+    detail: "Excalidraw boards for flows and sketches, with comments.",
     to: "/docs/features",
     wide: true,
   },

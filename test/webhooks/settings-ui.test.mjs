@@ -50,23 +50,23 @@ test("a template names the events it picks, in any order, and anything else is c
 })
 
 test("the next step walks draft, code, verified, active, and a paused one by why it paused", () => {
-  assert.equal(nextStep(hook(), NOW).label, "Send a test")
+  assert.equal(nextStep(hook(), NOW).label, "Send test")
   const waiting = hook({ status: "awaiting_code", code: { expiresAt: NOW + 60_000, attemptsLeft: 4 } })
-  assert.equal(nextStep(waiting, NOW).label, "Enter the code")
+  assert.equal(nextStep(waiting, NOW).label, "Enter code")
   assert.match(nextStep(waiting, NOW).hint, /4 tries left/)
-  assert.equal(nextStep(waiting, NOW + 120_000).label, "Send a test", "an expired code asks for a new test")
+  assert.equal(nextStep(waiting, NOW + 120_000).label, "Send test", "an expired code asks for a new test")
   assert.equal(nextStep(hook({ status: "verified", verified: true }), NOW).label, "Activate")
   assert.equal(nextStep(hook({ status: "active", verified: true }), NOW).label, "Sending")
 
   const moved = hook({ status: "paused", verified: false, pausedReason: "url_changed" })
-  assert.equal(nextStep({ ...moved, code: waiting.code }, NOW).label, "Enter the code")
-  assert.equal(nextStep({ ...moved, code: waiting.code }, NOW + 60_000).label, "Send a test")
-  assert.equal(nextStep(moved, NOW).label, "Send a test", "a new URL needs verifying again")
+  assert.equal(nextStep({ ...moved, code: waiting.code }, NOW).label, "Enter code")
+  assert.equal(nextStep({ ...moved, code: waiting.code }, NOW + 60_000).label, "Send test")
+  assert.equal(nextStep(moved, NOW).label, "Send test", "a new URL needs verifying again")
   assert.match(nextStep(moved, NOW).hint, /URL changed/)
-  assert.match(nextStep(hook({ status: "paused", pausedReason: "backlog" }), NOW).hint, /delivery history/)
+  assert.match(nextStep(hook({ status: "paused", pausedReason: "backlog" }), NOW).hint, /Check deliveries/)
   const lost = hook({ status: "paused", verified: true, pausedReason: "manager_lost" })
   assert.equal(nextStep(lost, NOW).label, "Resume")
-  assert.match(nextStep(lost, NOW).hint, /Another manager has to resume it/)
+  assert.match(nextStep(lost, NOW).hint, /Another manager must resume it/)
   assert.match(nextStep(hook({ status: "paused", verified: true, pausedReason: "gone" }), NOW).hint, /410/)
 })
 
@@ -87,7 +87,7 @@ test("a scope is the same only with the same kind and id", () => {
 
 test("the quota counts drafts and paused ones, and a full group says how to make room", () => {
   assert.equal(quotaText({ used: 1, limit: 3 }), "1 of 3 used")
-  assert.equal(quotaText({ used: 3, limit: 3 }), "All 3 in use. Delete one to add another")
+  assert.equal(quotaText({ used: 3, limit: 3 }), "Limit reached (3). Delete one to add another")
 })
 
 test("a URL must be https, on the default port, without credentials, and on an allowed host", () => {
@@ -107,11 +107,8 @@ test("a URL must be https, on the default port, without credentials, and on an a
 test("server codes read as plain sentences, and a wrong code keeps the server's tries-left count", () => {
   assert.equal(webhookErrorCode(fetchError("WEBHOOK_SIGN_IN_AGAIN")), "WEBHOOK_SIGN_IN_AGAIN")
   assert.equal(webhookErrorCode(new Error("offline")), undefined)
-  assert.equal(
-    webhookErrorText(fetchError("WEBHOOK_LIMIT"), "x"),
-    "You're at the limit. Delete a webhook to add another.",
-  )
-  assert.match(webhookErrorText(fetchError("WEBHOOK_BUSY"), "x"), /Too many tries this hour/)
+  assert.equal(webhookErrorText(fetchError("WEBHOOK_LIMIT"), "x"), "Webhook limit reached. Delete one to add another.")
+  assert.match(webhookErrorText(fetchError("WEBHOOK_BUSY"), "x"), /Too many attempts this hour/)
   assert.equal(
     webhookErrorText(fetchError("WEBHOOK_CODE_WRONG", "That's not the code. 3 tries left."), "x"),
     "That's not the code. 3 tries left.",

@@ -44,6 +44,6 @@ void refresh()
     <p v-if="progress.missing">
       {{ progress.missing }} {{ progress.missing === 1 ? "file is" : "files are" }} missing.
     </p>
-    <p>Open Drop to {{ progress.running ? "stop exploring" : "add screens or save" }}.</p>
+    <p>Open Drop to {{ progress.running ? "stop" : "add screens or save" }}.</p>
   </div>
 </template>

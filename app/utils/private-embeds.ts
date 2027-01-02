@@ -39,7 +39,7 @@ export function privateEmbedsNotice({ privateEmbeds: embeds = [], uncheckedEmbed
     return {
       title: "Embeds weren't checked",
       description:
-        "The change is saved, but Drop couldn't check whether people with the public link can open what the doc embeds. Open the doc to check.",
+        "Saved, but Drop couldn't check if people with the public link can open embedded drops. Open the doc to check.",
     }
   const rest = partial(uncheckedEmbeds)
   if (!embeds.length) return rest ? { title: "Some embeds weren't checked", description: rest } : null
@@ -48,18 +48,18 @@ export function privateEmbedsNotice({ privateEmbeds: embeds = [], uncheckedEmbed
   const after = rest ? ` ${rest}` : ""
   if (embeds.length === 1 && embeds[0]!.title === null)
     return {
-      title: "People with the public link can't see a drop you can't open",
-      description: `${where} embeds it. Remove the embed, or ask its owner to share it the same way.${after}`,
+      title: "Public visitors can't see an embedded drop",
+      description: `${where} embeds a drop you can't open. Remove the embed, or ask its owner to share it the same way.${after}`,
     }
   if (embeds.length === 1)
     return {
-      title: `People with the public link can't see ${named(embeds[0]!)}`,
+      title: `Public visitors can't see ${named(embeds[0]!)}`,
       description: `${where} embeds it, but it isn't shared with them. Share it the same way, or remove the embed.${after}`,
     }
   const listed = embeds.slice(0, 3).map(named).join(", ")
   const more = embeds.length > 3 ? ` and ${embeds.length - 3} more` : ""
   return {
-    title: `People with the public link can't see ${embeds.length} embedded drops`,
+    title: `Public visitors can't see ${embeds.length} embedded drops`,
     description: `${where} embeds ${listed}${more}, which aren't shared with them. Share them the same way, or remove the embeds.${after}`,
   }
 }

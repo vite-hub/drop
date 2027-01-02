@@ -148,7 +148,7 @@ const about = computed(() =>
         </UiTooltip>
       </div>
       <div v-if="items" class="min-h-0 flex-1 overflow-y-auto p-1.5">
-        <p v-if="!items.length" class="px-4 py-12 text-center text-sm text-muted">Nothing in this folder yet</p>
+        <p v-if="!items.length" class="px-4 py-12 text-center text-sm text-muted">Empty folder</p>
         <ul
           v-else
           ref="rows"
