@@ -130,6 +130,7 @@ test("a session that published an older version does not speak for the drop", as
   await listen()
   await release(2, crypto.randomUUID())
   assert.equal((await current()).state, "closed")
+  assert.equal((await current()).name, "Claude Code 2")
 })
 
 test("only the session's own account learns its state", async () => {

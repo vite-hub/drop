@@ -260,14 +260,12 @@ function showPanel(tab: PanelTab) {
 function showComments() {
   if (hasComments.value) showPanel("comments")
 }
-const linkedChat = ref(false)
-async function showChat(focus = true, linked = false) {
+async function showChat(focus = true) {
   if (!(await finishTyping())) return
   if (!chatPick.value) popover.value = null
   lightbox.value = null
   commentMode.value = false
   await nextTick()
-  linkedChat.value = linked
   showPanel("chat")
   const chat = await until(chatRef).toBeTruthy()
   await whenHeld()
@@ -345,6 +343,7 @@ async function pickWith(mode: PickMode) {
   if (!(await finishTyping())) return
   if (pickMode.value === mode) return mode === "design" ? stopPicking() : attachPick()
   if (!phone.value && !chatBeside.value) showPanel("chat")
+  chatRef.value?.leaveThread()
   commentMode.value = mode === "box"
   if (mode === "draw") annotations.mark("pen")
   else if (mode === "design") annotations.move()
@@ -393,8 +392,9 @@ async function backToComments() {
 }
 const app = useAppFiles(drop)
 const { pages, page, location: appAt } = app
-const reviewDraft = provideReviewDraft(() =>
-  isApp.value ? JSON.stringify([drop.value.id, page.value]) : drop.value.id,
+const reviewDraft = provideReviewDraft(
+  () => (isApp.value ? JSON.stringify([drop.value.id, page.value]) : drop.value.id),
+  () => (isApp.value ? drop.value.id : undefined),
 )
 useServerAppIsolation(() => Boolean(drop.value.serverOrigin))
 const serverRuns = ref(0)
@@ -981,16 +981,15 @@ watch(
 )
 async function showMessage(thread: string, target = thread) {
   activityScope.value = null
-  await showChat(false, true)
+  await showChat(false)
   const chat = chatRef.value
   if (!chat || !chatShown.value) return
   await chat.show(target)
-  if (me.value && chatShown.value && chatRef.value === chat) markSeen(messagesToMark(thread))
 }
-const answersInChat = (id: string) => {
+const answersInChat = (id: string, linked = false) => {
   const comment = comments.value.find((item) => item.id === id)
   return (
-    inboxPanel.value &&
+    ((linked && inboxPanel.value) || (commentsOpen.value && panelTab.value === "chat")) &&
     !phone.value &&
     !editing.value &&
     !lightbox.value &&
@@ -1330,7 +1329,12 @@ const {
   openDrop: (id) => void router.push(`/drops/${id}`),
   palette: usePaletteOpener(),
   toggleZen: zenShortcut,
-  escape: () => shortcutsPanel.close() || leaveZen(),
+  escape: () => {
+    if (shortcutsPanel.close() || leaveZen()) return true
+    if (popover.value || pickMode.value || draftMode.value || !chatShown.value || !chatRef.value?.inThread) return false
+    chatRef.value.leaveThread()
+    return true
+  },
   errors: pageErrors,
 })
 const { bottom: frameBottom } = useElementBounding(() => (prototypeCanvas.value ? docFrames.element.value : null))
@@ -1664,6 +1668,7 @@ onKeyStroke("Escape", (event) => {
   if (chatPick.value && commentsOpen.value && panelTab.value !== "chat") return closeComments()
   if (popover.value) void dismissPopover()
   else if (pickMode.value && chatBeside.value) stopPicking()
+  else if (chatShown.value && chatRef.value?.inThread) return chatRef.value.escape(event)
   else if (reviewOpen.value) void closeReview()
   else if (commentsOpen.value) return closeComments()
   else if (commentMode.value) commentMode.value = false
@@ -2916,7 +2921,7 @@ function navigateSite(url?: URL, initial?: boolean) {
 
 async function focusComment(
   comment: DropComment,
-  { keepFocus: preserveFocus = false, inline = false, linkedReply = "" } = {},
+  { keepFocus: preserveFocus = false, inline = false, linkedReply = "", toChat = false } = {},
 ) {
   if (editing.value && (comment.kind === "image" || comment.kind === "area") && !(await leaveText())) return
   if (site) {
@@ -2926,7 +2931,7 @@ async function focusComment(
       site.select(target, comment)
     }
   }
-  if (!inline && answersInChat(comment.id)) {
+  if (!inline && (toChat || answersInChat(comment.id))) {
     const reply = comment.replies.find(({ id }) => id === linkedReply)
     void showMessage(comment.id, reply?.id)
   } else if (!inline) {
@@ -3005,13 +3010,24 @@ async function openLinkedComment() {
     await until(ready)
       .toBe(true, { timeout: 10000 })
       .catch(() => {})
-  if (Number(route.query.comment) !== n) return
-  const comment = comments.value.find((item) => item.n === n)
+  const reply = textValue(route.query.reply) ?? ""
+  const linked = () => comments.value.find((item) => item.n === n)
+  await nextTick()
+  if (!linked() || (reply && !linked()?.replies.some(({ id }) => id === reply))) {
+    state.preferPrimaryComments()
+    await state.comments.refresh({ dedupe: "cancel" })
+  }
+  if (Number(route.query.comment) !== n || (textValue(route.query.reply) ?? "") !== reply) return
+  const comment = linked()
   if (!comment || (site && route.query.preview !== undefined && !site.address.value))
     return notify.say(`Comment #${n} isn't on this version`, { icon: COMMENT_ICON })
   if (!site) activityScope.value = [comment.id]
   commentsStatus.value = comment.resolved ? "resolved" : "open"
-  void focusComment(comment, { keepFocus: inInbox.value, linkedReply: textValue(route.query.reply) ?? "" })
+  void focusComment(comment, {
+    keepFocus: inInbox.value,
+    linkedReply: reply,
+    toChat: answersInChat(comment.id, true) || (questionsInChat.value && !phone.value && comment.kind === "page"),
+  })
 }
 onMounted(openLinkedComment)
 watch(
@@ -3560,7 +3576,11 @@ function messagesToMark(selected: string | null) {
     if (drop.value.kind !== "site" && comment.version > drop.value.version) return []
     return [
       ...(comment.mine && !comment.agent ? [] : [comment.messageId]),
-      ...(selected ? comment.replies.flatMap((reply) => (reply.mine && !reply.agent ? [] : [reply.id])) : []),
+      ...(selected
+        ? comment.replies.flatMap((reply) => {
+            return reply.mine && !reply.agent ? [] : [reply.id]
+          })
+        : []),
     ]
   })
 }
@@ -3673,9 +3693,6 @@ const reviewTab = computed(() => {
   if (!sidePanel.value) return null
   if (reviewOpen.value) return reviewView.value
   return dockOpen.value && (!popover.value || chatPick.value) && !siteRef.value?.pending ? panelTab.value : null
-})
-watch(chatShown, (shown) => {
-  if (!shown) linkedChat.value = false
 })
 const shortcutsOpen = useShortcutsOpen()
 const shortcutsPanel = useShortcutsPanel({
@@ -4213,10 +4230,7 @@ function decisionKey(key: string) {
   const number = /^[1-9]$/.test(key) ? Number(key) : 0
   if (!shown || !number || number > shown.options.length || !canDecide.value) return false
   const index = decisions.value!.indexOf(shown)
-  if (chatShown.value && chatRef.value) {
-    chatRef.value.choose(index, number - 1)
-    return true
-  }
+  if (chatShown.value && chatRef.value) return chatRef.value.choose(index, number - 1)
   void decide(index, toggleOption(shown, currentPicks.value[index] ?? null, number - 1))
   return true
 }
@@ -4268,6 +4282,8 @@ watch(
 )
 function answerQuestion(event?: MouseEvent) {
   commentMode.value = false
+  if (questionsInChat.value && chatRef.value?.inThread && shownDecision.value)
+    return showQuestion(decisions.value!.indexOf(shownDecision.value))
   if (questionsInChat.value) return void showChat(false)
   if (!event) restoreToolFocus()
   if (event && decisionPanel.value) decisionPanel.value.answerFrom(event)
@@ -4364,6 +4380,7 @@ watchEffect(() => {
   send({ type: "question-state", version: drop.value.version, items, writable: canDecide.value && !deciding.value })
 })
 function focusOption(key: string) {
+  if (chatShown.value && chatRef.value?.inThread) return false
   const shown = shownDecision.value
   const number = Number(key)
   if (!shown || number > shown.options.length || !canDecide.value) return false
@@ -5481,6 +5498,8 @@ watch(
           :owner="drop.isOwner"
           :picks="currentPicks"
           :readonly="!canDecide"
+          :peeking="phone && !chatShown"
+          :unread="unreadMessages"
           :variants="variants?.variants"
           :version="drop.version"
           @answer="decide"
@@ -5488,19 +5507,19 @@ watch(
           @edit="editAnswerMessage"
           :pick="pickNote"
           :pin="chatPick ? submit : undefined"
-          :unread="me && chatShown && !linkedChat ? unreadMessages : undefined"
-          @browse="linkedChat = false"
-          @seen="markSeen"
           @open-comment="showPlace"
+          @read="markSeen"
           @resolve="resolveQuestionThread"
           @unpick="popover = null"
         >
-          <template v-if="pickModes.length" #tray>
+          <template #tray="{ news }">
             <ViewerChatTray
+              v-if="pickModes.length || news.count"
               :finishing="annotations.finishing.value"
               :marks="annotations.marks.value"
               :mode="pickMode"
               :moves="annotations.moves"
+              :news="news"
               :pen="pen"
               :tools="pickModes"
               @color="colorMark"

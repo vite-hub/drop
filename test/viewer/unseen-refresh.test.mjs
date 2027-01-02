@@ -32,25 +32,34 @@ const build = new Function(
     ${refresh}
     ${acknowledge}
     const chatShown = ref(true), chatRef = ref({ show: async () => {} })
-    const showChat = async (focus, linked) => { if (!linked) throw new Error("Expected linked Chat") }
+    const showChat = async () => {}
     ${showMessage}
-    return { chatPick, chatRef, showMessage, activityScope, commentsRef, reviewLayout, commentsOpen, lightbox, popover, unseen, refreshComments }
+    return { markSeen, chatPick, chatRef, showMessage, activityScope, commentsRef, reviewLayout, commentsOpen, lightbox, popover, unseen, refreshComments }
     `,
     {},
   ).outputText,
 )
 
-test("opening a linked reply in Chat reads only its thread", async () => {
+test("opening a pin or linked reply in Chat leaves hidden replies unread", async () => {
   const { fetch, scope, state, view } = viewer()
   try {
-    state.comments.data.value.push({ id: "pin", messageId: "root", version: 1, replies: [{ id: "reply" }] })
-    const show = vi.fn()
+    state.comments.data.value.push({
+      id: "pin",
+      messageId: "root",
+      version: 1,
+      replies: [{ id: "reply" }, { id: "hidden" }],
+    })
+    const show = vi.fn((target) => view.markSeen([target === "pin" ? "root" : target]))
     view.chatRef.value.show = show
     view.activityScope.value = ["pin"]
     await view.showMessage("pin", "reply")
     assert.equal(view.activityScope.value, null)
     assert.deepEqual(show.mock.calls, [["reply"]])
-    assert.deepEqual(fetch.mock.calls[0][1].body.messages, ["root", "reply"])
+    assert.deepEqual(fetch.mock.calls[0][1].body.messages, ["reply"])
+    assert.equal(fetch.mock.calls.filter(([, options]) => options.method === "PUT").length, 1)
+    fetch.mockClear()
+    await view.showMessage("pin")
+    assert.deepEqual(fetch.mock.calls[0][1].body.messages, ["root"])
   } finally {
     scope.stop()
   }

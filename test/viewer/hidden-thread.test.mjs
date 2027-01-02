@@ -47,7 +47,8 @@ const build = new Function(
   const annotations = { beginFocus() {} }, reviewDock = ref(null), pageTab = ref(null)
   const hasComments = ref(true), editing = ref(false), shareOpen = ref(false), detailsPop = ref(null)
   const canMarkArea = ref(true), canUseCommentMode = ref(false), trashed = ref(false), commentMode = ref(false)
-  const docked = ref(false), chatBeside = computed(() => commentsOpen.value && panelTab.value === "chat")
+  const docked = ref(false), chatShown = computed(() => commentsOpen.value && panelTab.value === "chat")
+  const chatBeside = chatShown, chatRef = ref(null)
   const marking = computed(() => tool.value === "mark"), dropShot = () => {}, restoreToolFocus = () => {}
   ${source.match(/watch\(commentMode, \(on\) => \{[\s\S]*?\n\}\)/)[0]}
   const listShown = computed(() => commentsOpen.value && panelTab.value === "comments")
@@ -67,7 +68,7 @@ const build = new Function(
     if (!frameShortcut(message.key, message.tool)) pressed(message.key, message.tool)
   }
   const finishTyping = async () => true, chatPick = computed(() => popover.value?.type === "new")
-  const annotationsEnabled = ref(true), chatAvailable = ref(true), chatRef = ref(null)
+  const annotationsEnabled = ref(true), chatAvailable = ref(true)
   const showChat = () => showPanel("chat")
   ${source.match(/const selectionBarShown = computed\([\s\S]*?\n\)/)[0]}
   ${source.match(/async function commentOnPage\(\) \{[\s\S]*?\n\}/)[0]}

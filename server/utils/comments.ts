@@ -137,6 +137,7 @@ const CommentMeta = v.object({
   requestId: v.optional(v.string()),
   requestPending: v.optional(v.boolean()),
   quickReplies: v.optional(v.string()),
+  threadedAt: v.optional(v.number()),
 })
 type CommentMeta = v.InferOutput<typeof CommentMeta>
 export type DropThread = CommentThread & { meta: CommentMeta; fields: FieldValues; version: number }
@@ -277,8 +278,24 @@ async function messageSessionsFor(messages: CommentMessage[], reader: Reader) {
   return sessions
 }
 
+export async function savedReplyTarget(messageId: string) {
+  const [row] = await db.select().from(commentReplyTargets).where(eq(commentReplyTargets.messageId, messageId))
+  return row?.replyTo
+}
+
 export async function keepReplyTarget(messageId: string, target: string | undefined) {
   if (target) await db.insert(commentReplyTargets).values({ messageId, replyTo: target }).onConflictDoNothing()
+}
+
+export async function startThread(thread: DropThread, createdAt: number) {
+  if (thread.meta.threadedAt !== undefined && thread.meta.threadedAt <= createdAt) return
+  const threads = commentsSchema.vitehubCommentThreads
+  await db
+    .update(threads)
+    .set({
+      metadata: sql`json_set(${threads.metadata}, '$.threadedAt', min(coalesce(json_extract(${threads.metadata}, '$.threadedAt'), ${createdAt}), ${createdAt}))`,
+    })
+    .where(eq(threads.id, thread.id))
 }
 
 async function replyTargetsFor(threads: CommentThread[]) {
@@ -411,8 +428,15 @@ export function toComment(
     mine,
     ...(requestId ? { requestId } : {}),
     ...(meta.quickReplies ? { quickReplies: meta.quickReplies.split(" ") } : {}),
+    ...(meta.threadedAt ? { threadedAt: meta.threadedAt } : {}),
     replies: replies.map((reply) =>
-      toReply(reply, reader, attachments, sessions?.messages.get(reply.id), targets?.get(reply.id)),
+      toReply(
+        reply,
+        reader,
+        attachments,
+        sessions?.messages.get(reply.id),
+        targets?.get(reply.id) === thread.id ? undefined : targets?.get(reply.id),
+      ),
     ),
     attachments: filesOf(first, attachments),
     people: [...new Set(thread.messages.flatMap((message) => message.mentions))].flatMap((id) => {

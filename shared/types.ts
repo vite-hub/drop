@@ -545,6 +545,7 @@ export interface DropComment extends CommentMessageFields {
   resolvedBy: { id: string; name: string; agent: CommentAgent | null } | null
   version: number
   quickReplies?: string[]
+  threadedAt?: number
   replies: CommentReply[]
   people: { id: string; name: string; username?: string; kind?: "agent" | "user"; image: string | null }[]
 }

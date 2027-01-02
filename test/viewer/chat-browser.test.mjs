@@ -20,6 +20,7 @@ const names = [
   "ViewerChatEdit",
   "ViewerPageComposer",
   "ViewerChatTray",
+  "ViewerChatScroll",
 ]
 const components = new Map()
 const candidates = ["fixed", "size-6", "size-4!"]
@@ -54,39 +55,56 @@ const entry = `
   import { MARK_COLORS } from "${root}shared/utils/marker.ts"
   import { messageTime, messageTimeTitle } from "${root}app/utils/format.ts"
   const params = new URL(location.href).searchParams
-  Object.assign(window, Vue, VueUse, chat, answers, swipe, { useDraft, messageTime, messageTimeTitle, MARK_COLORS, sent: [], tray: [] })
+  Object.assign(window, Vue, VueUse, chat, answers, swipe, { useDraft, messageTime, messageTimeTitle, MARK_COLORS, sent: [], read: [], tray: [] })
   window.useInboxDelivery = () => ({ account: () => undefined })
   window.useNotify = () => ({ alert: () => {} })
   window.injectSiteCommentFields = () => undefined
-  window.useImagePicks = () => ({ files: Vue.ref([]), problem: Vue.ref(), clear: () => {}, add: () => {} })
-  const draft = { scope: Vue.ref("chat"), body: Vue.ref(""), mentions: Vue.ref([]), images: window.useImagePicks() }
+  window.useImagePicks = () => {
+    const files = Vue.ref([])
+    return { files, problem: Vue.ref(), clear: () => (files.value = []), add: (more) => (files.value = [...files.value, ...more]) }
+  }
+  const draft = { scope: Vue.ref("a"), persist: () => {}, body: Vue.ref(""), mentions: Vue.ref([]), images: window.useImagePicks() }
   window.injectReviewDraft = () => draft
   window.injectDropComments = () => ({
     user: { id: "me", name: "Me" }, people: Vue.ref([]), users: async () => [],
     addPageComment: async (body) => (window.sent.push({ body }), { value: {} }),
   })
   window.injectDrop = () => ({
-    addReply: async (comment, body, files, mentions, message) => (window.sent.push({ comment, body, message }), { value: {} }),
+    addReply: async (comment, body, files, mentions, message) => {
+      window.sent.push({ comment, body, message, ...(files.length ? { files: files.map(({ name }) => name) } : {}) })
+      if (threads) comments.value.find(({ id }) => id === comment).replies.push(say("sent" + window.sent.length, 0, { body, mine: true, replyTo: message, createdAt: Date.now() }))
+      return { value: {} }
+    },
   })
-  const start = new Date().setHours(9, 0, 0, 0)
+  const start = new Date().setHours(9, 0, 0, 0) - 86_400_000
   const claude = { authorName: "Me", mine: true, agent: { name: "Claude" } }
   const message = (id, minute, body, extra) => ({
-    id, messageId: "root-" + id, kind: "page", n: 0, createdAt: start + minute * 60_000, authorName: "Sam", authorImage: null, agent: null,
+    id, messageId: params.has("unread") ? "root-" + id : undefined, kind: "page", n: 0, createdAt: start + minute * 60_000, authorName: "Sam", authorImage: null, agent: null,
     mine: false, body, attachments: [], replies: [], ...extra,
   })
   const long = "A long message that fills the chat, so the first ones scroll out of sight. ".repeat(6)
-  const comments = [
+  const threads = params.has("threads")
+  const say = (id, minute, extra) => message(id, minute, "Reply " + id, extra)
+  const written = [
     message("first", 0, "The price wraps on a phone.", {
       replies: [message("fixed", 1, "Fixed, it keeps one line.", claude), message("nice", 2, "👍", { replyTo: "fixed" })],
     }),
     ...[3, 4, 5, 6].map((minute) => message("long" + minute, minute, long)),
-    message("words", 8, "Too long", { kind: "text", n: 7, quote: "The price wraps", changes: null }),
+    message("words", 8, "Too long", {
+      kind: "text", n: 7, quote: "The price wraps", changes: null, replies: threads ? [say("w1", 11)] : [],
+    }),
     message("spot", 8, "This one", {
       kind: "area", n: 8, quote: null, changes: null,
       attachments: [{ id: "shot", filename: "screenshot.png", contentType: "image/png", url: "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='90' height='60'/>" }],
     }),
     message("ship", 9, "Shall I ship it?", { ...claude, quickReplies: ["👍", "👎"] }),
+    ...(threads ? [message("talk", 10, "Which name?", {
+      messageId: "talk-message", threadedAt: start + 12 * 60_000,
+      replies: [say("flat", 11), say("t1", 12), say("t2", 13), say("t3", 14, { authorName: "Ana" })],
+    })] : []),
   ]
+  const comments = Vue.ref(params.has("cached") ? written.slice(0, 1) : params.has("slow") ? [] : written)
+  const unread = Vue.ref(new Set(params.has("unread") ? ["root-first", "fixed", "root-ship"] : threads ? ["talk-message", "t2", "t3", "w1"] : []))
   const sam = { name: "Sam" }
   const vote = (at, extra) => ({
     id: "v" + at, at, by: "Sam", question: "q", version: 1, choices: [{ option: 0, title: "Tabs" }], ...extra,
@@ -95,7 +113,7 @@ const entry = `
   const decisions = Vue.computed(() => [
     {
       id: "layout", question: "Which layout?",
-      thread: params.has("thread") ? [{ id: "link", at: start + 480000, by: "Sam", body: "[Docs](https://example.org/)" }] : [],
+      thread: params.has("thread") ? [{ id: "link", mine: params.has("mine"), at: start + 480000, by: "Sam", body: "[Docs](https://example.org/)" }] : [],
       options: [{ title: "Tabs", recommended: "Recommended" }, { title: "Sidebar" }],
       ...(picks.value[0] ? { votes: [picks.value[0], vote(1), vote(2, { by: "Ana" })] } : { voters: [sam, { name: "Ana" }] }),
     },
@@ -110,12 +128,30 @@ const entry = `
   const pick = Vue.ref(params.has("pick") ? { quote: "The price wraps" } : undefined)
   const mode = Vue.ref()
   window.addEventListener("keydown", (event) => {
-    if (/^[1-9]$/.test(event.key)) chatRef.value.choose(shown.value, Number(event.key) - 1)
+    if (/^[1-9]$/.test(event.key)) window.claimed = chatRef.value.choose(shown.value, Number(event.key) - 1)
   })
+  window.chat = {
+    show: (id) => chatRef.value.show(id),
+    load: () => (comments.value = written),
+    without: (id) => (comments.value = written.filter((comment) => comment.id !== id)),
+    leaveThread: () => chatRef.value.leaveThread(),
+    fail: () => chatRef.value.fail(),
+    mention: (id) => (unread.value = new Set([...unread.value, id])),
+    receive: (id, to) => {
+      const late = say(id, 0, { body: long, createdAt: Date.now() })
+      if (to) comments.value.find((comment) => comment.id === to).replies.push(late)
+      else comments.value.push(late)
+      unread.value = new Set([...unread.value, id])
+    },
+  }
   const app = Vue.createApp({
     setup: () => () => Vue.h("div", { class: "frame" }, Vue.h(ViewerChat, {
       ref: chatRef, shown: shown.value, "onUpdate:shown": index => shown.value = index,
-      comments: params.has("quiet") ? [] : comments, decisions: decisions.value, picks: picks.value,
+      comments: params.has("quiet") ? [] : comments.value, unread: unread.value,
+      onRead: (messages) => {
+        window.read.push(messages)
+        if (!params.has("slow")) unread.value = new Set([...unread.value].filter((id) => !messages.includes(id)))
+      }, decisions: decisions.value, picks: picks.value,
       askedAt: start + 7 * 60_000, asker: { name: "Me", agent: { label: "Claude" } }, owner: false, version: 1,
       onAnswer: (index, value, onSaved) => {
         window.sent.push({ index, ...value })
@@ -123,13 +159,12 @@ const entry = `
           at === index ? value && { ...answers.pickFrom(decisions.value[index], value, 1, "Me", pick), mine: true } : pick)
         onSaved?.(true)
       },
-      unread: params.has("unread") ? new Set(["root-first", "fixed", "root-ship"]) : undefined,
-      onSeen: (ids) => window.sent.push(...ids),
       pick: pick.value,
       pin: pick.value && ((body) => (window.sent.push({ pin: pick.value.quote, body }), (pick.value = undefined))),
       onUnpick: () => (pick.value = undefined),
       onOpenComment: (comment) => window.sent.push({ place: comment.n }),
-    }, { tray: () => Vue.h(ViewerChatTray, {
+    }, { tray: ({ news }) => Vue.h(ViewerChatTray, {
+      news,
       tools: ["box", "draw", "design"], mode: mode.value, marks: 1, moves: { undo: false, redo: false }, finishing: false,
       pen: { tip: "pen", color: "pink" },
       onMode: (next) => (mode.value = mode.value === next ? undefined : next),
@@ -244,12 +279,22 @@ test("a question with several answers waits for Send, and hides the count when n
 
 test("Reply quotes the message, Escape cancels it, and the reply names that message", async () => {
   const page = await open("pick")
+  await page.waitForFunction(() => {
+    const viewport = document.querySelector('[data-view=""] [data-slot="message-scroller-viewport"]')
+    return viewport.scrollTop > 0 && viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight < 2
+  })
   const reply = page.getByRole("button", { name: "Reply to: Fixed, it keeps one line." })
   await reply.focus()
-  await reply.evaluate(async (button) => {
-    await Promise.all(button.getAnimations().map((animation) => animation.finished))
+  const tools = page.locator(".tools", { has: reply })
+  await tools.evaluate(async (bar) => {
+    await Promise.all(bar.getAnimations().map((animation) => animation.finished))
   })
-  assert.equal(await reply.evaluate((button) => getComputedStyle(button).opacity), "1")
+  assert.equal(await tools.evaluate((bar) => getComputedStyle(bar).opacity), "1")
+  const topOfButton = await reply.evaluate((button) => {
+    const { left, top, width } = button.getBoundingClientRect()
+    return document.elementFromPoint(left + width / 2, top + 2)?.closest("button") === button
+  })
+  assert.equal(topOfButton, true)
   await page.keyboard.press("Enter")
   const cancel = page.getByRole("button", { name: "Cancel the reply" })
   await cancel.waitFor()
@@ -269,6 +314,19 @@ test("Reply quotes the message, Escape cancels it, and the reply names that mess
     { body: "On the whole drop" },
     { comment: "first", body: "Thanks", message: "fixed" },
   ])
+}, 30_000)
+
+test("switching pages clears the quote before sending a restored draft", async () => {
+  const page = await open()
+  await page.getByRole("button", { name: "Reply to: Fixed, it keeps one line." }).press("Enter")
+  await page.getByRole("button", { name: "Cancel the reply" }).waitFor()
+  await page.evaluate(() => {
+    const draft = window.injectReviewDraft()
+    draft.scope.value = "b"
+    draft.body.value = "Page B"
+  })
+  await field(page).press("Enter")
+  assert.deepEqual(await sent(page), [{ body: "Page B" }])
 }, 30_000)
 
 test("a reply to a question is an answer in your own words", async () => {
@@ -350,6 +408,7 @@ test("on a phone, a drag to the right starts a reply and a short one doesn't", a
   assert.equal(await cancel.count(), 0)
   await drag(90)
   await cancel.waitFor()
+  await page.locator("[data-at-end]").waitFor()
   const small = await page
     .locator("button:visible")
     .evaluateAll((buttons) =>
@@ -368,6 +427,14 @@ test("what you picked waits over the message and goes with it, or leaves with it
   await field(page).press("Enter")
   await remove.waitFor({ state: "detached" })
   assert.deepEqual(await sent(page), [{ pin: "The price wraps", body: "Shorter" }])
+
+  const retry = await open("pick")
+  await field(retry).fill("Shorter")
+  await retry.evaluate(() => window.chat.fail())
+  await retry.getByText("Couldn't send. Try again.").waitFor()
+  await field(retry).press("Enter")
+  await retry.getByText("Couldn't send. Try again.").waitFor({ state: "detached" })
+  await retry.close()
 
   const other = await open("pick")
   await other.getByRole("button", { name: "Remove what you picked" }).click()
@@ -402,11 +469,477 @@ test("the tray sits behind the message box, and Draw brings its colors, Undo and
   assert.equal(await tray.getByRole("button", { name: "Blue ink" }).count(), 0)
 }, 30_000)
 
+const threadField = (page) => page.getByRole("textbox", { name: "Reply in the thread" })
+const shownIds = (page) =>
+  page.locator("[data-message]:visible").evaluateAll((messages) => messages.map((message) => message.dataset.message))
+
+test("a thread shows as one line under its message, and opening it reads only its replies", async () => {
+  const page = await open("threads")
+  const main = await shownIds(page)
+  assert.deepEqual(
+    ["talk", "flat", "t1", "t2", "w1"].map((id) => main.includes(id)),
+    [true, true, false, false, false],
+  )
+  assert.deepEqual(await page.evaluate(() => window.read), [["talk-message"]], "a reply nobody saw stays unread")
+  const line = page.getByRole("button", { name: /3 replies/ })
+  assert.match(await line.innerText(), /2 new/)
+
+  await line.click()
+  await threadField(page).waitFor()
+  assert.deepEqual(await shownIds(page), ["talk", "t1", "t2", "t3"])
+  assert.deepEqual(await page.evaluate(() => window.read), [["talk-message"], ["t2", "t3"]])
+  assert.equal(await page.locator(".new:visible").count(), 1)
+  assert.equal(await page.locator(".new:visible ~ [data-message]").getAttribute("data-message"), "t2")
+  assert.equal(await threadField(page).evaluate((element) => element === document.activeElement), true)
+
+  await threadField(page).fill("The short one")
+  await page.keyboard.press("Enter")
+  await page.locator('[data-message^="sent"]').waitFor()
+  assert.deepEqual(await sent(page), [{ comment: "talk", body: "The short one", message: "talk" }])
+
+  await page.keyboard.press("Escape")
+  await field(page).waitFor()
+  assert.match(await line.or(page.getByRole("button", { name: /4 replies/ })).innerText(), /4 replies/)
+}, 30_000)
+
+test("a new mention on a read reply makes its thread unread again", async () => {
+  const page = await open("threads")
+  const line = page.getByRole("button", { name: /3 replies/ })
+  await line.click()
+  await threadField(page).waitFor()
+  await page.keyboard.press("Escape")
+  await field(page).waitFor()
+  await page.evaluate(() => window.chat.mention("t2"))
+  await line.filter({ hasText: "1 new" }).click()
+  await threadField(page).waitFor()
+  assert.deepEqual(await page.evaluate(() => window.read.at(-1)), ["t2"])
+}, 30_000)
+
+test("above the message, new replies in threads have one button that opens the thread", async () => {
+  const page = await open("threads")
+  await page.getByRole("button", { name: "3 new replies in 2 threads" }).click()
+  await page
+    .getByRole("button", { name: "Back to the chat, 2 new" })
+    .or(page.getByRole("button", { name: "Back to the chat, 1 new" }))
+    .click()
+  await field(page).waitFor()
+  await page.getByRole("button", { name: /new repl(y|ies) in a thread/ }).click()
+  await page.getByRole("button", { name: "Back to the chat", exact: true }).click()
+  await field(page).waitFor()
+  assert.equal(await page.locator(".tray .news").count(), 0)
+  assert.equal(await page.locator(".badge").count(), 0)
+}, 30_000)
+
+test("Thread on a message starts one, and what you were writing in each place waits there", async () => {
+  const page = await open("threads")
+  await field(page).fill("For everyone")
+  await page.getByRole("button", { name: "Start a thread from: The price wraps on a phone." }).focus()
+  await page.keyboard.press("Enter")
+  assert.deepEqual(await shownIds(page), ["first"])
+  await threadField(page).fill("Half a reply")
+  await page.keyboard.press("Escape")
+  assert.equal(await field(page).inputValue(), "For everyone")
+  await page.getByRole("button", { name: /3 replies/ }).click()
+  assert.equal(await threadField(page).inputValue(), "", "another thread has its own box")
+  await page.keyboard.press("Escape")
+  await page.getByRole("button", { name: "Start a thread from: The price wraps on a phone." }).focus()
+  await page.keyboard.press("Enter")
+  assert.equal(await threadField(page).inputValue(), "Half a reply")
+  await page.keyboard.press("Enter")
+  await page.locator('[data-message^="sent"]').waitFor()
+  assert.deepEqual(await sent(page), [{ comment: "first", body: "Half a reply", message: "first" }])
+}, 30_000)
+
+const inSight = (page, id) =>
+  page.locator(`[data-message="${id}"]:visible`).evaluate((element) => {
+    const box = element.getBoundingClientRect()
+    const log = element.closest('[data-slot="message-scroller-viewport"]').getBoundingClientRect()
+    return box.top < log.bottom && box.bottom > log.top
+  })
+const settle = (page) => page.waitForTimeout(150)
+
+test("what arrives while you read further up stays unread until you reach the end", async () => {
+  const page = await open("threads")
+  const read = () => page.evaluate(() => window.read.flat())
+  await page.locator('[data-view=""] [data-slot="message-scroller-viewport"]').hover()
+  await page.mouse.wheel(0, -300)
+  await page.getByRole("button", { name: "Scroll to the newest message" }).waitFor()
+  await page.evaluate(() => window.chat.receive("late"))
+  await page.locator('.new ~ [data-message="late"]').waitFor({ state: "attached" })
+  await settle(page)
+  assert.deepEqual(await read(), ["talk-message"])
+  await page.getByRole("button", { name: "Scroll to the newest message" }).click()
+  await page.waitForFunction(() => window.read.flat().includes("late"))
+  await page.evaluate(() => window.chat.receive("next"))
+  await page.waitForFunction(() => window.read.flat().includes("next"))
+  await settle(page)
+  assert.equal(await inSight(page, "next"), true, "at the end, the chat follows")
+}, 30_000)
+
+test("dragging up a little at a time with a finger holds your place", async () => {
+  const page = await open("threads", { hasTouch: true })
+  const viewport = page.locator('[data-view=""] [data-slot="message-scroller-viewport"]')
+  await viewport.evaluate((element) => (element.scrollTop = element.scrollHeight))
+  await settle(page)
+  const client = await page.context().newCDPSession(page)
+  const touch = (type, y) =>
+    client.send("Input.dispatchTouchEvent", { type, touchPoints: y === undefined ? [] : [{ x: 180, y }] })
+  await touch("touchStart", 120)
+  for (let y = 148; y <= 400; y += 28) {
+    await touch("touchMove", y)
+    await page.waitForTimeout(20)
+  }
+  await settle(page)
+  await touch("touchEnd")
+  await page.waitForTimeout(400)
+  const place = async () => Math.round((await page.locator('[data-view=""] [data-message="ship"]').boundingBox()).y)
+  const before = await place()
+  await page.evaluate(() => window.chat.receive("late"))
+  await settle(page)
+  assert.equal(await place(), before)
+  assert.equal(await inSight(page, "late"), false)
+  assert.equal(await page.evaluate(() => window.read.flat().includes("late")), false)
+}, 30_000)
+
+test("opening a long thread reads only the visible replies", async () => {
+  const page = await open("threads")
+  await page.evaluate(() => {
+    for (const id of ["r1", "r2", "r3", "r4", "r5"]) window.chat.receive(id, "talk")
+  })
+  await page.getByRole("button", { name: /8 replies/ }).click()
+  await settle(page)
+  assert.equal(await inSight(page, "t2"), true)
+  assert.equal(await page.evaluate(() => window.read.flat().includes("r5")), false)
+  await page.evaluate(() => window.chat.show("r5"))
+  await settle(page)
+  assert.equal(await page.evaluate(() => window.read.flat().includes("r5")), true)
+}, 30_000)
+
+test("a link to an old message stays on it when more arrives, in the chat and in a long thread", async () => {
+  const page = await open("threads")
+  await page.evaluate(() => window.chat.show("first"))
+  await settle(page)
+  await page.evaluate(() => window.chat.receive("late"))
+  await settle(page)
+  assert.equal(await inSight(page, "first"), true)
+  await page.evaluate(() => {
+    for (const id of ["r1", "r2", "r3", "r4", "r5"]) window.chat.receive(id, "talk")
+  })
+  await page.evaluate(() => window.chat.show("t1"))
+  await settle(page)
+  assert.equal(await inSight(page, "t1"), true)
+  assert.equal(await inSight(page, "r5"), false)
+  assert.equal(await page.evaluate(() => window.read.flat().includes("r5")), false)
+}, 30_000)
+
+test("opening chat reads the visible part of a backlog and leaves the rest for scrolling", async () => {
+  const page = await open("threads")
+  const frame = page.locator(".frame")
+  await settle(page)
+  await frame.evaluate((element) => (element.style.display = "none"))
+  await settle(page)
+  await page.evaluate(() => {
+    window.chat.mention("flat")
+    for (const id of ["a", "b", "c", "d", "last"]) window.chat.receive(id)
+  })
+  await settle(page)
+  await frame.evaluate((element) => (element.style.display = ""))
+  await page.waitForFunction(() => window.read.flat().includes("flat"))
+  await settle(page)
+  await page.evaluate(() => {
+    window.read.length = 0
+    window.chat.mention("flat")
+  })
+  await page.waitForFunction(() => window.read.flat().includes("flat"))
+  assert.equal(await inSight(page, "last"), false)
+  assert.equal(await page.evaluate(() => window.read.flat().includes("last")), false)
+  await page.getByRole("button", { name: "Scroll to the newest message" }).click()
+  await page.waitForFunction(() => window.read.flat().includes("last"))
+}, 30_000)
+
+test("a link at the end of chat leaves offscreen replies unread", async () => {
+  const page = await open("threads")
+  const frame = page.locator(".frame")
+  await settle(page)
+  await frame.evaluate((element) => (element.style.display = "none"))
+  await settle(page)
+  await page.evaluate(() => {
+    window.read.length = 0
+    window.chat.mention("flat")
+    for (const id of ["a", "b", "c", "d", "last"]) window.chat.receive(id)
+    void window.chat.show("last")
+  })
+  await settle(page)
+  await frame.evaluate((element) => (element.style.display = ""))
+  await page.locator('[data-message="last"][data-flash]').waitFor()
+  await settle(page)
+  assert.equal(await inSight(page, "flat"), false)
+  const read = await page.evaluate(() => window.read.flat())
+  assert.ok(read.includes("last"))
+  assert.ok(!read.includes("flat"))
+  assert.ok(!read.includes("a"))
+  await page.locator('[data-message="last"][data-flash]').waitFor({ state: "detached" })
+  await page.evaluate(() => window.chat.receive("later"))
+  await page.waitForFunction(() => window.read.flat().includes("later"))
+  await settle(page)
+  assert.equal(await inSight(page, "later"), true)
+  await page.evaluate(() => window.chat.mention("nice"))
+  await settle(page)
+  assert.equal(await page.evaluate(() => window.read.flat().includes("nice")), false)
+  assert.equal(await page.evaluate(() => window.read.flat().includes("flat")), false)
+}, 30_000)
+
+test("a link to a thread's reply from the closed chat leaves the chat's new messages unread", async () => {
+  const page = await open("threads")
+  const frame = page.locator(".frame")
+  await settle(page)
+  await frame.evaluate((element) => (element.style.display = "none"))
+  await settle(page)
+  await page.evaluate(() => {
+    window.read.length = 0
+    window.chat.receive("late")
+    void window.chat.show("t1")
+  })
+  await settle(page)
+  await frame.evaluate((element) => (element.style.display = ""))
+  await page.locator('[data-message="t1"][data-flash]').waitFor()
+  await page.getByRole("button", { name: "Back to the chat, 2 new" }).waitFor()
+  assert.deepEqual(await page.evaluate(() => window.read), [["t2", "t3"]])
+}, 30_000)
+
+test("opening on something unread still follows what arrives next", async () => {
+  const page = await open("threads")
+  await page.locator('.new ~ [data-message="talk"]').waitFor()
+  await settle(page)
+  await page.evaluate(() => window.chat.receive("late"))
+  await page.waitForFunction(() => window.read.flat().includes("late"))
+  await settle(page)
+  assert.equal(await inSight(page, "late"), true)
+}, 30_000)
+
+test("what you send in a thread is in sight, even when you were further up", async () => {
+  const page = await open("threads")
+  await page.evaluate(() => {
+    for (const id of ["r1", "r2", "r3", "r4", "r5"]) window.chat.receive(id, "talk")
+  })
+  await page.evaluate(() => window.chat.show("t1"))
+  await settle(page)
+  assert.equal(await inSight(page, "r5"), false)
+  await threadField(page).fill("Mine")
+  await page.getByRole("button", { name: "Send comment" }).locator("visible=true").click()
+  await page.locator('[data-message^="sent"]:visible').waitFor()
+  await settle(page)
+  assert.equal(await inSight(page, "sent1"), true)
+}, 30_000)
+
+test("coming back to the tab keeps your place and leaves what is below unread", async () => {
+  const page = await open("threads")
+  await page.evaluate(() => window.chat.show("first"))
+  await settle(page)
+  const look = (state) =>
+    page.evaluate((state) => {
+      Object.defineProperty(document, "visibilityState", { value: state, configurable: true })
+      document.dispatchEvent(new Event("visibilitychange"))
+    }, state)
+  await look("hidden")
+  await page.evaluate(() => window.chat.receive("late"))
+  await look("visible")
+  await page.locator('.new ~ [data-message="late"]').waitFor({ state: "attached" })
+  await settle(page)
+  assert.equal(await inSight(page, "first"), true)
+  assert.equal(await page.evaluate(() => window.read.flat().includes("late")), false)
+}, 30_000)
+
+test("a link to the message a thread started from keeps that thread open", async () => {
+  const page = await open("threads")
+  await page.getByRole("button", { name: /3 replies/ }).click()
+  await page.evaluate(() => window.chat.show("talk"))
+  await page.locator('[data-message="talk"][data-flash]:visible').waitFor()
+  assert.deepEqual(await shownIds(page), ["talk", "t1", "t2", "t3"])
+}, 30_000)
+
+test.each([
+  ["threads&slow", "none"],
+  ["threads&slow&cached", "an older copy"],
+])(
+  "messages that load after the chat opens on %s (%s) get the New line, and a read thread loses its count at once",
+  async (query) => {
+    const page = await open(query)
+    await page.evaluate(() => window.chat.load())
+    await page.locator('.new ~ [data-message="talk"]').waitFor()
+    await page.getByRole("button", { name: /3 replies/ }).click()
+    await page.getByRole("button", { name: "Back to the chat, 1 new" }).click()
+    await field(page).waitFor()
+    assert.equal(
+      await page
+        .getByRole("button", { name: /3 replies/ })
+        .locator(".badge")
+        .count(),
+      0,
+    )
+    assert.deepEqual(await page.evaluate(() => window.read), [["talk-message"], ["t2", "t3"]])
+  },
+  30_000,
+)
+
+test("a thread that goes away and comes back keeps its own box and what you wrote there", async () => {
+  const page = await open("threads")
+  await page.getByRole("button", { name: /3 replies/ }).click()
+  await threadField(page).fill("Half a reply")
+  await page.keyboard.press("Escape")
+  await page.getByRole("button", { name: "Start a thread from: The price wraps on a phone." }).focus()
+  await page.keyboard.press("Enter")
+  await page.keyboard.press("Escape")
+  await page.evaluate(() => window.chat.without("talk"))
+  await page.locator('[data-message="talk"]').first().waitFor({ state: "detached" })
+  await page.evaluate(() => window.chat.load())
+  await page.getByRole("button", { name: /3 replies/ }).click()
+  await page.waitForFunction(
+    () => document.activeElement.checkVisibility() && document.activeElement.matches("textarea"),
+  )
+  assert.equal(await page.evaluate(() => document.activeElement.value), "Half a reply")
+}, 30_000)
+
+test("a reply from before the thread offers the thread, as that is where an answer to it goes", async () => {
+  const page = await open("threads")
+  assert.equal(await page.getByRole("button", { name: "Reply to: Reply flat" }).count(), 0)
+  await page.getByRole("button", { name: "Reply in the thread of: Reply flat" }).focus()
+  await page.keyboard.press("Enter")
+  assert.deepEqual(await shownIds(page), ["talk", "t1", "t2", "t3"])
+}, 30_000)
+
+test("number keys leave the questions alone while a thread is open", async () => {
+  const page = await open("threads")
+  await page.getByRole("button", { name: /3 replies/ }).click()
+  await threadField(page).evaluate((element) => element.blur())
+  await page.keyboard.press("1")
+  assert.equal(await page.evaluate(() => window.claimed), false)
+  assert.deepEqual(await sent(page), [])
+  await page.evaluate(() => window.chat.leaveThread())
+  await field(page).waitFor()
+  assert.equal(await field(page).evaluate((element) => element === document.activeElement), false)
+}, 30_000)
+
+test("sending an earlier quote opens the thread that started while it was drafted", async () => {
+  const page = await open("threads")
+  await page.getByRole("button", { name: "Reply to: The price wraps on a phone." }).focus()
+  await page.keyboard.press("Enter")
+  await field(page).fill("Earlier quote")
+  await page.getByRole("button", { name: "Start a thread from: The price wraps on a phone." }).focus()
+  await page.keyboard.press("Enter")
+  await threadField(page).fill("Start here")
+  await page.keyboard.press("Enter")
+  await page.locator('[data-message="sent1"]:visible').waitFor()
+  await page.keyboard.press("Escape")
+  assert.equal(await field(page).inputValue(), "Earlier quote")
+  await field(page).press("Enter")
+  await page.locator('[data-message="sent2"]:visible').waitFor()
+  assert.deepEqual((await sent(page))[1], { comment: "first", body: "Earlier quote", message: "first" })
+}, 30_000)
+
+test("moving too many pictures keeps both drafts intact", async () => {
+  const page = await open("threads", { hasTouch: true, isMobile: true })
+  const picture = (name) => ({
+    name,
+    mimeType: "image/png",
+    buffer: Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+      "base64",
+    ),
+  })
+  const start = page.getByRole("button", { name: "Start a thread from: The price wraps on a phone." })
+  await start.focus()
+  await page.keyboard.press("Enter")
+  await threadField(page).fill("Thread draft")
+  const inputs = page.locator('input[type="file"]')
+  await inputs.last().setInputFiles(["a.png", "b.png", "c.png", "d.png"].map(picture))
+  await page.getByRole("button", { name: /^Back to the chat/ }).click()
+  await page.getByRole("button", { name: "Reply to: The price wraps on a phone." }).focus()
+  await page.keyboard.press("Enter")
+  await field(page).fill("Chat draft")
+  await inputs.first().setInputFiles(picture("extra.png"))
+  await page.getByRole("button", { name: "Reply in a thread instead" }).click()
+  await page.getByText(/Remove images before moving/).waitFor()
+  assert.equal(await field(page).inputValue(), "Chat draft")
+  await start.focus()
+  await page.keyboard.press("Enter")
+  assert.equal(await threadField(page).inputValue(), "Thread draft")
+}, 30_000)
+
+test("a reply moved to a thread takes its text and pictures along", async () => {
+  const page = await open("threads", { hasTouch: true, isMobile: true })
+  await page.getByRole("button", { name: "Reply to: The price wraps on a phone." }).focus()
+  await page.keyboard.press("Enter")
+  await field(page).fill("Like this")
+  await page
+    .locator('input[type="file"]')
+    .first()
+    .setInputFiles({
+      name: "wrap.png",
+      mimeType: "image/png",
+      buffer: Buffer.from(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+        "base64",
+      ),
+    })
+  await page.getByRole("button", { name: "Reply in a thread instead" }).click()
+  assert.equal(await threadField(page).inputValue(), "Like this")
+  await page.getByRole("button", { name: "Send comment" }).locator("visible=true").click()
+  await page.locator('[data-message^="sent"]:visible').waitFor()
+  assert.deepEqual(await sent(page), [{ comment: "first", body: "Like this", message: "first", files: ["wrap.png"] }])
+  await page.getByRole("button", { name: /^Back to the chat/ }).click()
+  assert.equal(await field(page).inputValue(), "")
+}, 30_000)
+
+test("a touch user can edit their own decision message", async () => {
+  const page = await open("thread&mine", { hasTouch: true, isMobile: true })
+  await page.getByRole("button", { name: "Edit your message" }).tap()
+  await page.getByRole("textbox", { name: "Edit your message" }).waitFor()
+}, 30_000)
+
+test("going back leaves the chat where it was, and a link to a reply opens its thread", async () => {
+  const page = await open("threads")
+  const viewport = page.locator('[data-view=""] [data-slot="message-scroller-viewport"]')
+  const words = page.getByRole("button", { name: /1 reply/ })
+  await words.scrollIntoViewIfNeeded()
+  await viewport.hover()
+  const start = await viewport.evaluate((element) => element.scrollTop)
+  await page.mouse.wheel(0, -60)
+  await page.waitForFunction(
+    ([element, top]) => element.scrollTop === top - 60,
+    [await viewport.elementHandle(), start],
+  )
+  const before = start - 60
+  await page.evaluate(() => window.chat.receive("late"))
+  await page.locator('.new ~ [data-message="late"]').waitFor({ state: "attached" })
+  await page.evaluate(() => {
+    for (const id of ["more1", "more2", "more3", "more4"]) window.chat.receive(id)
+  })
+  await words.click()
+  await threadField(page).waitFor()
+  await settle(page)
+  await page.keyboard.press("Escape")
+  await field(page).waitFor()
+  await settle(page)
+  assert.equal(await viewport.evaluate((element) => element.scrollTop), before)
+  assert.equal(await page.evaluate(() => window.read.flat().includes("late")), false)
+
+  await viewport.hover()
+  await page.mouse.wheel(0, 10000)
+  await page.waitForFunction(() => window.read.flat().includes("more4"))
+  await settle(page)
+  assert.equal(await inSight(page, "more4"), true)
+
+  await page.evaluate(() => window.chat.show("t1"))
+  await page.locator('[data-message="t1"][data-flash]').waitFor()
+  assert.deepEqual(await shownIds(page), ["talk", "t1", "t2", "t3"])
+}, 30_000)
+
 test("Chat acknowledges visible unread roots and replies as they scroll into view", async () => {
   const page = await open("unread")
+  await page.waitForFunction(() => window.read.flat().includes("root-first") && window.read.flat().includes("fixed"))
+  assert.equal(await page.evaluate(() => window.read.flat().includes("root-ship")), false)
   await page.locator('[data-message="ship"]').scrollIntoViewIfNeeded()
-  await page.waitForFunction(() => window.sent.includes("root-ship"))
-  await page.locator('[data-message="first"]').scrollIntoViewIfNeeded()
-  await page.waitForFunction(() => window.sent.includes("root-first") && window.sent.includes("fixed"))
-  assert.deepEqual([...new Set(await sent(page))].sort(), ["fixed", "root-first", "root-ship"])
+  await page.waitForFunction(() => window.read.flat().includes("root-ship"))
+  assert.deepEqual(await page.evaluate(() => window.read.flat().sort()), ["fixed", "root-first", "root-ship"])
 }, 30_000)
