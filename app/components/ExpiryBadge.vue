@@ -10,7 +10,7 @@ const badge = computed(() => {
     const left = daysUntil(purgesAt(trashedAt), now.value)
     return {
       label: `Trash · ${left}d`,
-      title: `In the Trash. Deleted for good in ${left} ${left === 1 ? "day" : "days"} unless you restore it.`,
+      title: `In Trash. Permanently deleted in ${left} ${left === 1 ? "day" : "days"} unless restored.`,
       trashed: true,
     }
   }
@@ -18,7 +18,7 @@ const badge = computed(() => {
   const left = daysUntil(expiresAt, now.value)
   return {
     label: `${left}d left`,
-    title: `Goes to the Trash in ${left} ${left === 1 ? "day" : "days"} unless someone opens it.`,
+    title: `Moves to Trash in ${left} ${left === 1 ? "day" : "days"} if unopened.`,
     trashed: false,
   }
 })

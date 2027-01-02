@@ -14,7 +14,7 @@ function download(file: File) {
 <template>
   <div v-if="error || entries.length" class="max-h-48 overflow-auto border-b border-default px-4 py-2 text-sm">
     <p role="status">
-      {{ error ? "Couldn't access changes saved on this device." : `${entries.length} pending on this device` }}
+      {{ error ? "Couldn't read pending changes on this device." : `${entries.length} pending` }}
     </p>
     <details v-for="row in failures" :key="row.id" class="py-2">
       <summary class="cursor-pointer text-error">{{ row.error || "Sign in again to continue" }}</summary>

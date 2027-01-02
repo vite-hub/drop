@@ -1,6 +1,6 @@
 ---
 title: Deploy to Cloudflare
-description: Drop's default host. One Worker with D1, R2, KV, rate limiting, Browser Run, and a Cron Trigger, all in your Cloudflare account.
+description: Drop's default host. One Worker with D1, R2, KV, rate limiting, Browser Run, and an hourly Cron Trigger.
 ---
 
 ::docs-deploy-buttons{host="cloudflare"}
@@ -8,14 +8,14 @@ description: Drop's default host. One Worker with D1, R2, KV, rate limiting, Bro
 
 ## Deploy with the button {#button}
 
-The button clones Drop into your GitHub account, creates D1, R2, and KV, and asks for the three sign-in secrets below. It builds, applies migrations, and deploys the Worker. Enable R2 and Browser Run in your Cloudflare account first. They may require billing.
+Enable R2 and Browser Run in your Cloudflare account first (they may require billing). The button clones Drop to your GitHub, provisions D1, R2, and KV, builds, migrates, and deploys:
 
-1. Choose a Worker name and note its `https://<worker>.<subdomain>.workers.dev` address.
-2. [Create a GitHub OAuth app](/docs/self-host#github) with that address and callback `<origin>/api/auth/callback/github`. Supply its client id and secret and set `BETTER_AUTH_SECRET` with `openssl rand -base64 32`.
-3. Accept `pnpm build` as the build command and `pnpm run deploy` as the deploy command. This setup needs a build API token with D1 Write as well as deploy permissions; see [Workers Builds](#workers-builds). If you add a custom domain later, update the OAuth app's homepage and callback.
-4. After deploying, [sign in as the first admin](/docs/self-host#github).
+1. Pick a Worker name and note `https://<worker>.<subdomain>.workers.dev`.
+2. [Create a GitHub OAuth app](/docs/self-host#github) with callback `<origin>/api/auth/callback/github`, enter its client ID and secret, and set `BETTER_AUTH_SECRET` (`openssl rand -base64 32`).
+3. Keep `pnpm build` and `pnpm run deploy` (requires a build API token with deploy + D1 Write permissions; see [Workers Builds](#workers-builds)). Update the OAuth app if you add a custom domain later.
+4. After deploy, [sign in as the first admin](/docs/self-host#github).
 
-The root `wrangler.jsonc` describes resources for the button. Cloudflare writes their new ids there. ViteHub generates `.output/server/wrangler.json` during the build; Drop carries the template's resource names and ids into that file. `CLOUDFLARE_D1_DATABASE_ID` still takes priority, so existing Workers Builds keep their current database.
+Cloudflare writes provisioned IDs into `wrangler.jsonc`, which Drop carries into `.output/server/wrangler.json` (`CLOUDFLARE_D1_DATABASE_ID` still takes priority for existing Workers Builds).
 
 ::docs-host-facts{host="cloudflare"}
 ::
@@ -24,11 +24,11 @@ The root `wrangler.jsonc` describes resources for the button. Cloudflare writes 
 
 - A Cloudflare account.
 - Node.js 24 and pnpm.
-- A GitHub OAuth app with the callback `https://<your-domain>/api/auth/callback/github`. Use your `workers.dev` address until you add a domain.
+- A GitHub OAuth app with callback `https://<your-domain>/api/auth/callback/github` (use your `workers.dev` URL until you attach a domain).
 
 ## Deploy from the terminal {#steps}
 
-1. Get the code and sign in to Cloudflare:
+1. Clone and sign in to Cloudflare:
 
    ```sh
    npx giget gh:vite-hub/drop my-drop
@@ -36,25 +36,23 @@ The root `wrangler.jsonc` describes resources for the button. Cloudflare writes 
    pnpm install
    pnpm exec wrangler login
    ```
-2. Create the database and the bucket. Copy the database id into `CLOUDFLARE_D1_DATABASE_ID` in the next step.
+2. Create D1 and R2 (copy the printed D1 ID for `CLOUDFLARE_D1_DATABASE_ID`; Wrangler creates the KV cache namespace on first deploy):
 
    ```sh
    pnpm exec wrangler d1 create vitehub-drop   # prints the database id
    pnpm exec wrangler r2 bucket create vitehub-drop
    ```
-
-   The KV namespace for Drop's render cache has no id to fill in. Wrangler creates it on the first deploy.
-3. Fill `.env` with the settings below. Uncomment the D1 database id and name:
+3. Copy `.env.example` to `.env`, uncomment the D1 ID and name, and fill in the settings below:
 
    ```sh
    cp .env.example .env
    ```
-4. Deploy. With a `.env`, `pnpm run deploy` builds, applies the D1 migrations, and publishes the Worker. It uploads only nonempty runtime values allowed by the generated deployment manifest. `CLOUDFLARE_API_TOKEN` is used by Wrangler and is not uploaded, even if a previous deploy left a secret with that name on the Worker. Unspecified Worker secrets are left unchanged. Console is optional:
+4. Build, migrate D1, and deploy (uploads only non-empty manifest-allowed runtime secrets; skips `CLOUDFLARE_API_TOKEN`; leaves unspecified secrets unchanged; Console is optional):
 
    ```sh
    pnpm run deploy
    ```
-5. Add your domain to the Worker (Workers and Pages, your Worker, Settings, Domains and Routes), and make sure the GitHub app's callback uses it.
+5. Attach your custom domain under **Workers and Pages → Settings → Domains and Routes** and update the GitHub OAuth callback.
 6. Run the smoke test:
 
    ```sh
@@ -63,14 +61,14 @@ The root `wrangler.jsonc` describes resources for the button. Cloudflare writes 
 
 ## Deploy on every push with Workers Builds {#workers-builds}
 
-Set the build command to `pnpm build`. Build-time migrations are opt-in: in the Worker's **Settings → Build**, set `DROP_PRODUCTION_BRANCH` only in the **Production** build settings to the exact configured production branch, even if it is `main`. Leave it unset in **Preview** so that preview builds never migrate, even when building `main`.
+Set the build command to `pnpm build`. Build-time migrations are opt-in: in **Settings → Build**, set `DROP_PRODUCTION_BRANCH` only in **Production** to the exact production branch (even `main`), and leave it unset in **Preview** so preview builds never migrate.
 
-On an opted-in branch, the build applies migrations to the `DB` binding in `.output/server/wrangler.json` before the deploy command runs. The database ID can come from `CLOUDFLARE_D1_DATABASE_ID` or from the provisioned `wrangler.jsonc` used by the Deploy button. The migration needs **D1 Write** on the account that owns `DB`. The default Workers Builds deploy token does not grant that permission. Use one of these setups:
+On the opted-in branch, the build migrates the `DB` binding in `.output/server/wrangler.json` (from `CLOUDFLARE_D1_DATABASE_ID` or `wrangler.jsonc`) before deploying. Because the default deploy token lacks **D1 Write**, choose one setup:
 
-- With the default production deploy command (`npx wrangler deploy`), opt in as described above and set `CLOUDFLARE_ACCOUNT_ID` in the Production build settings if it isn't already available. Add an account-scoped D1 Write token as the `DROP_D1_MIGRATION_TOKEN` **build secret**, or use a Workers Builds API token that already has D1 Write. The separate secret does not replace the deploy token.
-- If you use `pnpm run deploy` as the production deploy command, leave `DROP_PRODUCTION_BRANCH` unset: the deploy command applies migrations itself. Select a Workers Builds API token with both deploy permissions and D1 Write. A separate migration secret alone won't grant the deploy command D1 access.
+- **Default deploy command (`npx wrangler deploy`):** set `DROP_PRODUCTION_BRANCH` and `CLOUDFLARE_ACCOUNT_ID` in Production build settings, and add an account-scoped D1 Write token as `DROP_D1_MIGRATION_TOKEN` (**build secret**, does not replace the deploy token) or use a Workers Builds token with D1 Write.
+- **`pnpm run deploy`:** leave `DROP_PRODUCTION_BRANCH` unset (deploy runs migrations itself) and select a Workers Builds token with both deploy and D1 Write permissions.
 
-Verify the build and deploy on a separate Worker backed by a test D1 database before enabling this setup on production. A missing binding or a migration failure stops the build before deployment. Use migrations that are compatible with the currently deployed Worker: the schema changes before the new Worker is published.
+Test on a staging Worker and test D1 first. Missing bindings or migration errors halt the build before deploy. Keep migrations backward-compatible with the currently live Worker, because the schema updates first.
 
 ## Settings {#env}
 
@@ -85,19 +83,19 @@ extra:
 ---
 ::
 
-To [give apps their own domain](/docs/self-host#content-origin), add a proxied wildcard DNS record to your zone (`*`, `AAAA 100::`) and a Worker route `*-drop.example.com/*`; custom domains don't take wildcards. Then set `DROP_CONTENT_ORIGIN` to `https://*-drop.example.com`, and `VITEHUB_SECRET` to the output of `openssl rand -base64 32`. The route only matches names that end in `-drop`, so your other subdomains are untouched, and the free certificate covers them because they're one level deep.
+To [give apps their own domain](/docs/self-host#content-origin), add a proxied wildcard DNS record (`*`, `AAAA 100::`) and Worker route `*-drop.example.com/*` (custom domains don't support wildcards), then set `DROP_CONTENT_ORIGIN=https://*-drop.example.com` and `VITEHUB_SECRET` (`openssl rand -base64 32`). Only `*-drop` hostnames match, and Cloudflare's free single-level cert covers them.
 
 ## Database {#database}
 
-D1. `pnpm run deploy` applies new migrations before it publishes. Without a local `.env`, as in Workers Builds, it runs the deploy command of the last `pnpm build` and keeps the Worker's secrets as they are.
+D1. `pnpm run deploy` runs pending migrations before publishing (without local `.env`, such as in Workers Builds, it deploys the last `pnpm build` without changing Worker secrets).
 
-After deploying a database change, confirm the new migration appears in the remote `d1_migrations` ledger, then exercise a lookup that uses the changed schema on the deployed Worker. The pull request migration check cannot verify either step.
+After deploying a schema change, verify the migration appears in remote `d1_migrations` and test a query using the new schema on the live Worker (PR migration checks cannot verify either).
 
 To update, [pull Drop's changes into your repository](/docs/self-host#update) and push.
 
 ## On Cloudflare {#different}
 
-- Code images come as PNG (the default) or SVG. PNG uses Browser Run.
-- Rate limits use Cloudflare's rate limiting binding, namespaced to the Worker's name.
+- Code images default to PNG (via Browser Run) and also support SVG.
+- Rate limits use Cloudflare's rate limiting binding, namespaced to the Worker name.
 - An hourly Cron Trigger deletes expired code images.
-- Workers Logs samples application logs at 10%, and automatic invocation logs are disabled. A missing dashboard log does not mean the Worker did not receive the request.
+- Workers Logs samples application logs at 10% and disables automatic invocation logs (a missing dashboard log does not mean the request missed the Worker).

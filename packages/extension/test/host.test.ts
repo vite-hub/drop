@@ -76,7 +76,7 @@ describe("before linking", () => {
   test("connecting opens the welcome page instead", async () => {
     const create = vi.spyOn(fakeBrowser.tabs, "create")
     await expect(ask({ type: "connect", origin: site })).rejects.toThrow(
-      "Connect to Drop in the tab that opened, then press Send again.",
+      "Connect to Drop in the new tab, then click Send again.",
     )
     expect(create).toHaveBeenCalledWith({ url: expect.stringMatching(/\/welcome\.html\?back=7$/) })
   })

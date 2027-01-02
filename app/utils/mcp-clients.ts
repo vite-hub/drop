@@ -26,13 +26,11 @@ export function mcpSnippets(server: string): Record<McpClient, string> {
 export const MCP_FIRST_PROMPT = "Write a one-page plan for what we're building next and drop it for review."
 
 export const MCP_HINTS: Record<McpClient, string> = {
-  claude: "Then run /mcp in Claude Code and pick drop to sign in.",
-  claudeai:
-    "In Claude, open Settings → Connectors → Add custom connector, name it Drop, paste this URL, and click Connect to sign in.",
-  chatgpt:
-    "In ChatGPT, open Plugins → Add → Custom MCP server, name it Drop, paste this URL as the Server URL with OAuth, and create it to sign in.",
-  codex: "The login opens Drop in your browser.",
-  cursor: "Cursor shows “Needs login” next to drop. Click it to sign in.",
-  vscode: "VS Code asks to sign in the first time it starts the server.",
-  any: "Your client opens Drop in the browser the first time it connects.",
+  claude: "Run /mcp in Claude Code and select drop to sign in.",
+  claudeai: "In Claude: Settings → Connectors → Add custom connector. Name it Drop, paste this URL, and click Connect.",
+  chatgpt: "In ChatGPT: Plugins → Add → Custom MCP server. Name it Drop, paste this URL with OAuth, and click Create.",
+  codex: "Login opens Drop in your browser.",
+  cursor: "Click “Needs login” next to drop in Cursor to sign in.",
+  vscode: "VS Code prompts you to sign in on first use.",
+  any: "Your client opens Drop in your browser on first connection.",
 }

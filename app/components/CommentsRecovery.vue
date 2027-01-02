@@ -29,9 +29,8 @@ const files = (entry: CommentsOutboxEntry) =>
     }
   })
 const notice = computed(() => {
-  if (!delivery.value.online) return "Offline. Your comments are saved in this browser."
-  if (entries.value.some((entry) => entry.error?.status === 402))
-    return "Plan limit reached. Your comments are saved here."
+  if (!delivery.value.online) return "Offline. Comments are saved in this browser."
+  if (entries.value.some((entry) => entry.error?.status === 402)) return "Plan limit reached. Comments are saved here."
   if (entries.value.some(unavailable)) return "A drop no longer accepts comments."
   if (entries.value.some((entry) => entry.status === "failed")) return "Check the original thread for details."
 })
@@ -115,7 +114,7 @@ onScopeDispose(() => (open.value = false))
                 :download="file.name"
                 >{{ file.name }}</a
               >
-              <UiButton label="Discard draft" size="xs" variant="ghost" @click="discard(entry.id)" />
+              <UiButton label="Discard" size="xs" variant="ghost" @click="discard(entry.id)" />
             </div>
           </details>
           <div v-else-if="entry.status !== 'sending'" class="mt-1 flex items-center gap-2 text-xs">

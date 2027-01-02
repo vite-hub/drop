@@ -1,6 +1,6 @@
 ---
 title: Deploy to Vercel
-description: Drop on Vercel Functions, with a Cloudflare D1 database, a private Vercel Blob store for files, and a Vercel Cron Job that deletes expired code images.
+description: Drop on Vercel Functions with Cloudflare D1, a private Vercel Blob store, and a daily Vercel Cron Job.
 ---
 
 ::docs-deploy-buttons{host="vercel"}
@@ -8,13 +8,12 @@ description: Drop on Vercel Functions, with a Cloudflare D1 database, a private 
 
 ## Deploy with the button {#button}
 
-The button clones the repository, creates a Vercel project, prompts for its settings, and opens the Blob store setup. Vercel's build environment selects the Vercel host. `vercel.json` installs with the pinned pnpm version, builds, and applies D1 migrations before publishing.
+The button clones Drop, sets up a Vercel project, and runs `vercel.json` (pinned pnpm install, build, and D1 migrations before publish):
 
-1. [Create a D1 database and account API token](/docs/self-host#database). You need the account id, token, database id, and database name.
-2. At the Storage step, choose or create a **private** Blob store. Vercel connects it and supplies `BLOB_READ_WRITE_TOKEN`. The `stores` parameter requests Blob, but does not select its access mode.
-3. Choose your project name, then [create the GitHub OAuth app](/docs/self-host#github) with `https://<project>.vercel.app/api/auth/callback/github`. Supply its credentials and a generated auth secret.
-4. If the flow offers only a public store, create a private one in the dashboard under Storage, connect it to the project, and redeploy. Drop requires private Blob access. If you change the domain, update the OAuth callback.
-5. After deploying, [sign in as the first admin](/docs/self-host#github).
+1. [Create a D1 database and account API token](/docs/self-host#database) (keep account ID, token, database ID, and name ready).
+2. At **Storage**, create or pick a **private** Blob store so Vercel adds `BLOB_READ_WRITE_TOKEN` (if only public is offered, create a private store under Storage afterward, connect it, and redeploy; Drop requires private Blob access).
+3. Pick a project name, [create a GitHub OAuth app](/docs/self-host#github) with callback `https://<project>.vercel.app/api/auth/callback/github`, and enter its credentials plus a generated `BETTER_AUTH_SECRET` (update the callback if you change domains).
+4. After deploy, [sign in as the first admin](/docs/self-host#github).
 
 ::docs-host-facts{host="vercel"}
 ::
@@ -32,13 +31,13 @@ extra:
 
 ## Database {#database}
 
-Cloudflare D1 over HTTPS. `pnpm db:migrate` skips migrations already applied and refuses migrations that lose existing data. A fresh database needs no override. For an upgrade that reports an intentional removal, back up the database and run `pnpm db:migrate --allow-data-loss` once after reviewing `pnpm db:migrate --dry-run`. The configured Vercel build runs it after building. Disable previews or give them a separate D1 database.
+Cloudflare D1 over HTTPS. The Vercel build runs `pnpm db:migrate` after building; it skips applied migrations and refuses destructive ones. For an intentional removal, back up D1, inspect `pnpm db:migrate --dry-run`, and run `pnpm db:migrate --allow-data-loss` once. Disable previews or use a separate D1 database for them.
 
 To update, [pull Drop's changes into your repository](/docs/self-host#update) and push.
 
 ## On Vercel {#different}
 
-- Code images are SVG only: PNG needs Cloudflare Browser Run.
-- Rate limits count in memory per function instance, so they're looser than on Cloudflare.
-- Files go to a private Blob store, and Drop serves them at `/f/` after checking access.
-- A Vercel Cron Job deletes expired code images once a day, which works on the Hobby plan. Expired images stop being served immediately.
+- Code images are SVG only (PNG requires Cloudflare Browser Run).
+- Rate limits count in memory per function instance (looser than Cloudflare).
+- Files live in a private Blob store and serve at `/f/` after access checks.
+- A daily Vercel Cron Job deletes expired code images (Hobby-compatible; expired images stop serving immediately).

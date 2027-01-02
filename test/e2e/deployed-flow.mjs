@@ -200,7 +200,7 @@ await publicPage.body?.cancel()
 assert.equal(
   (
     await mcp("tools/call", { name: "update_drop", arguments: { id: mcpDrop.id, trash: true } })
-  ).result.structuredContent.status.startsWith("In the Trash"),
+  ).result.structuredContent.status.startsWith("In Trash"),
   true,
 )
 const [skill] = (await mcp("skills/list")).result.skills

@@ -10,7 +10,7 @@ const { isMember, rethrowMembershipOutage } = await import("../../server/utils/m
 const { isProxyMember } = await import("../../server/utils/proxy-auth-config.ts")
 const { default: openReview } = await import("../../server/api/review/open.post.ts")
 
-const unavailable = "GitHub membership verification is unavailable. Try again shortly."
+const unavailable = "Couldn't verify GitHub membership. Try again shortly."
 // What each refusal answered before the catalog: clients and agents read these.
 const before = {
   SIGN_IN_REQUIRED: [401, "Sign in, or connect your agent through Drop's MCP server."],
@@ -19,14 +19,14 @@ const before = {
   DOCUMENT_SIGN_IN_REQUIRED: [401, "Sign in to open the document."],
   REVIEW_SIGN_IN_REQUIRED: [401, "Sign in to open the review."],
   AUTH_GITHUB_UNAVAILABLE: [503, unavailable],
-  GITHUB_REAUTH_REQUIRED: [401, "GitHub sign-in expired or was revoked. Sign in again to Drop."],
+  GITHUB_REAUTH_REQUIRED: [401, "GitHub sign-in expired. Sign in again."],
   GITHUB_ORG_ACCESS_REQUIRED: [
     403,
-    "GitHub organization access could not be verified. Reauthorize Drop with read:org and any required organization SSO access.",
+    "Couldn't verify GitHub organization access. Reauthorize Drop with read:org and organization SSO.",
   ],
   GITHUB_MEMBERSHIP_UNAVAILABLE: [503, unavailable],
   GITHUB_MEMBERSHIP_REQUIRED: [403, "Active organization membership required."],
-  GITHUB_IDENTITY_UNAVAILABLE: [503, "GitHub identity is unavailable. Try again shortly."],
+  GITHUB_IDENTITY_UNAVAILABLE: [503, "Couldn't reach GitHub. Try again shortly."],
   PROXY_SIGN_IN_FAILED: [403, "Proxy sign-in failed."],
 }
 

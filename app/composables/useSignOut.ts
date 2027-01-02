@@ -11,7 +11,7 @@ export function useSignOut() {
     const count = outbox.entries.value.length
     if (count) {
       const discard = await confirm({
-        title: `${count} ${count === 1 ? "comment isn't" : "comments aren't"} sent. Sign out and discard ${count === 1 ? "it" : "them"}?`,
+        title: `Discard ${count} unsent ${count === 1 ? "comment" : "comments"} and sign out?`,
         confirmLabel: "Sign out",
         destructive: true,
       })

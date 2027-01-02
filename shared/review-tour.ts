@@ -30,7 +30,7 @@ export const TOUR_HTML = `
   </nav>
   <div class="card">
     <header><strong tabindex="-1"></strong><button class="icon" aria-label="Close tour">✕</button></header>
-    <small role="status" hidden>Element not visible on this page.</small>
+    <small role="status" hidden>Element not visible.</small>
     <button class="preview" aria-label="Zoom in on before screenshot" hidden><img></button>
     <footer><a target="_blank" rel="noopener noreferrer">Before</a><button class="btn ghost">${COMMENT_ICON_FILLED_SVG}Comment</button></footer>
   </div>
@@ -80,8 +80,8 @@ export const TOUR = String.raw`
   async function startTour(resumeStep = -1, landed = false) {
     function canStart() {
       if (busy || sending || !pop.hidden || !paint.hidden || !draw.hidden) return;
-      if (trustedOnly && !session) return say("Open this preview with an existing Drop review to start the tour.");
-      if (!thread.hidden && (replyBox.note.value || replyBox.files().length)) return say("Finish your reply before starting the tour.");
+      if (trustedOnly && !session) return say("Connect to a review first to start the tour.");
+      if (!thread.hidden && (replyBox.note.value || replyBox.files().length)) return say("Finish your reply first.");
       return true;
     }
     if (!canStart()) return;
@@ -145,11 +145,11 @@ export const TOUR = String.raw`
     const read = ++tourRead;
     checked(hostCall(tourApi() + "&image=" + step, "GET")).then((r) => r.blob()).then((blob) => {
       if (read === tourRead && !signal.aborted) shot.src = URL.createObjectURL(blob);
-    }).catch(() => { if (read === tourRead) say("Screenshot unavailable. Open Before to see the original page."); });
+    }).catch(() => { if (read === tourRead) say("Screenshot unavailable. Open Before to compare."); });
   }
   preview.onclick = () => zoomIn(shot, shot.alt);
   shot.onload = () => { preview.hidden = false; schedule(); };
-  shot.onerror = () => { if (shot.src) say("Couldn't display the before screenshot."); };
+  shot.onerror = () => { if (shot.src) say("Couldn't load before screenshot."); };
   function placeTour() {
     const change = steps[step];
     if (!change) return;

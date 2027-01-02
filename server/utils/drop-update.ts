@@ -52,7 +52,7 @@ export async function updateDrop(found: DropRow, who: Identity, { agent, ...body
   if ((isAttachment(found) && !restoreOwnTrash) || !(can.manage || (onlyTrash && can.trash) || (onlyPlace && can.view)))
     throw new HTTPError({ status: 404, statusText: "No drop with that id." })
   if (body.trashed !== undefined && !can.owner && who.role !== "admin" && !(onlyTrash && can.trash))
-    throw new HTTPError({ status: 403, statusText: "Only the drop's owner can move it to the Trash or restore it." })
+    throw new HTTPError({ status: 403, statusText: "Only the owner can move this drop to Trash or restore it." })
   const described = found.kind === "folder" || found.kind === "link"
   if (body.description !== undefined && (!described || (found.teamFolder && who.actorKind !== "browser")))
     throw new HTTPError({
@@ -86,7 +86,7 @@ export async function updateDrop(found: DropRow, who: Identity, { agent, ...body
         message: `It's in ${trashedFolder(found, days).title}, which is in the Trash. Restore that folder.`,
       })
   } else if (found.expired && Object.keys(body).some((key) => key !== "trashed"))
-    throw new HTTPError({ status: 409, statusText: "This drop is in the Trash. Restore it first." })
+    throw new HTTPError({ status: 409, statusText: "Restore this drop from Trash first." })
   const moved =
     body.folder === undefined
       ? found
@@ -96,7 +96,7 @@ export async function updateDrop(found: DropRow, who: Identity, { agent, ...body
   if (body.lifetime !== undefined && moved.parentId)
     throw new HTTPError({
       status: 400,
-      statusText: "It lives as long as its folder. Change the folder's lifetime, or move it out first.",
+      statusText: "Follows its folder's lifetime. Change the folder's lifetime or move it out first.",
     })
   const own = found.raw ?? found
   const share: { share?: Share; shareReview?: "pending" | "rejected" | null } = {}

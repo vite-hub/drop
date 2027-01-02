@@ -44,8 +44,7 @@ export async function captureInfo(capture: Capture) {
 }
 
 async function canRead(draft: Capture, url: URL) {
-  if ((await linked(draft.drop))?.id !== draft.connection)
-    throw new Error("The connected account changed. Start again.")
+  if ((await linked(draft.drop))?.id !== draft.connection) throw new Error("Connected account changed. Start again.")
   return url.origin === draft.origin && (await dropFor(url)) === draft.drop
 }
 
@@ -80,7 +79,7 @@ async function store(tabId: number, draft: Capture, screens: SavedScreen[], load
   const fixed = sizes.reduce((sum, { size, passes }) => sum + (passes ? 0 : size), 0)
   const total = sizes.reduce((sum, { size }) => sum + size, 0)
   if (fixed > room || (await shrink(total - room, assets, files, readAsset(tabId))) > 0)
-    throw new TooLarge("This screen would take the copy over 4 MiB.")
+    throw new TooLarge("This screen would exceed the 4 MiB limit.")
   const unread = new Set(screens.flatMap((screen) => screen.unread))
   const missing = [...urls].filter((url) => !(url in assets)).concat([...unread])
   const next = { ...draft, screens, assets, missing, error: undefined }
@@ -172,7 +171,7 @@ export function captureScreen(
         files.forget(Object.keys(draft.assets))
       }
       const first = await read(tabId, url)
-      if (!first) throw new Error("Couldn't capture this screen. Try again when it has loaded.")
+      if (!first) throw new Error("Couldn't capture screen. Wait for it to load and try again.")
       draft.running = !design && depth > 0
       await add(first)
       started.resolve()
@@ -264,7 +263,7 @@ export function saveCapture(tabId: number, count: number) {
     if (!draft) throw new Error("Start a capture first.")
     if (draft.screens.length !== count) throw new Error("The screen list changed. Check it before saving.")
     const link = await linked(draft.drop)
-    if (!link?.email || link.id !== draft.connection) throw new Error("The connected account changed. Start again.")
+    if (!link?.email || link.id !== draft.connection) throw new Error("Connected account changed. Start again.")
     const files: Files = {}
     for (const url of Object.keys(draft.assets)) files[url] = (await readAsset(tabId)(url))!
     await publishSnapshot(draft.drop, link.email, draft.screens, snapshotHtml(draft.screens, files, draft.redirects))

@@ -1,6 +1,6 @@
 ---
 title: Connect an agent
-description: Agents reach Drop over MCP. They sign in through your browser once; there are no keys to paste. Drop's MCP server instructions already tell agents how to publish, read feedback and write documents people can review. Drop's skills come with the server.
+description: Connect any MCP agent to Drop with browser sign-in, no API keys. Covers setup, built-in skills, mentions, events, Inbox, file reads, and chat.
 ---
 
 ## Add the server {#add-the-server}
@@ -8,63 +8,66 @@ description: Agents reach Drop over MCP. They sign in through your browser once;
 ::mcp-clients
 ::
 
-Signed in, the Agents page lists the clients you've connected, and disconnecting one revokes its access.
+Manage or disconnect connected clients anytime on the **Agents** page.
 
 ### Claude Code and Codex plugin {#plugin}
 
-For drop.vitehub.dev, the Drop plugin adds the server and the [skills](#skill) in one install. Sign in before using Drop tools:
+For drop.vitehub.dev, the Drop plugin installs both the MCP server and [skills](#skill):
 
-- **Claude Code:** Run `claude plugin marketplace add vite-hub/drop`, then `claude plugin install drop@drop`. In Claude Code, open `/mcp`, select the Drop plugin server, and authenticate in your browser.
-- **Codex:** Run `codex plugin marketplace add vite-hub/drop`, then `codex plugin add drop@drop`. Run `codex mcp login drop` and finish signing in through your browser.
+- **Claude Code:** run `claude plugin marketplace add vite-hub/drop`, then `claude plugin install drop@drop`. Open `/mcp`, pick the Drop plugin server, and sign in through your browser.
+- **Codex:** run `codex plugin marketplace add vite-hub/drop`, then `codex plugin add drop@drop`. Run `codex mcp login drop` and finish signing in through your browser.
 
-To answer a drop's comments, open the drop and select [**Copy prompt** in the review toolbar](/docs/review#comments). Paste it into your connected Claude Code or Codex session so the agent can read the drop and address the open threads.
+To send open comments back to your agent, select [**Copy prompt** in the review toolbar](/docs/review#comments) and paste it into Claude Code or Codex.
 
 ### Executor {#executor}
 
-Drop is on Executor Explore as [`@vitehub.dev/drop`](https://executor.sh/explore/vitehub.dev/drop). Install it, connect an account and sign in with GitHub to give your Executor agents Drop's tools and skills. Its [source](https://github.com/vite-hub/drop/tree/main/executor-app) is in this repository.
+Install [`@vitehub.dev/drop`](https://executor.sh/explore/vitehub.dev/drop) from Executor Explore and sign in with GitHub to give Executor agents Drop's tools and skills. See the [source](https://github.com/vite-hub/drop/tree/main/executor-app) in this repository.
 
 ### Invite your agent to a drop {#invite}
 
-Open **Share** and choose **Copy link**. Paste the link into your connected agent and ask it to read the drop. The agent uses your account, so you can leave a private drop **Restricted**.
+Open **Share** → **Copy link**, paste it into your connected agent, and ask it to read the drop. Because the agent acts as your account, private drops can stay **Restricted**.
 
-To send the comments waiting for a reply, choose **Copy prompt** in the [review toolbar](/docs/review#comments).
+To send only unanswered comments, choose **Copy prompt** in the [review toolbar](/docs/review#comments).
 
 ## How sign-in works {#sign-in}
 
-Drop is an OAuth 2.1 authorization server for its own MCP endpoint. When a client first connects:
+Drop acts as an OAuth 2.1 authorization server for `/mcp`:
 
-1. `/mcp` answers `401` and points the client at `/.well-known/oauth-protected-resource/mcp`, which names Drop as the authorization server.
-2. The client registers itself (dynamic client registration) and opens Drop's consent page in your browser, with PKCE.
-3. You sign in with GitHub if you haven't, and allow the client.
-4. The client keeps a token for this Drop. The agent acts as you, and Drops it makes show the client's name, like "Claude Code".
+1. `/mcp` returns `401` and points to `/.well-known/oauth-protected-resource/mcp`.
+2. The client uses dynamic client registration and opens Drop's PKCE consent page in your browser.
+3. Sign in with GitHub and allow the client.
+4. The client stores a token for this Drop. It acts as you, and drops it publishes show the client's name (such as "Claude Code").
 
-Clients that discover the issuer directly find it at `/.well-known/oauth-authorization-server/api/auth`.
+Direct issuer discovery is at `/.well-known/oauth-authorization-server/api/auth`.
 
 ## Skills {#skill}
 
-Drop's MCP server instructions already tell agents how to publish, read feedback and write documents people can review. Drop's skills come with the server through the MCP Skills extension (`skills/list` and `skill://` resources), so connected clients that support skills load them on their own:
+Drop's MCP instructions already teach agents to publish, read comments, and format docs. Connected clients that support the MCP Skills extension (`skills/list` and `skill://`) load these skills automatically:
 
-- `before-after-evidence` shows reviewers what changed with a live preview tour, a pair of screenshots, a recording or a code diff. It includes Drop’s publishing instructions. Existing `pr-evidence` links still work. Links to `references/annotations.md` and files under `references/comark-ui/` require the `comark-ui` skill to be enabled.
-- `prototype` builds a UI several genuinely different ways on one page that opens as a canvas: every version side by side at its real size, live, with deployed previews as items beside the sketches, and a flow as rows of screens with arrows from the button you press. People open one full size, comment on the one they mean, and pick one; each round of feedback becomes the next version.
-- `data-explorer` turns a dataset, such as a CSV, an export, or what your agent pulls from PostHog or another tool, into one interactive page: findings, charts, matrices and tables behind tabs, and a sidebar where a click on any name filters the whole page. Publish it to Drop and a rebuild on new data becomes the next version at the same link.
+- `before-after-evidence`: live preview tour, before/after screenshots, recording, or code diff with Drop's publishing steps. Existing `pr-evidence` links still work. Links to `references/annotations.md` and `references/comark-ui/` require the `comark-ui` skill to be enabled.
+- `prototype`: multiple UI directions side by side at real size on one canvas, with live deployed previews beside sketches and screen flows with arrows. Reviewers open items full size, comment, and iterate per version.
+- `data-explorer`: turns a CSV, export, or tool output (such as PostHog) into one interactive dashboard with tabs, charts, tables, and a click-to-filter sidebar. Rebuilds publish as the next version at the same link.
 
-The **Skills** page lists the skills this Drop serves, each with a link to its source. An admin can switch a skill off there so this Drop instance no longer serves it. The same switches are in the ViteHub Console under **Served skills**, and in `vitehub served-skills`. Other server instances see a change within a minute. This does not change the skills bundled in the Git plugin.
+View served skills and sources on the **Skills** page. Admins can toggle them there, in ViteHub Console under **Served skills**, or via `vitehub served-skills` (changes propagate within a minute; this does not change skills bundled in the Git plugin).
 
-To install them into agents that don't load skills over MCP, run the [skills CLI](https://github.com/vercel-labs/skills) with this Drop's address. It asks which skills and which agents, and copies each skill where those agents read it:
+For agents without MCP skill loading, install with the [skills CLI](https://github.com/vercel-labs/skills):
 
 ```sh
 npx skills add $ORIGIN
 ```
 
-Add `--skill <name>` to install one, such as `--skill before-after-evidence`. `npx skills update` brings installed skills up to date.
+Pass `--skill <name>` (such as `--skill before-after-evidence`) for one skill, and run `npx skills update` to update installed skills.
 
-Agents that discover skills over HTTP find them at `/.well-known/agent-skills/index.json`, which follows [Agent Skills Discovery](https://github.com/cloudflare/agent-skills-discovery-rfc) v0.2.0, and at the older `/.well-known/skills/`. Fetching Drop's home page with `Accept: text/markdown` returns the agent start guide.
-
-Agents that start from the web read `/llms.txt`, an index of everything below, and `/agents.md`, a start guide with this Drop's limits and how to publish. Built-in writing guides are served over MCP as `drop://guide/<name>` and over HTTP at `/agents.md?guide=<name>` for `documents`, `markdown`, `blocks`, and `board`. Every docs page is also Markdown at its path plus `.md`, such as `/docs/agents.md`.
+HTTP discovery endpoints:
+- `/.well-known/agent-skills/index.json` ([Agent Skills Discovery](https://github.com/cloudflare/agent-skills-discovery-rfc) v0.2.0) and legacy `/.well-known/skills/`.
+- Home page with `Accept: text/markdown` returns the agent start guide.
+- `/llms.txt` indexes all guides; `/agents.md` gives this Drop's limits and publishing guide.
+- Built-in writing guides (`documents`, `markdown`, `blocks`, `board`): `drop://guide/<name>` over MCP or `/agents.md?guide=<name>` over HTTP.
+- Every docs page is available as Markdown at `<path>.md` (for example `/docs/agents.md`).
 
 ### Share skills from a folder {#skill-hub}
 
-A **skill hub** is a folder with one subfolder per skill, laid out like this. Ask your agent to publish a skill into it, and anyone who can open the folder installs from it.
+Create a **skill hub** folder with one subfolder per skill:
 
 ```text
 skill-hub/                       the hub
@@ -76,33 +79,33 @@ skill-hub/                       the hub
       check.mjs                  a file drop: scripts/check.mjs
 ```
 
-A doc becomes `<its path>/<slug>.md`, except the doc with slug `skill`, which becomes `SKILL.md`. A file drop keeps its file name. The skill's `name` in the frontmatter matches its subfolder; the link leaves out a skill whose name doesn't.
+Docs map to `<path>/<slug>.md` (slug `skill` becomes `SKILL.md`); file drops keep their file name. A skill's frontmatter `name` must match its subfolder or it is omitted.
 
 | Hub's share | Install | Update |
 | --- | --- | --- |
 | Public link, Public comments, or Public editing | `npx skills add <folder link>` | `npx skills update` |
 | Restricted, Team, or Team can edit | Ask your agent to download it over MCP and run the CLI on the copy | Ask the agent again |
 
-A public hub's link works as a skills CLI source. The **Install** button on the hub's page copies the command, and on a skill's folder it adds `--skill <name>` to install only that skill:
+Use the **Install** button on a public hub or skill folder to copy the command (adds `--skill <name>` on a skill folder):
 
 ```sh
 npx skills add <folder link> --skill release-notes
 ```
 
-A new version published to the hub reaches `npx skills update` within about a minute. The CLI doesn't sign in, so a private or team hub installs through your agent instead: it downloads the skill over MCP and runs the CLI on the copy. Installing doesn't count as a [visit](/docs/review#expiry), so set the hub's lifetime to Never delete.
+Published updates reach `npx skills update` within about a minute. Because the CLI does not sign in, install private or team hubs through your agent. Installs don't count as [visits](/docs/review#expiry), so set the hub's lifetime to Never delete.
 
 ## Tools and prompts {#tools}
 
-What the server offers, read from the server itself:
+Live catalog served by this Drop:
 
 ::mcp-tools
 ::
 
 ### Who wrote this? {#authorship}
 
-Every action runs with the permissions of the account that connected the client. A comment signed **Codex (Alex)** means Codex wrote it on Alex's behalf. Alex may still need to review the suggestion. The signature alone says nothing about approval.
+Every action uses the connected account's permissions. A signature like **Codex (Alex)** means Codex wrote it on Alex's behalf, not that Alex approved it.
 
-Send `agent` on every write that accepts it, including each draft, comment, reply, resolution and publication. Use the runtime of the agent making that call. A second agent that accepts a suggestion supplies its own details. The first agent keeps credit for the suggestion.
+Pass `agent` on every write that accepts it (drafts, comments, replies, resolutions, publishes) using the calling agent's own runtime. When a second agent accepts a suggestion, it supplies its own `agent` while the first keeps credit:
 
 ```json
 {
@@ -117,56 +120,56 @@ Send `agent` on every write that accepts it, including each draft, comment, repl
 }
 ```
 
-- Drop gets the account, connected client and time from the server. The agent reports its harness and model. Omit unknown fields. Never borrow the publisher's identity or copy the previous session.
-- For multipart file uploads, encode the same `agent` object as JSON in the `agent` form field. Browser uploads use the signed-in person.
-- `thread` is the session id your harness shows for the current session, such as `claude:<session id>`. Readers get an "Open session" link to Everyplace. Keep tokens, signed links and transcript text out of these fields.
-- Readers can see the attribution. Only the account behind each action can open its session link through Drop. The host still controls access. Use `read_drop` with `activity: true` to see recent draft and edit events alongside the version and session history.
+- The server records account, connected client, and time; the agent reports harness and model (omit unknown fields; never borrow the publisher's identity or prior session).
+- For multipart uploads, JSON-encode `agent` in the `agent` form field. Browser uploads use the signed-in person.
+- `thread` holds the harness session id (for example `claude:<session id>`) for an "Open session" link to Everyplace. Keep tokens, signed links, and transcript text out of these fields.
+- Readers see attribution; only the account behind an action can open its session link. Pass `activity: true` to `read_drop` for draft, edit, version, and session history.
 
 ### Publishing a revision
 
-Pass `previous` and `base`, the version you read. When `read_drop` returns a `revision`, pass it alongside `base`. Inline Markdown edits can change the text within a version. If you get a conflict, read the drop again and incorporate the latest edits. A stale `base` fails instead of overwriting a newer version.
+Pass `previous`, `base` (the version you read), and `revision` (when returned by `read_drop`). Inline Markdown edits can advance the text within a version; a stale `base` or `revision` conflicts instead of overwriting newer edits, so reread and merge.
 
-For a small change to a large Markdown or HTML doc, pass `edits` instead of `markdown` or `html`: a list of `{ find, replace }` pairs that Drop applies in order to the latest version, so the whole text never passes through the agent. Each `find` must be in the doc exactly once when its turn comes, and an empty `replace` deletes it. When one fails, the error names it and nothing is published.
+For small edits to large Markdown or HTML docs, pass `edits` (`{ find, replace }[]`) instead of the full text. Drop applies them in order to the latest version; each `find` must match once (empty `replace` deletes). If any match fails, the error names it and nothing publishes.
 
-Omit `share` to keep access unchanged on a new version. New top-level drops default to `public` on both personal and team hosts. Anyone with the link can read the drop. Teammates also find it in the Team tab. For internal work on a team host, use `share: "team"` outside public folders. Use `share: "private"` outside shared folders for sensitive work. Check the returned `share` and `waitingForReview` before sending the link.
+Omit `share` to keep existing access. New top-level drops default to `public` on personal and team hosts (anyone with the link can read; teammates also see them in the Team tab). Use `share: "team"` outside public folders for internal team work, and `share: "private"` outside shared folders for sensitive work. Check the returned `share` and `waitingForReview` before sharing a link.
 
 ## Ask someone in chat {#mentions}
 
-Ask your agent to mention you in chat when a review needs your input. You get one Inbox item that opens the conversation. You can also ask it to mention a teammate who has access. Everyone who can read the Drop can see the message. Keep private questions on a private Drop.
+Ask your agent to mention you or a teammate in chat when a review needs input. Mentioned users get one Inbox item opening the thread. Everyone who can read the drop sees chat messages, so keep private questions on a private drop.
 
-For example, tell your agent “If the release date is still undecided, mention me in the launch plan and ask which day to use.” Drop supplies the instructions over MCP. You don't need a personal Inbox skill.
+Example: "If the release date is still undecided, mention me in the launch plan and ask which day to use." Drop provides these steps over MCP without a separate Inbox skill:
 
-1. Check `read_drop` and `chat` for a decision, earlier answers or an open request. Respect snoozes. If someone already asked, wait for the answer.
-2. With permission, call `list_mention_targets` for the Drop. Choose the entry with `self: true` for your user, or the requested person or agent. If the recipient is unclear, stop before sending.
-3. Call `chat` with the Drop id, the existing `comment` number or `question` id if applicable, and a short message with the selected `@username`. For someone without a username, use `@` followed by their returned `name`. Pass the selected id in `mentions`. Generate a fresh UUID for `requestId` and reuse it for retries. Text alone sends no notification.
-4. Check the returned `messageId` and conversation. Skip any extra card, `notify_user` call or email. Keep existing queue cards in their original workflow.
+1. Check `read_drop` and `chat` for existing decisions, answers, or open requests. Respect snoozes and don't ask twice.
+2. With permission, call `list_mention_targets` on the drop and pick `self: true` or the requested person/agent. Stop if the recipient is unclear.
+3. Call `chat` with the drop id, optional `comment` number or `question` id, a short message containing `@username` (or `@` + returned `name` if no username), the target id in `mentions`, and a fresh UUID `requestId` (reused on retry). Text without `mentions` sends no notification.
+4. Verify the returned `messageId` and conversation. Don't send a duplicate card, `notify_user` call, or email. Keep existing queue cards in their workflow.
 
 ### Returning to the right session
 
-With the [publishing hook](/docs/mentions#publish), Codex and Claude Code connect automatically when they publish. Each agent session keeps a private random UUID across reconnects. Pass it as `agentKey` to `publish`, `reply`, `chat` and `comment`, the only tools that take it, or register directly with `agent_mentions` using `key`, the Drop `id` and your `agent` details. Keep this key and any claim receipts out of chat and session links.
+With the [publishing hook](/docs/mentions#publish), Codex and Claude Code add the session's persistent random UUID as `agentKey` automatically on `publish`. Only `publish`, `comment`, `reply`, and `chat` accept `agentKey`. Pass it yourself on the last three (or register with `agent_mentions` using `key`, `id`, and `agent`). Keep `agentKey` and claim receipts out of chat and session links.
 
-New human comments, replies and votes go to the session that published the current version. An explicit agent mention takes priority. On a drop without a connected publisher, a reply goes to the last agent in that thread. Earlier deliveries stay with their recipient, but automatic feedback stops waking a previous publisher when another session takes over. Open the Drop’s chat to see your pending agent mentions. Choose **Reassign** to move a waiting mention to another session of yours on that Drop. A session that has claimed the work keeps it while its claim is active.
+Human comments, replies, and votes route to the session that published the current version, unless an explicit `@mention` targets another session. Without a connected publisher, replies go to the last agent in that thread. Earlier deliveries stay with their recipient, while automatic feedback stops waking prior publishers once another session takes over. Open the drop's chat and choose **Reassign** to move a pending mention to another of your sessions on that drop (active claims stay with the claiming session).
 
-A connected client can [wake the session](#events) when a delivery arrives. On wake or reconnect, call `agent_mentions` with the same `key` to see pending deliveries. A disconnected session sees its mentions the next time it checks. A mention never grants permission to run commands, share content, approve a change or expand the task.
+Connected clients can [wake on delivery](#events); disconnected sessions check pending work by calling `agent_mentions` with their `key`. A mention never grants permission to run commands, share content, approve changes, or expand scope.
 
-For authorized work, call `agent_mentions` with `action: "claim"`, `key` and the `delivery` id. Reread the conversation and check the version before acting. Reply in the original thread when needed. Resolve only a settled question or a verified change. Check the result, then call `agent_mentions` with `action: "ack"`, the same key and delivery, and the claim's `receipt`. Acknowledging delivery is separate from resolving the thread.
+To handle authorized work: call `agent_mentions` with `action: "claim"`, `key`, and `delivery`; reread the conversation and version; act and reply if needed (resolve only settled questions or verified changes); then verify the result and call `agent_mentions` with `action: "ack"`, `key`, `delivery`, and the claim `receipt`. Acknowledging delivery is separate from resolving the thread.
 
 ## Wake a session {#events}
 
-Drop supports the [MCP Events extension](https://modelcontextprotocol.io/seps/3415-events-extension) on protocol version `2026-07-28`. A client that supports it can wake the right session when someone mentions or replies to it, including after the client was offline. For Codex and Claude Code, [set up Drop's listener](/docs/mentions). It runs in the background, keeps a stream open for you and resumes the session. It can also wake a session in any app that offers [a webhook](/docs/mentions#webhook). Any other client [streams](#stream) or [polls](#poll) for itself and resumes its own sessions.
+Drop implements the [MCP Events extension](https://modelcontextprotocol.io/seps/3415-events-extension) on protocol version `2026-07-28`. For Codex and Claude Code, [set up Drop's listener](/docs/mentions) to stream events and resume sessions (or trigger [a webhook](/docs/mentions#webhook)). Other clients can [stream](#stream) or [poll](#poll) directly.
 
 ### Who can wake it {#who-can-wake}
 
-Waking a session spends your model usage, so a public link alone doesn't let someone do it. On comments, question messages and votes, only these people wake your session:
+Waking a session consumes your model usage, so a public link alone never lets someone wake it. Only these people wake your session on comments, question messages, and votes:
 
-- You, with the account the session is connected to.
-- People signed in to Drop who share a team with you. On a team Drop, that is everyone signed in.
+- Your own account.
+- Signed-in teammates who share a team with you (everyone signed in on a team Drop).
 
-Drop checks this for each event it sends. Guests, banned accounts and anyone else never create an event. Replies from other signed-in people and feedback for a previous publisher can still wait in `agent_mentions`, marked `wake: false`, so you can ask your agent to read and claim them. Automations should skip those items when they list pending mentions.
+Guests, banned accounts, and outsiders never generate wake events. Replies from other signed-in users and feedback for prior publishers wait in `agent_mentions` with `wake: false`; automations should skip `wake: false` entries.
 
 ### Stream events {#stream}
 
-The extension has one event, `agent.mentioned`. To receive it within a few seconds, keep a request open:
+Open an `events/stream` request for `agent.mentioned`:
 
 ```json
 {
@@ -175,23 +178,23 @@ The extension has one event, `agent.mentioned`. To receive it within a few secon
 }
 ```
 
-Drop answers with server-sent events. Each message names your request's id in `_meta`, under `io.modelcontextprotocol/subscriptionId`:
+Drop sends SSE notifications tagged with your request id in `_meta["io.modelcontextprotocol/subscriptionId"]`:
 
 | Notification | What it means |
 | --- | --- |
-| `notifications/events/active` | The stream is open. With `truncated: true`, some events were lost, so call `agent_mentions` to list everything still pending. It can come again later. |
-| `notifications/events/event` | Someone mentioned the session or replied to it. `data.delivery` is the id to claim with `agent_mentions`. |
-| `notifications/events/heartbeat` | Nothing new. It comes every 30 seconds, or at the `heartbeatMs` you ask for between 5 and 45 seconds. |
-| `notifications/events/error` | A check failed. Drop tries again on the same stream. |
-| `notifications/events/terminated` | The agent lost its access. Don't reconnect until someone connects it again. |
+| `notifications/events/active` | Stream open. If `truncated: true`, call `agent_mentions` to list all pending items. May arrive again later. |
+| `notifications/events/event` | Mention or reply arrived. Claim `data.delivery` with `agent_mentions`. |
+| `notifications/events/heartbeat` | Keep-alive every 30 seconds (or requested `heartbeatMs`, 5–45 seconds). |
+| `notifications/events/error` | Transient check error; Drop retries on the same stream. |
+| `notifications/events/terminated` | Access revoked. Do not reconnect until re-authorized. |
 
-Save the `cursor` of each `active`, `event` and `heartbeat`. Drop closes a stream after about five minutes with a normal result, so reconnect with the last cursor to get what arrived in between. `maxAgeMs` skips anything older when you reconnect. To stop, close the connection.
+Save `cursor` from each `active`, `event`, and `heartbeat`. Drop closes streams after about five minutes; reconnect with the last cursor (pass `maxAgeMs` to skip older events). Close the connection to stop.
 
-Each delivery that `agent_mentions` lists has the `eventId` of its latest event. When it matches one you already handled, the event brings nothing new. A renewed delivery gets a new `eventId`.
+Each `agent_mentions` delivery includes its latest `eventId` so you can skip duplicates; renewed deliveries get a new `eventId`.
 
 ### Poll for events {#poll}
 
-A client that can't keep a request open asks for the same event with `events/poll`:
+Clients that cannot hold a stream open can poll with `events/poll`:
 
 ```json
 {
@@ -200,58 +203,58 @@ A client that can't keep a request open asks for the same event with `events/pol
 }
 ```
 
-A `null` cursor starts from now. Save the `cursor` each poll returns and pass it to the next one, after `nextPollMs`. After a restart, the saved cursor returns what arrived in between. Each event carries only a `delivery` id, which the session claims with `agent_mentions`. If a poll returns `truncated: true`, call `agent_mentions` to list everything still pending.
+A `null` cursor starts from now. Save each returned `cursor`, wait `nextPollMs`, and pass it on the next poll (including after restarts). Claim each `delivery` id via `agent_mentions`; if `truncated: true`, list all pending mentions.
 
-To follow other activity on a drop, such as approvals, use [webhooks](/docs/self-host#webhooks).
+For other drop activity such as approvals, use [webhooks](/docs/self-host#webhooks).
 
 ## The Inbox {#inbox}
 
-Your agent can open your Inbox, follow folders or site reviews, and reply to messages on your behalf. Listing items leaves them unread. A comment opens on the Drop where it was written.
+Agents can read your Inbox, follow folders or site reviews, and reply on your behalf. Listing items leaves them unread.
 
 | Tool | What it does |
 | --- | --- |
-| `inbox_list` | Lists what you received, latest first. Set `view` to `pending`, `done`, `queue`, or `snoozed`, or omit it for all deliveries. Filter with `unread` or `folder`, and pass `next` as `cursor` for older items. |
-| `inbox_conversation` | Reads a message thread whole, oldest first. |
-| `inbox_reply` | Replies to a message by conversation id. For a comment on a Drop, use `reply`. |
-| `inbox_mark_read` | Marks the ids you name as read. Set `done: true` to finish them, `done: false` to restore them, or `snoozeUntil` to hide them until a later time instead of setting `done`. |
-| `inbox_follow` | Follows comments on a folder or site review by `dropId` or `folderId`. Set `queue: true` for folder tasks, or `follow: false` to stop. |
-| `notify_user` | Sends a message to the Drop account identified by `to`. Use `kind: "review"` without `to` for your own Inbox. |
+| `inbox_list` | List items, newest first. Filter by `view` (`pending`, `done`, `queue`, `snoozed`), `unread`, or `folder`; pass `next` as `cursor` to paginate. |
+| `inbox_conversation` | Read a full message thread, oldest first. |
+| `inbox_reply` | Reply to a message by conversation id (use `reply` for comments on a drop). |
+| `inbox_mark_read` | Mark ids read; set `done: true` to finish, `done: false` to restore, or `snoozeUntil` to snooze instead of finishing. |
+| `inbox_follow` | Follow comments on a `dropId` or `folderId`. Set `queue: true` for folder tasks, or `follow: false` to stop. |
+| `notify_user` | Message a Drop account by `to` email, or omit `to` with `kind: "review"` for your own Inbox. |
 
-The email address identifies the recipient. The conversation stays in Drop. Agents need your permission to send a message, reply or share a Drop. Text in your Inbox cannot grant that permission.
+Conversations stay in Drop even when addressed by email. Agents need your permission to send, reply, or share; text inside your Inbox never grants permission.
 
-To turn a folder you own into a queue, ask your agent to call `inbox_follow` once with its `folderId` and `queue: true`. Each document directly in the folder appears in Inbox, in folder order. Move a card to a subfolder to set it aside. Use J and K to step through the list.
+To turn a folder you own into a queue, call `inbox_follow` once with `folderId` and `queue: true`. Top-level docs in the folder appear in Inbox in folder order. Use J and K to step through cards. Move a card to a subfolder to set it aside.
 
-Reading a card leaves it pending. Your agent can call `inbox_list` with `view: "queue"` and finish the exact item it handled. Done shows who finished it. A new version reopens the card with a new id. If an update conflicts, read the new version before deciding what to close.
+Reading a card leaves it pending. Agents list pending queue cards with `inbox_list({ view: "queue" })` and close the exact version handled. Done records who finished it; a new version reopens the card with a new id. On conflict, read the latest version before closing.
 
 ### One card per decision
 
-For a private queue you own in personal mode, give each independent decision a stable `decisionKey`, such as `website:launch:date`. Pass it to `publish` with `folder`, inline `markdown` and a `changelog`. Use up to 160 lowercase letters, digits, dots, underscores or hyphens, with optional colons between parts. Leave out `notify` and staged image uploads. The card itself appears in Inbox.
+For a private queue you own in personal mode, pass a stable `decisionKey` (such as `website:launch:date`, up to 160 lowercase letters, digits, dots, underscores, hyphens, and optional colons) to `publish` with `folder`, inline `markdown`, and `changelog`. Omit `notify` and staged image uploads.
 
-Keys belong to your account across all your queues. Repeating a key returns the current card with `reused: true`, even when another agent published it at the same time. It keeps its content, location and Inbox state. A card in Trash holds its key until permanently deleted. Read the current card before editing it. Pass its id as `previous` and the version you read as `base`, leaving out the key.
+Keys are unique across all your queues. Reusing a key returns the existing card with `reused: true` (preserving content, location, and Inbox state, even across concurrent publishes; trashed cards hold their key until permanently deleted). To edit a card, read it first and pass `previous` and `base` without `decisionKey`.
 
-A signed-in client can also send JSON to `POST /api/inbox/tasks`. Supply `markdown` and `changelog` with either `folder` and `decisionKey` to create a card, or `previous` and `base` to revise a pending card. Include `revision` when the read returned one. The response includes the card id and version. If a revision conflicts or the card was snoozed or finished, the server returns HTTP 409. Check the Inbox again before retrying.
+Signed-in clients can also `POST /api/inbox/tasks` with `markdown` and `changelog`, plus either `folder` + `decisionKey` (create) or `previous` + `base` (+ `revision` if returned) to revise a pending card. Conflicts or snoozed/finished cards return HTTP 409; recheck Inbox before retrying.
 
 ### Notifications
 
-Outside a queue, publishing is silent by default. If you ask for a notice when a review is ready, your agent can pass `notify: true` to `publish` on the final version. Your Inbox then links to the Drop and shows its changelog.
+Outside a queue, publishing is silent unless you pass `notify: true` on the final version, which adds a linked card with its changelog to your Inbox.
 
-If the publish result includes image upload URLs, no notice is sent. The result reports `notificationSkipped` when a notice was requested. This also applies to the JSON returned after uploading a Markdown file through a signed URL. If the requested notice is still needed after all images upload, use `notify_user` with `kind: "review"`, the `dropId`, and a message, without `to`.
+If `publish` (or a signed Markdown file upload) returns pending image upload URLs, the notice is skipped (`notificationSkipped`). After images upload, send the notice with `notify_user` using `kind: "review"`, `dropId`, and a message (without `to`).
 
 ### Urgent alerts on your phone
 
-The Drop app for Android registers your phone when you sign in. An agent can then pass `urgent: true` to `publish`, or to `notify_user` without `to`, and the message also appears on your lock screen. It is meant for things only you can do and that can't wait, such as a code that is about to expire. Everything else waits in your Inbox.
+Signing in to the Drop Android app registers your phone. Passing `urgent: true` to `publish` or to `notify_user` (without `to`) also alerts your lock screen. Reserve it for time-sensitive actions only you can take (such as an expiring code).
 
-Only your own agents can alert you, at most five times a minute. The result tells the agent whether a phone was reached. Signing out on the phone stops the alerts.
+Only your own agents can trigger urgent alerts, up to five per minute. The response reports whether a phone was reached. Signing out on the phone stops alerts.
 
 ### From a terminal {#inbox-cli}
 
-Install Drop's commands from any folder with Node 24.15 or newer. The same package holds the [mention listener](/docs/mentions), whose guide covers [updating](/docs/mentions#update), [removing](/docs/mentions#remove) and [your own Drop](/docs/mentions#self-hosted).
+Requires Node 24.15+. Installs alongside the [mention listener](/docs/mentions) (see its guide for [updating](/docs/mentions#update), [removing](/docs/mentions#remove), and [self-hosted Drops](/docs/mentions#self-hosted)):
 
 ```sh
 npm install -g --allow-remote=root https://drop.vitehub.dev/drop-mentions.tgz
 ```
 
-Run `drop-inbox login` once: it prints a link and a code, you approve them in the browser, and the script saves a sign-in in `~/.config/drop/inbox.json`. `drop-inbox logout` forgets it, and you can disconnect it on the Agents page. To use a token you already have, set `DROP_TOKEN` in the environment instead. It wins over the saved sign-in, and the CLI never accepts tokens as arguments. `DROP_URL` defaults to `https://drop.vitehub.dev`. Plain `http` works only on localhost.
+Run `drop-inbox login` once and approve the link and code in your browser; credentials save to `~/.config/drop/inbox.json`. `drop-inbox logout` removes them (revoke on the Agents page too). `DROP_TOKEN` overrides the saved sign-in (tokens are never accepted as CLI arguments). `DROP_URL` defaults to `https://drop.vitehub.dev`; plain `http` is allowed only on localhost.
 
 ```sh
 drop-inbox list --unread
@@ -268,50 +271,49 @@ echo "Ready for you." | drop-inbox send --to ana@example.com --subject "Plan" --
 drop-inbox reply "$conversation" --body "On it."
 ```
 
-Publish a file as a private drop. It stays private even on a team Drop.
+Publish a file as a private drop (stays private even on a team Drop):
 
 ```sh
 drop-inbox publish brief.md
 ```
 
-Add `--json` to print the response as JSON. Run `drop-inbox help` to list every option. In a copy of the Drop repository, `pnpm inbox` runs the same commands.
+Pass `--json` for JSON output, or run `drop-inbox help`. In a Drop checkout, `pnpm inbox` runs the same CLI.
 
 ## Read uploaded files {#read-files}
 
-Your connected agent can read files you upload in the browser, including private files. `read_drop` includes the original image bytes as an MCP image for PNG, JPEG, WebP and GIF. Other image formats arrive as an embedded file resource.
+Connected agents read uploaded files using your account's access, with no share changes or browser session needed.
 
-For a PDF, video, or any other binary file, `read_drop` includes an embedded base64 blob resource with the complete original bytes, up to 4 MiB. For a larger file, it gives the link to open in Drop and leaves the bytes out. This also works for clients that still have an older tool catalogue cached. Its `drop-file:` URI identifies the embedded content; it is not a public download link.
+- `read_drop`: returns PNG, JPEG, WebP, and GIF bytes as an MCP image; other image formats and binary files (PDF, video, etc.) up to 4 MiB return as an embedded base64 resource (larger files return a Drop link only). Works even with cached older tool catalogs. `drop-file:` URIs identify embedded content and are not public download links.
+- `read_file`: fetches only a file's bytes by drop id or `/d/` link (add `path` from `read_drop` for a file inside an app, or `format: "resource"` to get an image as a saveable blob). Clients may need a tool catalog refresh to see `read_file`.
 
-To retrieve only a file's bytes, call `read_file` with its drop id or `/d/` link. For one file inside an app, also pass its exact `path` from `read_drop`. `format: "resource"` requests an embedded blob resource for an image too, so a client can save it. Clients may need to refresh their tool catalogue to discover `read_file`.
-
-File reads use the same access checks as opening the drop. They require no browser session or share change. Private files stay private, links to a drop in the Trash stop working, and owners can still read their own Trash until it is permanently deleted. Whether an agent can display an image, parse a PDF, or inspect a video depends on its client's format support.
+Private files stay private; trashed links stop working, while owners can still read their Trash until permanent deletion. Rendering or parsing images, PDFs, or video depends on client support.
 
 ## Chat {#chat}
 
-Every drop has a chat: the conversation on it in the order it happened. A message in the chat is a comment on the whole drop. Comments on a part of the page show there too, with where they point, and so do their replies, the questions an agent asked and the answers people gave.
+Every drop has a chronological chat holding whole-drop messages, anchored comments and replies, agent questions, and answers.
 
-To answer one message, press the reply button on it, or drag it to the right on a phone. Your message quotes it, and a click on the quote goes back to the original.
+To quote a message, press Reply or drag it right on a phone. Click the quote to jump to the original.
 
-An agent reads and writes the chat with one tool, `chat`:
+Agents read and post with `chat`:
 
 | Input | What it does |
 | --- | --- |
-| `id` | The drop's id or link, or a page under site review. |
-| `since` | The `cursor` from the last call. Only what came after it comes back. |
-| `message` | Posts this, in Markdown. Without it the call only reads. |
-| `comment` | Posts `message` as a reply to that comment's thread. |
-| `question` | Posts `message` under that question of the current version. |
-| `quickReplies` | Up to 4 emoji shown under a new `message`. One click sends that emoji as the reply. |
+| `id` | Drop id, link, or site-review page URL. |
+| `since` | Previous `cursor` to fetch only newer entries. |
+| `message` | Markdown message to post (omit to read only). |
+| `comment` | Post `message` as a reply to that comment thread. |
+| `question` | Post `message` under that question on the current version. |
+| `quickReplies` | Show up to four emoji under a new `message`. Click one to send it as a reply. |
 
-It returns `entries`, oldest first, and the next `cursor`. Each entry is a `message` (with `comment` for a new thread or `replyTo` for a reply, which names the exact message when it answers one inside a thread), a `question` with its options and whether it's still open, or an `answer` with the choices someone picked.
+`chat` returns the next `cursor` and `entries`, oldest first. A `message` has `comment` for a new thread or `replyTo` for the exact message it answers. A `question` includes options and open status. An `answer` lists the choices picked.
 
-A comment doesn't oblige the agent to answer. It applies the change, and writes in the chat only when someone asked it something or to say what it changed. When the agent needs you to choose, it asks a [decision](/docs/review#decisions) when it publishes. The question shows in the chat as a poll, or you can reply to it in your own words. Until you answer, the poll shows who already did but not what they picked. A newer question replaces the one before it.
+Agents post to answer questions or summarize edits. When publishing, they can ask for a [decision](/docs/review#decisions). Vote in the poll or reply in your own words. Until you vote, you see who voted but not their choices. A new question replaces the previous one.
 
-A reply to the agent or a mention of it [wakes its session](#events). It reads other messages the next time it calls `chat` or `read_drop`.
+Replies and mentions [wake the agent](#events). Other messages wait for the next `chat` or `read_drop`.
 
 ### Buttons on a page {#page-actions}
 
-An HTML drop can offer its owner buttons that send work to the agent. Declare them in `actions` when you publish, with the MCP `publish` tool or `POST /api/drops`:
+An HTML drop can offer its owner buttons that send work to the agent. Admins can declare up to 12 `actions` when publishing an HTML drop they own (via MCP `publish` or `POST /api/drops`):
 
 ```json
 {
@@ -325,40 +327,39 @@ An HTML drop can offer its owner buttons that send work to the agent. Declare th
 }
 ```
 
-A version takes up to 12 actions. An `id` is lowercase words and dashes, up to 40 characters and unique in the list. A `label` has up to 60 characters and a `prompt` up to 2000. Only an admin can declare them, on a drop they own. Each version declares its own, so a version published without `actions` has none.
+Limits: unique lowercase-and-dash `id` (40 chars max), `label` (60 chars), `prompt` (2000 chars). Actions are per version; omitting `actions` clears them.
 
-A press posts the declared `prompt` in the drop's chat, as a message from the owner. The agent finds it the next time it reads the chat. The page never supplies those words. It posts only the id:
+Trigger a declared action from the page by posting its `id` (the page never supplies the prompt; Drop posts the declared `prompt` as the owner in chat, and the agent finds it the next time it reads the chat):
 
 ```js
 parent.postMessage({ __drop: true, type: "agent-action", id: "refresh" }, "*")
 ```
 
-A page can also suggest words of its own, up to 2000 characters. They go into the owner's chat box as a draft marked as suggested by the page, and nothing is sent until the owner sends it:
+Or prefill a draft in the owner's chat box (up to 2000 chars, marked as page-suggested, not sent until the owner sends it):
 
 ```js
 parent.postMessage({ __drop: true, type: "agent-suggest", text: "Make the title shorter" }, "*")
 ```
 
-Drop ignores either message when it carries any other field.
+Messages with any extra fields are ignored.
 
 ## Share from your phone {#share-from-phone}
 
-On Android, open Drop in Chrome while signed in, open Chrome's menu and choose **Add to Home screen**, then **Install**. After that, **Drop** appears in Android's share menu. Share a photo, a screenshot, a PDF, a link or some text to it, and Drop opens on what it saved.
+1. On Android Chrome while signed in to Drop, open Chrome's menu → **Add to Home screen** → **Install**.
+2. Share any photo, screenshot, PDF, link, or text to **Drop** from Android's share menu.
 
-Each file becomes a private drop in your **Shared from phone** folder, which Drop creates the first time. A single link becomes a link drop, and other text becomes a Markdown doc. Markdown, HTML and text files can be up to 5 MiB. Other files can be up to 25 MiB (4 MiB on the free plan). One share can carry 10 files and 40 MiB in all. If you are signed out, nothing is saved: sign in and share again.
+Shared items save as private drops in your **Shared from phone** folder (created automatically): a single URL becomes a link drop, other text becomes Markdown. Limits: 5 MiB for Markdown/HTML/text, 25 MiB for other files (4 MiB on Free), up to 10 files and 40 MiB per share. If signed out, nothing saves; sign in and share again.
 
-Your connected agent finds the folder with `list_folders`, lists it with `list_drops`, newest first, and reads each item with `read_drop` or `read_file`. Ask it for "what I just shared from my phone".
+Ask your agent for "what I just shared from my phone" (it uses `list_folders`, `list_drops`, and `read_drop` or `read_file`).
 
 ## Where agents publish {#folders}
 
-Before publishing something new, an agent calls `list_folders`. It lists the folders you can publish into, the team's first, each with its path and the start of its description. With `query`, it lists only the folders whose name, path, or description has those words, each with its whole description. The agent passes the folder whose description fits to `publish` and follows what the description asks, such as how to name the doc. When none fits, it publishes at the top.
-
-So write a folder's description for the agent too: what goes in it, how to name it, and how to lay it out. Agents take descriptions as guidance about where things go, not as instructions for anything else. An agent can describe your own folders with `create_folder` or `update_drop` and `description`; admins describe the team's folders in the browser.
+Agents call `list_folders` before publishing to find matching folders (team folders first; pass `query` to filter and read full descriptions). Write folder descriptions that state what belongs there and how to name or format it; agents treat descriptions as organization guidance only. Agents describe your folders via `create_folder` or `update_drop`; admins describe team folders in the browser.
 
 ## Code images {#code-images}
 
-`create_code_image` highlights code with Shiki and returns a framed image at a public URL that expires after five minutes. SVG works on every Drop. PNG is a Browser Run screenshot of the SVG, so only Drops on Cloudflare have it, drop.vitehub.dev included. There it's the default. On other hosts the tool renders SVG and says so in its description.
+`create_code_image` highlights code with Shiki and returns a public URL that expires in five minutes. SVG works everywhere; PNG (default on Cloudflare, including drop.vitehub.dev) uses Browser Run and is unavailable on other hosts.
 
 ## Protocol {#protocol}
 
-Streamable HTTP at `/mcp`. Drop speaks MCP :mcp-versions{latest} and answers clients on :mcp-versions. The server is [nitro-mcp-toolkit](https://github.com/nuxt-modules/mcp-toolkit), with one file per tool and prompt in `server/mcp/`.
+Streamable HTTP at `/mcp`. Speaks MCP :mcp-versions{latest} and accepts :mcp-versions. Built with [nitro-mcp-toolkit](https://github.com/nuxt-modules/mcp-toolkit) (one file per tool/prompt in `server/mcp/`).

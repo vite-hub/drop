@@ -44,8 +44,8 @@ const who = computed(() => props.state?.account?.name ?? props.state?.account?.e
       </template>
     </div>
     <div v-if="state?.account && siteAccess === false" class="flex flex-wrap items-center justify-between gap-2">
-      <p class="text-sm wrap-anywhere text-muted">Your browser no longer has access to {{ host }}.</p>
-      <UiButton label="Restore site access" :loading="connecting" @click="connect" />
+      <p class="text-sm wrap-anywhere text-muted">Browser access to {{ host }} was removed.</p>
+      <UiButton label="Restore access" :loading="connecting" @click="connect" />
     </div>
     <ConnectProblem :problem="problem" :detail="detail" :host="host" />
   </div>

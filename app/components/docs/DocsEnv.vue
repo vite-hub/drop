@@ -2,28 +2,28 @@
 const { extra = [] } = defineProps<{ extra?: Array<[name: string, what: string]> }>()
 
 const COMMON: Array<[string, string]> = [
-  ["GITHUB_CLIENT_ID", "Your GitHub OAuth app's client ID."],
-  ["GITHUB_CLIENT_SECRET", "A client secret from the same app."],
-  ["BETTER_AUTH_SECRET", "Signs sessions and agent tokens. One per deployment: openssl rand -base64 32"],
+  ["GITHUB_CLIENT_ID", "GitHub OAuth app client ID."],
+  ["GITHUB_CLIENT_SECRET", "GitHub OAuth app client secret."],
+  ["BETTER_AUTH_SECRET", "Signs sessions and agent tokens. Generate one per deployment: openssl rand -base64 32"],
   [
     "VITEHUB_SECRET",
-    "Optional. Encrypts the key that sends urgent alerts to the Android app, and names the origins of DROP_CONTENT_ORIGIN. Without it, phones get no alerts: openssl rand -base64 32",
+    "Optional. Encrypts urgent Android alert keys and hashes DROP_CONTENT_ORIGIN subdomains. Without it, phone alerts stay off: openssl rand -base64 32",
   ],
   [
     "VITEHUB_MEMBERS",
-    "Limits sign-in and MCP to admins and listed members. Public links still open for guests. List github:<id>, verified emails, @domains or github-org:<org>, separated by commas.",
+    "Restricts sign-in and MCP to admins and listed entries. Public links still open for guests. Comma-separated github:<id>, verified emails, @domains, or github-org:<org>.",
   ],
   [
     "VITEHUB_ADMINS",
-    "Optional. Names the admins, and the way back in if you lose the admin account. List github:<numeric id>, separated by commas. While it is set, the first person to sign in is not made admin.",
+    "Optional. Comma-separated github:<numeric id> admins, also used for admin recovery. When set, the first user to sign in is not made admin.",
   ],
   [
     "DROP_MODE",
-    "Defaults to personal. Set team to let teammates find shared drops in the Team tab. Both modes give new top-level drops a public link by default.",
+    "Defaults to personal. Set team to show shared drops in the Team tab. New top-level drops start with a public link in both modes.",
   ],
   [
     "DROP_PUBLIC_LINKS",
-    "Optional. Set false to turn public links off. A public link stays open until someone changes the share.",
+    "Optional. Set false to block new public links. Existing public links stay open until changed.",
   ],
 ]
 const rows = computed(() => [...COMMON, ...extra])

@@ -63,7 +63,7 @@ test("a 400, 413 or 415 says the server's sentence, with Edit and Discard", () =
       text: why,
       actions: ["edit", "discard"],
     })
-  assert.equal(deliveryLine(failed(422, ""), written, written)?.text, "The server didn't take this comment")
+  assert.equal(deliveryLine(failed(422, ""), written, written)?.text, "Couldn't save comment")
 })
 
 test("pins and rows say 'Waiting to send' or 'Not sent' where the number goes", () => {
