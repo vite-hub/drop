@@ -206,3 +206,34 @@ test("two renewals at the same timestamp leave one line", async () => {
     clock.mockRestore()
   }
 })
+
+test("repeating a board item update leaves one edit in history", async () => {
+  board()
+  await draw()
+  const edit = { update: [{ id: "a", x: 42, text: "Hello" }] }
+  await writeBoard(await findDrop("board"), { who, edit })
+  const retry = await writeBoard(await findDrop("board"), { who, edit })
+  assert.equal(retry.changed, 0)
+  assert.deepEqual(lines(), ["board", "board"])
+})
+
+test("a lost save response never queues an archived board for deletion", async () => {
+  board()
+  const batch = state.db.batch.bind(state.db)
+  const spy = vi.spyOn(state.db, "batch").mockImplementationOnce(async (queries) => {
+    await batch(queries)
+    sql.exec(`
+      INSERT INTO drop_versions (drop_id, version, kind, title, filename, blob_key, actor_kind, actor_name, created_at)
+      SELECT id, version, kind, title, filename, blob_key, actor_kind, actor_name, created_at FROM drops WHERE id = 'board';
+      UPDATE drops SET blob_key = 'next', version = version + 1 WHERE id = 'board'
+    `)
+    throw new Error("response lost")
+  })
+  try {
+    assert.equal(await draw(), false)
+    assert.equal(row("board").blob_key, "next")
+    assert.deepEqual(sql.prepare("SELECT blob_key FROM blob_cleanup").all(), [])
+  } finally {
+    spy.mockRestore()
+  }
+})

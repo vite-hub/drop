@@ -19,7 +19,7 @@ import { actionRow } from "./drop-actions"
 import { afterSave } from "./logs"
 import type { AgentMetadata } from "#shared/agent"
 import { base64, fromBase64 } from "#shared/utils/bytes"
-import { blobCleanup, drops, dropTexts } from "../databases/default/index"
+import { blobCleanup, drops, dropTexts, dropVersions } from "../databases/default/index"
 import { reviseDecisions } from "./decisions"
 import {
   deleteBlobKeys,
@@ -109,7 +109,8 @@ export async function writeBoard(
           .insert(blobCleanup)
           .select(sql`
           select ${crypto.randomUUID()}, ${key}, ${now + 60_000}
-          where not exists (select 1 from ${drops} where ${drops.id} = ${drop.id} and ${drops.blobKey} = ${key})
+          where not exists (select 1 from ${drops} where ${drops.blobKey} = ${key})
+            and not exists (select 1 from ${dropVersions} where ${dropVersions.blobKey} = ${key})
         `)
           .onConflictDoNothing(),
         "board-cleanup",
