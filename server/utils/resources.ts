@@ -7,6 +7,7 @@ import { frontmatterYaml } from "#shared/frontmatter"
 import { MAX_RESOURCE_TITLE, MAX_RESOURCE_URL, MAX_RESOURCES, mergeResources, resourceUrl } from "#shared/resources"
 import type { DropResource } from "#shared/types"
 import { drops } from "../databases/default/index"
+import { commentAnchorWrites } from "./drops/comment-anchors"
 import type { DropRow } from "./drops"
 
 const ResourceItem = v.object({
@@ -91,18 +92,28 @@ export async function saveResources(row: Pick<DropRow, "id">, list: DropResource
     .where(eq(drops.id, row.id))
 }
 
-export async function appendResources(id: string, links: DropResource[], expectedBlobKey?: string) {
+export async function appendResources(
+  id: string,
+  links: DropResource[],
+  expectedBlobKey?: string,
+  anchors?: { version: number; fields?: Record<string, unknown> },
+) {
   const target = and(eq(drops.id, id), expectedBlobKey === undefined ? undefined : eq(drops.blobKey, expectedBlobKey))
   for (let attempt = 0; attempt < 3; attempt++) {
     const [current] = await db.select({ resources: drops.resources }).from(drops).where(target)
     if (!current) break
     const next = mergeResources(resourcesOf(current), links)
     if (next.length > MAX_RESOURCES) break
-    const [saved] = await db
+    const update = db
       .update(drops)
       .set({ resources: next.length ? next : null })
       .where(and(target, current.resources ? eq(drops.resources, current.resources) : isNull(drops.resources)))
       .returning({ resources: drops.resources })
+    const writes =
+      anchors && expectedBlobKey
+        ? commentAnchorWrites(id, anchors.version, expectedBlobKey, anchors.fields, eq(drops.resources, next))
+        : []
+    const [saved] = writes.length ? (await db.batch([update, ...writes]))[0] : await update
     if (saved) return saved.resources
   }
   return undefined

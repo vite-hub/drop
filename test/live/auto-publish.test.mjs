@@ -214,9 +214,9 @@ test("pasted resources are validated before publication and merged with existing
   assert.deepEqual((await findDrop(id)).resources, full)
 })
 
-test("live publication stores comment positions with each version, including the last save on leave", async () => {
-  const { addThread, listComments, readerOf } = await import("../../server/utils/comments.ts")
-  const thread = await addThread(await findDrop(id), {
+async function textThread() {
+  const { addThread } = await import("../../server/utils/comments.ts")
+  return addThread(await findDrop(id), {
     fields: {
       kind: "text",
       selector: "article > p:nth-of-type(2)",
@@ -233,6 +233,36 @@ test("live publication stores comment positions with each version, including the
     body: "Which stop?",
     author: { id: who.userId, name: "Owner" },
   })
+}
+
+test("an unchanged paste rolls back links if comment positions fail to save", async () => {
+  const thread = await textThread()
+  const frontmatter = "---\nresources:\n  - https://example.com/new\n---\n"
+  await state.blob.put(`${id}.md`, frontmatter + "\n# Source")
+  const { body, digest } = await drafts.document.load(room)
+  const paste = () =>
+    drafts.document.save(
+      room,
+      { body, fields: { frontmatter, [`anchor:${thread.id}`]: "article > p" } },
+      { ifDigest: digest, user: { id: who.userId }, editors: [{ id: who.userId }] },
+    )
+  const original = (await findDrop(id)).resources
+  sql.exec(
+    "CREATE TRIGGER fail_anchor BEFORE UPDATE ON vitehub_comment_threads BEGIN SELECT RAISE(ABORT, 'anchor failed'); END",
+  )
+  try {
+    await assert.rejects(paste(), /anchor failed/)
+    assert.deepEqual((await findDrop(id)).resources, original)
+  } finally {
+    sql.exec("DROP TRIGGER fail_anchor")
+  }
+  assert.equal((await paste()).digest, digest)
+  assert.deepEqual((await findDrop(id)).resources, [{ url: "https://example.com/new" }])
+})
+
+test("live publication stores comment positions with each version, including the last save on leave", async () => {
+  const { listComments, readerOf } = await import("../../server/utils/comments.ts")
+  const thread = await textThread()
   const publish = (ifDigest, body, selector, actor) =>
     drafts.document.save(
       room,

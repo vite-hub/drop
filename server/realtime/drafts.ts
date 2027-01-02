@@ -52,9 +52,10 @@ export default defineRealtime({
       const content = joinFrontmatter(frontmatter, body)
       const links = typeof pasted === "string" ? frontmatterResources(frontmatter) : []
       if (content === source) {
-        if (links.length && !(await appendResources(drop.id, links, ifDigest)))
-          throw new Error("Couldn't add the pasted links. Retry or save without pasted properties.")
-        if (fields && Object.keys(fields).length) {
+        if (links.length) {
+          if (!(await appendResources(drop.id, links, ifDigest, { version: drop.version, fields })))
+            throw new Error("Couldn't add the pasted links. Retry or save without pasted properties.")
+        } else if (fields && Object.keys(fields).length) {
           const { commentAnchorWrites } = await import("../utils/drops/comment-anchors")
           const { db } = await import("vite-hub/database")
           const [first, ...rest] = commentAnchorWrites(drop.id, drop.version, ifDigest, fields)
