@@ -1325,7 +1325,12 @@ const {
   openDrop: (id) => void router.push(`/drops/${id}`),
   palette: usePaletteOpener(),
   toggleZen: zenShortcut,
-  escape: () => shortcutsPanel.close() || leaveZen(),
+  escape: () => {
+    if (shortcutsPanel.close() || leaveZen()) return true
+    if (popover.value || pickMode.value || draftMode.value || !chatShown.value || !chatRef.value?.inThread) return false
+    chatRef.value.leaveThread()
+    return true
+  },
   errors: pageErrors,
 })
 const { bottom: frameBottom } = useElementBounding(() => (prototypeCanvas.value ? docFrames.element.value : null))
