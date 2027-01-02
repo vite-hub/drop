@@ -145,15 +145,17 @@ export function inboxThread(items: InboxItem[], item: InboxItem) {
 }
 
 export function inboxDoneTargets(items: InboxItem[], done: boolean) {
-  return items.filter((item) => !item.recipientName && Boolean(item.done) !== done)
+  const now = Date.now()
+  return items.filter(
+    (item) => !item.recipientName && Boolean(item.done) !== done && (!done || (item.snoozedUntil ?? 0) <= now),
+  )
 }
 
 export function inboxFinishTargets(items: InboxItem[], done: boolean) {
   if (done && items.some((item) => !item.recipientName)) {
     const incoming = inboxDoneTargets(items, true)
-    if (incoming.some((item) => !item.snoozedUntil)) return incoming
-    const restored = items.filter((item) => item.recipientName && item.done === false)
-    return restored.length ? restored : incoming
+    if (incoming.length) return incoming
+    return items.filter((item) => item.recipientName && item.done === false)
   }
   return items.filter((item) => Boolean(item.done) !== done)
 }

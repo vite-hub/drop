@@ -651,7 +651,6 @@ export async function readInbox(
         ),
       )
     updates.push(update.returning({ id: inboxMessages.id }))
-    // Explicit restores override conversation visibility until the next Done or Snooze.
     if (done || snoozeUntil)
       await db.run(sql`UPDATE inbox_messages SET sender_done = NULL
         WHERE sender_id = ${who.userId} AND sender_done = 0 AND conversation_id IN (
