@@ -4512,6 +4512,8 @@ watch(
               @focus="syncEditPreview"
               @blur="cancelEditAt"
               @keydown="onFirstKey"
+              @keyup="handoff.keyup"
+              @paste="!hasSelection && !composingKeys && handoff.paste($event)"
               @input="onFirstKeysInput"
               @compositionstart="composingKeys = true"
               @compositionend="onFirstKeysInput"
